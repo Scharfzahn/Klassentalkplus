@@ -66,7 +66,7 @@ try {
     await page.goto(`${ORIGIN}/`);
     await page.getByRole('button', { name: /Mit Schulplaner anmelden/ }).waitFor();
     assert.equal(await page.title(), 'KlassenTalk+');
-    assert.equal(await page.locator('a[href*="github.com/Scharfzahn/Klassentalkplus"]').count(), 1, 'Quellcode-Link (AGPL §13)');
+    assert.equal(await page.locator('a[href*="github.com/Scharfzahn/Klassenfunkplus"]').count(), 1, 'Quellcode-Link (AGPL §13)');
     await page.waitForTimeout(800); // Einblend-Animation abwarten
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/login-hell.png` });
     assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');

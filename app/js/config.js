@@ -6,5 +6,5 @@ export const cfg = {
   supabaseKey: 'sb_publishable_D8JYplytWytyicH7gDxOSQ_AlXlrHZl',
   // Dein Schulplaner (dort liegt /verbinden/klassentalk)
   schulplanerUrl: 'https://schulplaner.cyou',
-  quellcodeUrl: 'https://github.com/Scharfzahn/Klassentalkplus',
+  quellcodeUrl: 'https://github.com/Scharfzahn/Klassenfunkplus',
 };
