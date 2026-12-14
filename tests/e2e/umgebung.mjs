@@ -59,15 +59,18 @@ export function daten(ich = NOAH) {
   return b;
 }
 
-export const browser = await chromium.launch();
+// Sprach-Tests setzen KF_MIKROFON=1 (vor dem Import): Chromium bekommt dann ein künstliches Mikrofon, das ohne Rückfrage erlaubt ist.
+export const MIKROFON = !!process.env.KF_MIKROFON;
+export const browser = await chromium.launch({ args: MIKROFON ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : [] });
 export const ok = (t) => console.log('ok  ', t);
 export const csp = (p) => p.filter((t) => /content security policy|refused to/i.test(t));
 
-export async function oeffnen(b, { breit = false, dunkel = false } = {}) {
+export async function oeffnen(b, { breit = false, dunkel = false, vorStart = null } = {}) {
   const ctx = await browser.newContext({
     viewport: breit ? { width: 1100, height: 760 } : { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: !breit, hasTouch: !breit,
     colorScheme: dunkel ? 'dark' : 'light', locale: 'de-DE', timezoneId: 'Europe/Berlin',
   });
+  if (MIKROFON) await ctx.grantPermissions(['microphone']);
   const page = await ctx.newPage();
   const probleme = [];
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) probleme.push(m.text()); });
@@ -77,6 +80,7 @@ export async function oeffnen(b, { breit = false, dunkel = false } = {}) {
     return route.fulfill({ status: 303, headers: { location: `${u.searchParams.get('zurueck')}#${new URLSearchParams({ sp: 'A.B', state: u.searchParams.get('state') })}` } });
   });
   await installieren(ctx, SB_HOST, b);
+  await vorStart?.({ ctx, page }); // z. B. page.addInitScript(...)
   await page.goto(`${ORIGIN}/`);
   await page.getByRole('button', { name: /Mit Schulplaner anmelden/ }).click();
   await page.getByRole('navigation', { name: 'Kanäle' }).waitFor();

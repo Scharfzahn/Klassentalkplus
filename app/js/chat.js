@@ -6,7 +6,7 @@ import { sb } from './auth.js';
 
 export const SEITE = 50;
 export const MAX_LAENGE = 4000;
-const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by';
+const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_mime, attachment_size, duration_ms, waveform';
 const KANAL = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
 const PERSON = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
 export const RANG = { member: 1, moderator: 2, admin: 3 };
@@ -234,6 +234,20 @@ export async function senden(kanalId, text, antwortAuf = null) {
   return data;
 }
 
+/** Sprachnachricht einfügen, nachdem die Datei im Storage liegt (siehe sprache.js). */
+export async function sendeSprache(kanalId, { pfad, mime, groesse, dauerMs, wellenform }, antwortAuf = null) {
+  const { data, error } = await sb.from('messages')
+    .insert({
+      channel_id: kanalId, kind: 'voice', attachment_path: pfad, attachment_mime: mime, attachment_size: groesse,
+      duration_ms: dauerMs, waveform: wellenform, reply_to: antwortAuf,
+    })
+    .select(NACHRICHT).single();
+  if (error) throw Object.assign(new Error(fehlerText(error, 'Senden hat nicht geklappt.')), { ursache: error });
+  einsortieren(data);
+  melden('nachricht', { msg: data, neu: true, eigen: true });
+  return data;
+}
+
 export async function bearbeiten(id, text) {
   const body = text.trim();
   if (!body) throw new Error('Leere Nachricht.');
@@ -245,12 +259,17 @@ export async function bearbeiten(id, text) {
 }
 
 export async function loeschen(id) {
-  const { error } = await sb.rpc('delete_message', { mid: id });
+  const { data: pfad, error } = await sb.rpc('delete_message', { mid: id });
   if (error) throw new Error(fehlerText(error, 'Löschen hat nicht geklappt.'));
   const m = state.index.get(id);
   if (m) {
-    Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: state.meId });
+    Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: state.meId, attachment_path: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null });
     melden('nachricht', { msg: m, neu: false, eigen: true });
+  }
+  // Die Datenbank gibt den Dateipfad zurück, löschen kann nur die Storage-API: sonst bleiben Waisen im Speicher.
+  if (pfad) {
+    const { error: e } = await sb.storage.from('chat-files').remove([pfad]);
+    if (e) console.error('Datei entfernen:', e.message);
   }
 }
 

@@ -13,9 +13,11 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 | --- | --- |
 | 1. Datenbankschema + RLS ([docs/schema.md](docs/schema.md)) | ✅ fertig, getestet (noch nicht in Supabase eingespielt) |
 | 2. Login über den Schulplaner ([docs/login-schulplaner.md](docs/login-schulplaner.md)) | ✅ Code + Tests fertig; wartet auf Supabase-Projekt und Schulplaner-Partnerseite |
-| 3. Kanäle und Nachrichten | geplant |
-| 4. Rollen, Status, Lesebestätigung | geplant |
-| 5. Sprachnachrichten, Sticker, Bots, Push | geplant |
+| 3. Kanäle und Nachrichten | ✅ Code + Tests fertig |
+| 4. Rollen und Verwaltung | ✅ Code + Tests fertig |
+| 5. Status (Presence) und Lesebestätigung | ✅ Code + Tests fertig |
+| 6. Sprachnachrichten (aufnehmen, abspielen, löschen) | ✅ Code + Tests fertig |
+| 7. Sticker, Bots, Push | geplant |
 
 ## Aufbau
 
@@ -24,7 +26,7 @@ app/                    das Frontend (wird 1:1 auf GitHub Pages veröffentlicht)
 supabase/migrations/    Datenbankschema + RLS
 supabase/functions/     Edge Functions (login, delete-account)
 supabase/tests/         RLS-Tests gegen echtes Postgres
-tests/e2e/              Browser-Test des Logins (Chromium)
+tests/e2e/              Browser-Tests (Chromium) mit nachgebautem Supabase
 docs/                   Schema, Login-Ablauf, Vorschlag für den Schulplaner
 ```
 
@@ -34,6 +36,11 @@ docs/                   Schema, Login-Ablauf, Vorschlag für den Schulplaner
 supabase/tests/run.sh                                   # Schema + RLS (94 Prüfungen), braucht PostgreSQL
 node --test supabase/functions/_shared/ausweis.test.ts  # Ausweis-Prüfung (12 Tests), Node ≥ 22.18
 node tests/e2e/login.mjs                                # kompletter Login im Browser, braucht Playwright
+node tests/e2e/chat.mjs                                 # Kanäle, Nachrichten, Antworten, Reaktionen
+node tests/e2e/admin.mjs                                # Rollen, Verwaltung
+node tests/e2e/status.mjs                               # Status und Presence
+node tests/e2e/lesen.mjs                                # Lesebestätigungen
+node tests/e2e/sprache.mjs                              # Sprachnachrichten (Chromium mit Fake-Mikrofon)
 ```
 
 Braucht nur PostgreSQL (`initdb`, `pg_ctl`, `psql`). Die Tests laufen gegen eine kleine

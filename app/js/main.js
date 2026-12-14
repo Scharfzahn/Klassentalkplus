@@ -5,6 +5,7 @@ import { abmelden, anmelden, anmeldungStarten, datenExportieren, kontoLoeschen, 
 import { append, el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
 import * as chat from './chat.js';
 import * as lesen from './lesen.js';
+import * as sprache from './sprache.js';
 import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
 import { lesenSchalter } from './ui-lesen.js';
@@ -99,6 +100,7 @@ function chatBeenden() {
   chatUi = null;
   status.stoppen();
   lesen.stoppen();
+  sprache.linksVergessen();
   chat.stoppen();
 }
 

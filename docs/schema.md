@@ -114,5 +114,9 @@ Online/offline läuft über Realtime Presence – flüchtig, nichts davon landet
   (bei Reaktionen: Nachricht-ID, Person, Emoji). Inhalte sind nicht betroffen.
 * **Kanal löschen** entfernt die Nachrichten, nicht die Dateien im Storage – die räumt später die
   Edge Function für das Kanal-Löschen auf (Schritt „Kanäle“).
+* **Sprachnachrichten:** Der Browser lädt die Aufnahme zuerst in `chat-files` hoch (`<uid>/<kanal>/<uuid>.<endung>`)
+  und legt danach die Nachricht an; scheitert das, löscht er die Datei wieder. Beim Löschen liefert
+  `delete_message()` den Pfad, den der Browser mit der Storage-API entfernt (Fehler dort lassen eine Waise im
+  Speicher zurück, aber nie eine sichtbare Nachricht). Abgespielt wird über signierte Links (1 h).
 * Dateien lassen sich über SQL nicht sauber löschen (nur über die Storage-API); darum entfernt der
   Browser bzw. die Edge Function sie nach `delete_message()`.

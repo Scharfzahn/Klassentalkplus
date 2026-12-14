@@ -8,6 +8,7 @@ import { verwaltungOeffnen } from './ui-admin.js';
 import * as status from './status.js';
 import { mitgliederKnopf, punkteAktualisieren, statusPunkt } from './ui-status.js';
 import { hakenKnoten, lesenAktion, lesenStart, letzteSichtbare, zaehlerKnoten } from './ui-lesen.js';
+import { alleStoppen, spielerAbgleichen, spracheEingabe, sprachPlayer, sprachText } from './ui-sprache.js';
 import { el, farbeFuer, haptik, initiale, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -26,6 +27,8 @@ function tagText(iso) {
   return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== heute.getFullYear() && { year: 'numeric' }) });
 }
 const kurz = (t, n = 90) => (t.length > n ? `${t.slice(0, n).trimEnd()} …` : t).replace(/\s+/g, ' ');
+/** Kurztext einer Nachricht für Zitate und Antwort-Banner (Sprachnachrichten haben keinen Text). */
+const vorschau = (m, n) => (m.kind === 'voice' ? sprachText(m) : kurz(m.body ?? '', n));
 
 const LINK = /\bhttps?:\/\/[^\s<>"']+/gi;
 /** Text mit anklickbaren Links (nur http/https), sonst reiner Text. */
@@ -180,7 +183,19 @@ export function chatStarten(wurzel, { beiKonto }) {
     zeichneKopf();
     zeichneEingabe();
 
-    const autosize = () => { feld.style.height = 'auto'; feld.style.height = `${Math.min(feld.scrollHeight, 150)}px`; };
+    // Sprachnachrichten: Mikrofon statt Senden bei leerem Feld, Aufnahmeleiste über der Eingabe
+    const sprache = spracheEingabe({
+      kanal: () => kanal, feld, sendeKnopf, fuss,
+      antwortId: () => (ansicht?.modus.art === 'antwort' ? ansicht.modus.msg.id : null),
+      modusArt: () => ansicht?.modus.art ?? 'neu',
+      beiGesendet: () => { if (ansicht) setzeModus({ art: 'neu' }); },
+    });
+    form.append(sprache.mikro);
+    fuss.insertBefore(sprache.leiste, form);
+    ansicht.sprache = sprache;
+    abbau.push(() => { sprache.beenden(); alleStoppen(); });
+
+    const autosize = () => { feld.style.height = 'auto'; feld.style.height = `${Math.min(feld.scrollHeight, 150)}px`; sprache.aktualisieren(); };
     feld.addEventListener('input', autosize);
     feld.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer: coarse)').matches) {
@@ -190,6 +205,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     });
     sendeKnopf.addEventListener('click', () => abschicken());
     ansicht.autosize = autosize;
+    sprache.aktualisieren();
 
     verlaufEl.addEventListener('scroll', robust(() => {
       if (!ansicht?.geladen) return;
@@ -246,7 +262,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       b.append(
         el('div', { class: 'eingabe__banner-text' }, [
           el('strong', { text: modus.art === 'antwort' ? `Antwort an ${autorName(m)}` : 'Nachricht bearbeiten' }),
-          el('span', { text: kurz(m.body ?? '', 100) }),
+          el('span', { text: vorschau(m, 100) }),
         ]),
         el('button', { class: 'knopf-klein', type: 'button', 'aria-label': 'Abbrechen', text: '✕', onclick: () => { setzeModus({ art: 'neu' }); if (modus.art === 'bearbeiten') { ansicht.feld.value = ''; ansicht.autosize(); } } }),
       );
@@ -300,7 +316,8 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (msg.reply_to && !geloescht) inhalt.push(zitat(msg.reply_to));
     inhalt.push(geloescht
       ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
-      : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
+      : msg.kind === 'voice' ? sprachPlayer(msg)
+        : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
     inhalt.push(zaehlerKnoten(msg, kanal));
     inhalt.push(el('div', { class: 'blase__meta' }, [
       msg.edited_at && !geloescht && el('span', { text: 'bearbeitet · ' }),
@@ -323,7 +340,7 @@ export function chatStarten(wurzel, { beiKonto }) {
   function zitat(id) {
     const q = chat.state.index.get(id);
     const inhalt = !q ? 'Nachricht nicht verfügbar'
-      : q.deleted_at ? 'Gelöschte Nachricht' : kurz(q.body ?? '', 80);
+      : q.deleted_at ? 'Gelöschte Nachricht' : vorschau(q, 80);
     return el('button', {
       class: 'zitat', type: 'button', onclick: (e) => { e.stopPropagation(); springeZu(id); },
       'aria-label': `Antwort auf ${q ? autorName(q) : 'unbekannt'}: ${inhalt}`,
@@ -377,6 +394,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (wasUnten) v.scrollTop = v.scrollHeight;
     else v.scrollTop = topVorher + (v.scrollHeight - hoeheVorher);
     ansicht.lesen?.gezeichnet();
+    spielerAbgleichen();
   }
 
   async function aeltereLaden() {

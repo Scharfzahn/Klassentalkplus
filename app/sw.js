@@ -1,11 +1,11 @@
 // Service Worker: App-Hülle zwischenspeichern, damit KlassenTalk+ schnell startet und
 // ohne Netz zumindest die Oberfläche zeigt. Daten (Supabase) werden NIE zwischengespeichert.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-const VERSION = 'kf-v4';
+const VERSION = 'kf-v5';
 const HUELLE = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/main.js', 'js/auth.js', 'js/config.js', 'js/util.js', 'js/chat.js', 'js/ui.js', 'js/ui-chat.js', 'js/ui-admin.js',
-  'js/status.js', 'js/lesen.js', 'js/ui-status.js', 'js/ui-lesen.js',
+  'js/status.js', 'js/lesen.js', 'js/ui-status.js', 'js/ui-lesen.js', 'js/sprache.js', 'js/ui-sprache.js',
   'vendor/supabase.js', 'img/icon.svg', 'img/icon-192.png',
 ];
 

@@ -360,3 +360,46 @@ select.feld { appearance: auto; }
 .leser__hinweis, .leser__leer { margin: 0; font-size: .9rem; color: var(--text-2); }
 .leser__leer { text-align: center; padding: 12px 0; }
 .leser-liste--leise .leser__text strong { color: var(--text-2); }
+
+/* ======================================================================
+   Teil 6: Sprachnachrichten
+   ====================================================================== */
+@keyframes pulsieren { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.75); } }
+.nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.kringel--klein { width: 22px; height: 22px; border-width: 3px; }
+
+/* Aufnahmeleiste (ersetzt die Eingabezeile, solange aufgenommen wird) */
+.eingabe--aufnahme .eingabe__zeile { display: none; }
+.aufnahme { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.aufnahme--neu { animation: aufsteigen .25s var(--ease) both; }
+.aufnahme__knopf { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; font-size: 1.15rem; line-height: 1; background: var(--flaeche-2); color: var(--text); transition: transform .15s var(--ease-spring), background .2s; }
+.aufnahme__knopf:active { transform: scale(.88); }
+.aufnahme__knopf--senden { background: var(--primaer); color: var(--primaer-text); }
+.aufnahme__mitte { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 22px; background: var(--flaeche-2); display: flex; align-items: center; gap: 10px; }
+.aufnahme__mitte--sendet { justify-content: center; color: var(--text-2); }
+.aufnahme__punkt { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--fehler); animation: pulsieren 1.2s ease-in-out infinite; }
+.aufnahme--pause .aufnahme__punkt { animation: none; background: var(--text-2); }
+.aufnahme__zeit { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.aufnahme--warnung .aufnahme__zeit { color: var(--fehler); }
+.aufnahme__text { color: var(--text-2); font-size: .9rem; }
+.aufnahme__text--fehler { flex: 1 1 100%; color: var(--fehler); font-weight: 600; }
+.aufnahme--fehler { flex-wrap: wrap; padding: 4px 0; }
+.aufnahme__btn { flex: 1; min-height: 44px; padding: 0 14px; }
+.pegel { flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; justify-content: flex-end; gap: 2px; overflow: hidden; }
+.pegel__balken { flex: 1 1 0; max-width: 5px; min-width: 2px; height: calc(var(--h, 8) * 1%); border-radius: 2px; background: var(--primaer); transition: height .1s linear; }
+.aufnahme--pause .pegel__balken { opacity: .4; }
+
+/* Player in der Blase */
+.sprache { display: flex; align-items: center; gap: 10px; width: min(300px, 68vw); padding: 2px 0; }
+.sprache__knopf { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; font: inherit; font-size: 1rem; display: grid; place-items: center; background: var(--primaer); color: var(--primaer-text); transition: transform .15s var(--ease-spring); }
+.nachricht--eigen .sprache__knopf { background: var(--primaer-text); color: var(--primaer); }
+.sprache__knopf:active { transform: scale(.9); }
+.sprache__knopf--laedt::after { content: ''; width: 18px; height: 18px; border-radius: 50%; border: 3px solid currentColor; border-top-color: transparent; animation: drehen .8s linear infinite; }
+.sprache__mitte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sprache__welle { display: flex; align-items: center; gap: 1px; overflow: hidden; height: 34px; cursor: pointer; touch-action: pan-y; border-radius: 6px; }
+.sprache__balken { flex: 1 1 0; min-width: 0; max-width: 6px; height: calc(var(--h, 20) * 1%); border-radius: 2px; background: currentColor; opacity: .35; transition: opacity .15s; }
+.sprache__balken--an { opacity: 1; }
+.sprache__zeit { font-size: .75rem; font-variant-numeric: tabular-nums; opacity: .85; }
+.sprache__zeit--fehler { opacity: 1; font-weight: 700; text-decoration: underline; }
+.sprache__tempo { flex: none; min-width: 44px; height: 32px; padding: 0 8px; border: 0; border-radius: 16px; cursor: pointer; font: inherit; font-size: .78rem; font-weight: 700; color: inherit; background: color-mix(in srgb, currentColor 16%, transparent); transition: transform .15s var(--ease-spring); }
+.sprache__tempo:active { transform: scale(.9); }

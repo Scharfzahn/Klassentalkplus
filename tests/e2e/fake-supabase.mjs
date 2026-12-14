@@ -8,12 +8,13 @@ export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, r
 
 export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehler = null }) {
   const b = {
-    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [] },
+    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [] },
     loginFehler, sockets: new Set(), ungelesen: {},
     lesezeiger: [],        // channel_reads: { channel_id, user_id, last_read_at }
     nachrichtGelesen: [],  // message_reads: { message_id, user_id, read_at }
     praesenz: new Map(),   // Realtime-Presence: Topic → Map(Schlüssel → metas)
     praesenzRef: 0,
+    speicher: new Map(),   // Storage: Pfad → { daten: Buffer, mime }
     /** Echtzeit-Ereignis an alle verbundenen Browser schicken */
     push(tabelle, art, satz, alt = null) {
       for (const s of b.sockets) s.senden(tabelle, art, satz, alt);
@@ -71,6 +72,21 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
         }
       }
     },
+    /** Sprachnachricht samt (echter, abspielbarer) Datei im Speicher anlegen; live melden, wenn `live` */
+    sprachnachricht({ kanal = 'allgemein', von, dauerMs = 4000, minuten = 3, live = false, extra = {} }) {
+      const pfad = `${von.id}/c-${kanal}/${randomUUID()}.wav`;
+      const daten = wavTon(dauerMs / 1000);
+      b.speicher.set(pfad, { daten, mime: 'audio/wav' });
+      const satz = {
+        id: randomUUID(), channel_id: `c-${kanal}`, author_id: von.id, bot_slug: null, kind: 'voice', body: null, reply_to: null,
+        created_at: new Date(Date.now() - minuten * 60_000).toISOString(), edited_at: null, deleted_at: null, deleted_by: null,
+        attachment_path: pfad, attachment_mime: 'audio/wav', attachment_size: daten.length, duration_ms: dauerMs,
+        waveform: Array.from({ length: 48 }, (_, i) => Math.round(20 + 70 * Math.abs(Math.sin(i / 4)))), ...extra,
+      };
+      b.nachrichten.push(satz);
+      if (live) b.push('messages', 'INSERT', satz);
+      return satz;
+    },
     /** Eine Nachricht "von jemand anderem" einfügen und live melden */
     fremdeNachricht(m) {
       const satz = { id: randomUUID(), kind: 'text', bot_slug: null, reply_to: null, edited_at: null, deleted_at: null, deleted_by: null, created_at: new Date().toISOString(), ...m };
@@ -81,6 +97,39 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
   };
   return b;
 }
+
+/** Kleine WAV-Datei (Sinuston), damit der Browser wirklich etwas abspielen kann. */
+function wavTon(sekunden, rate = 8000) {
+  const n = Math.round(sekunden * rate);
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate * 2, 28);
+  buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 6000), 44 + i * 2);
+  return buf;
+}
+
+/** Datei-Teil aus einem multipart/form-data-Körper holen (so lädt supabase-js Blobs hoch). */
+function multipartDatei(body, contentType) {
+  const grenze = /boundary=(.+)$/.exec(contentType ?? '')?.[1];
+  if (!grenze) return { daten: body, mime: contentType };
+  const trenner = Buffer.from(`--${grenze}`);
+  let pos = body.indexOf(trenner);
+  while (pos >= 0) {
+    const ende = body.indexOf(trenner, pos + trenner.length);
+    if (ende < 0) break;
+    const teil = body.subarray(pos + trenner.length, ende);
+    const kopfEnde = teil.indexOf('\r\n\r\n');
+    const kopf = teil.subarray(0, kopfEnde).toString();
+    if (/filename=|name=""/.test(kopf)) {
+      return { daten: teil.subarray(kopfEnde + 4, teil.length - 2), mime: /content-type:\s*([^\r\n]+)/i.exec(kopf)?.[1]?.trim() };
+    }
+    pos = ende;
+  }
+  return { daten: Buffer.alloc(0), mime: null };
+}
+
+const ERLAUBTE_AUDIO = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/aac'];
 
 export const PRESENCE_TOPIC = 'realtime:klassentalk-presence';
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -128,6 +177,53 @@ export async function installieren(ctx, sbHost, b) {
       return json(200, { access_token: jwt(b.ich.id), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user });
     }
     if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors });
+
+    // ---- Storage (Bucket chat-files): Pfad <meine-id>/<kanal-id>/<datei>, Mime-Liste, 10 MB – wie die echten Regeln
+    if (u.pathname.startsWith('/storage/v1/object/')) {
+      const rest = decodeURIComponent(u.pathname.slice('/storage/v1/object/'.length));
+      const storageFehler = (status, message) => json(status, { statusCode: String(status), error: status === 403 ? 'Unauthorized' : 'Error', message });
+      if (req.method() === 'POST' && rest.startsWith('sign/chat-files/')) {
+        const pfad = rest.slice('sign/chat-files/'.length);
+        b.aufrufe.signiert.push(pfad);
+        if (!b.speicher.has(pfad)) return storageFehler(404, 'Object not found');
+        return json(200, { signedURL: `/object/sign/chat-files/${encodeURI(pfad)}?token=t${b.aufrufe.signiert.length}` });
+      }
+      if (req.method() === 'GET' && rest.startsWith('sign/chat-files/')) {
+        const datei = b.speicher.get(rest.slice('sign/chat-files/'.length));
+        if (!datei) return storageFehler(404, 'Object not found');
+        const spanne = /bytes=(\d*)-(\d*)/.exec(req.headers().range ?? '');
+        const gesamt = datei.daten.length;
+        const kopf = { ...cors, 'content-type': datei.mime ?? 'application/octet-stream', 'accept-ranges': 'bytes' };
+        if (spanne) {
+          const von = spanne[1] === '' ? gesamt - Number(spanne[2]) : Number(spanne[1]);
+          const bis = spanne[1] !== '' && spanne[2] !== '' ? Math.min(Number(spanne[2]), gesamt - 1) : gesamt - 1;
+          return route.fulfill({ status: 206, headers: { ...kopf, 'content-range': `bytes ${von}-${bis}/${gesamt}` }, body: datei.daten.subarray(von, bis + 1) });
+        }
+        return route.fulfill({ status: 200, headers: kopf, body: datei.daten });
+      }
+      if (req.method() === 'POST' && rest.startsWith('chat-files/')) {
+        const pfad = rest.slice('chat-files/'.length);
+        const { daten, mime } = multipartDatei(req.postDataBuffer() ?? Buffer.alloc(0), req.headers()['content-type']);
+        b.aufrufe.upload.push({ pfad, mime, size: daten.length });
+        if (b.uploadFehler) return storageFehler(b.uploadFehler, 'Test: Upload abgelehnt');
+        const [uid, kanalId] = pfad.split('/');
+        const kanal = b.kanaele.find((k) => k.id === kanalId);
+        const rang = { member: 1, moderator: 2, admin: 3 };
+        if (uid !== b.ich.id || !kanal || rang[b.ich.role] < rang[kanal.min_write_role] || (b.ich.muted_until && b.ich.muted_until > new Date().toISOString())) return storageFehler(403, 'new row violates row-level security policy');
+        if (!ERLAUBTE_AUDIO.includes(String(mime).split(';')[0])) return json(400, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type not supported' });
+        if (daten.length > 10 * 1024 * 1024) return storageFehler(413, 'The object exceeded the maximum allowed size');
+        if (b.speicher.has(pfad)) return storageFehler(409, 'The resource already exists');
+        b.speicher.set(pfad, { daten, mime });
+        return json(200, { Key: `chat-files/${pfad}`, Id: randomUUID() });
+      }
+      if (req.method() === 'DELETE' && rest === 'chat-files') {
+        const { prefixes } = req.postDataJSON();
+        b.aufrufe.entfernt.push(...prefixes);
+        for (const pfad of prefixes) b.speicher.delete(pfad);
+        return json(200, prefixes.map((name) => ({ name })));
+      }
+      return storageFehler(404, `nicht nachgebaut: ${req.method()} ${u.pathname}`);
+    }
 
     const einzeln = (req.headers().accept ?? '').includes('vnd.pgrst.object');
     const antwort = (zeilen) => (einzeln ? (zeilen.length === 1 ? json(200, zeilen[0]) : json(406, { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' })) : json(200, zeilen));
@@ -213,6 +309,11 @@ export async function installieren(ctx, sbHost, b) {
         const kanal = b.kanaele.find((k) => k.id === neu.channel_id);
         const rang = { member: 1, moderator: 2, admin: 3 };
         if (!kanal || rang[b.ich.role] < rang[kanal.min_write_role]) return json(403, { code: '42501', message: 'new row violates row-level security policy for table "messages"' });
+        if (b.einfuegeFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
+        if (neu.kind === 'voice') {
+          if (!neu.attachment_path || !neu.duration_ms || neu.duration_ms < 1 || neu.duration_ms > 600000 || (neu.waveform?.length ?? 0) > 120) return json(400, { code: '23514', message: 'new row for relation "messages" violates check constraint' });
+          if (!neu.attachment_path.startsWith(`${b.ich.id}/${neu.channel_id}/`)) return json(400, { code: '23514', message: 'Ungültiger Dateipfad.' });
+        }
         const satz = { id: randomUUID(), author_id: b.ich.id, bot_slug: null, reply_to: null, edited_at: null, deleted_at: null, deleted_by: null, created_at: new Date().toISOString(), ...neu };
         b.nachrichten.push(satz);
         b.aufrufe.eingefuegt.push(satz);
@@ -255,8 +356,12 @@ export async function installieren(ctx, sbHost, b) {
       const { mid } = req.postDataJSON();
       const m = b.nachrichten.find((x) => x.id === mid);
       b.aufrufe.geloescht.push(mid);
-      if (m) { Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: b.ich.id }); b.push('messages', 'UPDATE', m); }
-      return json(200, null);
+      const pfad = m && !m.deleted_at ? (m.attachment_path ?? null) : null;
+      if (m) {
+        Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: b.ich.id, attachment_path: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null });
+        b.push('messages', 'UPDATE', m);
+      }
+      return json(200, pfad); // wie die echte Funktion: der Browser entfernt die Datei
     }
     return json(404, { message: `nicht nachgebaut: ${req.method()} ${u.pathname}` });
   });
