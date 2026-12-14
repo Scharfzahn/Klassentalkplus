@@ -57,11 +57,14 @@ export function initiale(name) {
   return (name || '?').trim().slice(0, 1).toUpperCase() || '?';
 }
 
+// Gedeckte, flache Farben (weiße Schrift bleibt gut lesbar) – wie die Standard-Profilbilder in Chat-Apps.
+const FARBEN = ['#5865f2', '#2e7d4f', '#c2410c', '#b4326e', '#0e7490', '#7c3aed', '#a16207', '#be3144', '#475569', '#0f766e'];
+
 /** Stabile Farbe pro Person (aus der Kennung), ohne Daten zu speichern. */
 export function farbeFuer(id) {
   let h = 2166136261;
   for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  // Endmischung (Murmur3), damit auch fast gleiche Kennungen weit auseinanderliegende Farbtöne ergeben
+  // Endmischung (Murmur3), damit auch fast gleiche Kennungen verschiedene Farben ergeben
   h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16;
-  return `hsl(${(h >>> 0) % 360} 68% 44%)`;
+  return FARBEN[(h >>> 0) % FARBEN.length];
 }

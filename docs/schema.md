@@ -1,7 +1,7 @@
 # Datenbankschema
 
 Datei: [`supabase/migrations/0001_schema.sql`](../supabase/migrations/0001_schema.sql)
-Getestet mit `supabase/tests/run.sh` (94 Prüfungen mit echten Postgres-Rollen).
+Getestet mit `supabase/tests/run.sh` (121 Prüfungen mit echten Postgres-Rollen).
 
 ## Beziehungen
 
@@ -30,6 +30,8 @@ erDiagram
     app_role role "member|moderator|admin"
     user_status status_manual "null = automatisch"
     bool share_read_receipts
+    text avatar_path "Profilbild im Bucket avatars"
+    bool share_activity "Spiel anzeigen (Standard: ja)"
     timestamptz muted_until }
   channels { uuid id PK
     text name UK
@@ -86,6 +88,7 @@ Grundregeln:
 | Bucket | Sichtbarkeit | Pfad | Limit |
 | --- | --- | --- | --- |
 | `chat-files` | privat (signierte Links) | `<autor-id>/<kanal-id>/<uuid>.<endung>` | 10 MB; Bilder, Audio, PDF, Text, Office |
+| `avatars` | öffentliche Adresse (nicht erratbarer Dateiname); Auflisten nur für Mitglieder | `<profil-id>/<uuid>.webp/jpg/png` | 256 KB; nur der eigene Ordner |
 | `stickers` | öffentlich lesbar (nur Sticker, nichts Privates) | `<uuid>.png/webp/gif` | 512 KB; Upload/Löschen nur Admins |
 
 Hochladen darf nur, wer im Kanal schreiben darf (und nicht stumm ist) – in den **eigenen** Ordner.
@@ -96,8 +99,11 @@ Beim Konto-Löschen lässt sich der Ordner `<autor-id>/` komplett entfernen.
 
 Gespeichert wird: Schulplaner-Kennung, Anzeigename, Rolle, selbstgewählter Status, Nachrichten
 samt Anhängen, Reaktionen, Lesezeiger, Push-Abos (Browser-Adresse + Schlüssel).
-**Nicht** gespeichert: E-Mail, Foto, IP-Adressen, „zuletzt online“, Geräte-Kennungen.
-Online/offline läuft über Realtime Presence – flüchtig, nichts davon landet in der Datenbank.
+Das Profilbild ist freiwillig und wird nur gespeichert, wenn man selbst eines hochlädt (Beim Konto-Löschen wird es entfernt).
+**Nicht** gespeichert: E-Mail, IP-Adressen, „zuletzt online“, Geräte-Kennungen.
+Online/offline und das aktuell gespielte Spiel laufen über Realtime Presence – flüchtig, nichts davon landet in der Datenbank. Gespeichert ist nur der Schalter `share_activity`.
+
+**Antworten in Ankündigungen:** In Ankündigungskanälen dürfen alle, die lesen dürfen und nicht stumm sind, Textnachrichten mit `reply_to` auf eine Hauptnachricht desselben Kanals senden (Policy `messages_insert`, Funktion `private.can_reply_in_announcement`, Migration 0007). Neue Hauptnachrichten bleiben den Admins vorbehalten.
 
 * **Auskunft:** `export_my_data()`
 * **Löschen:** Edge Function `delete-account` (entfernt Dateien, dann das Konto → Cascade)

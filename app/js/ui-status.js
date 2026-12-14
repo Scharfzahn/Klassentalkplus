@@ -2,11 +2,13 @@
 // Mitgliederliste "Wer ist da?" und die Statusauswahl im Konto-Blatt.
 // Die Punkte werden direkt am Element nachgeführt (data-status), ohne den Verlauf neu zu zeichnen.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import * as aktivitaet from './aktivitaet.js';
+import { avatarKnoten, avatareAbgleichen } from './avatar.js';
 import * as chat from './chat.js';
 import * as status from './status.js';
 import { icon } from './icons.js';
 import { blatt } from './ui.js';
-import { el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
+import { el, haptik, leeren, toast } from './util.js';
 
 // ---------------------------------------------------------------- Punkt am Avatar
 function punktSetzen(n) {
@@ -25,13 +27,22 @@ export function statusPunkt(id) {
 /** Alle Punkte und Zähler unter `wurzel` auf den aktuellen Stand bringen. */
 export function punkteAktualisieren(wurzel = document) {
   wurzel.querySelectorAll('[data-status-id]').forEach(punktSetzen);
+  avatareAbgleichen(wurzel);
   const da = status.mitglieder().filter((m) => status.istDa(m.status)).length;
   wurzel.querySelectorAll('[data-da-zahl]').forEach((n) => { n.textContent = String(da); });
 }
 
-/** Avatar mit Statuspunkt (für Listen). */
+/** Avatar (Bild oder Buchstabe) mit Statuspunkt (für Listen). */
 export function avatarMitStatus(id, name, klasse = 'avatar--klein') {
-  return el('div', { class: `avatar ${klasse}`, style: { '--farbe': farbeFuer(id) }, 'aria-hidden': 'true', text: initiale(name) }, [statusPunkt(id)]);
+  return avatarKnoten(id, name, { klasse, kinder: [statusPunkt(id)] });
+}
+
+/** Zweite Zeile unter einem Namen: "Spielt Minecraft" (mit Controller-Symbol) oder der Status. */
+export function statusUntertitel(id) {
+  const akt = status.aktivitaetVon(id);
+  if (akt) return { text: aktivitaet.text(akt), knoten: [icon('spiel'), aktivitaet.text(akt)], spiel: true };
+  const t = status.statusText(status.statusVon(id));
+  return { text: t, knoten: [t], spiel: false };
 }
 
 // ---------------------------------------------------------------- Mitgliederliste "Wer ist da?"
@@ -39,12 +50,16 @@ export function avatarMitStatus(id, name, klasse = 'avatar--klein') {
 export function mitgliederKnopf() {
   const da = status.mitglieder().filter((m) => status.istDa(m.status)).length;
   return el('button', {
-    class: 'knopf-pille', type: 'button', 'aria-label': 'Wer ist da?', title: 'Wer ist da?',
+    class: 'knopf-pille', type: 'button', 'aria-label': 'Mitglieder anzeigen', title: 'Mitglieder',
     onclick: () => { haptik('tipp'); mitgliederBlatt(); },
   }, [icon('personen'), el('span', { class: 'knopf-pille__zahl', 'data-da-zahl': '', text: String(da) })]);
 }
 
-export function mitgliederBlatt() {
+/**
+ * Lebendige Liste "Wer ist da?" (Online / Offline, mit Spiel-Anzeige). Gibt { knoten, ende } zurück;
+ * ende() beim Entfernen aufrufen. Wird als Blatt (schmal) und als feste Spalte (breit) benutzt.
+ */
+export function mitgliederListe() {
   const inhalt = el('div', { class: 'mitglieder' });
   let erste = true;
   const zeichne = () => {
@@ -55,17 +70,19 @@ export function mitgliederBlatt() {
     for (const [titel, liste] of gruppen) {
       if (!liste.length) continue;
       inhalt.append(el('section', { class: 'mitglieder__gruppe', 'aria-label': `${titel}, ${liste.length}` }, [
-        el('h3', { class: 'mitglieder__titel', text: `${titel} · ${liste.length}` }),
-        el('ul', { class: 'mitglieder__liste' }, liste.map(({ p, status: st }) => {
+        el('h3', { class: 'mitglieder__titel', text: `${titel} – ${liste.length}` }),
+        el('ul', { class: 'mitglieder__liste' }, liste.map(({ p }) => {
           const ich = p.id === chat.state.meId;
+          const st = status.statusVon(p.id);
+          const sub = statusUntertitel(p.id);
           return el('li', {
             class: `mitglied${erste ? ' mitglied--neu' : ''}${status.istDa(st) ? '' : ' mitglied--aus'}`, style: { '--i': Math.min(i++, 14) },
-            'aria-label': `${p.display_name}${ich ? ' (du)' : ''}, ${status.statusText(st)}`,
+            'aria-label': `${p.display_name}${ich ? ' (du)' : ''}, ${sub.text}`,
           }, [
             avatarMitStatus(p.id, p.display_name, ''),
             el('span', { class: 'mitglied__text', 'aria-hidden': 'true' }, [
               el('strong', { text: p.display_name + (ich ? ' (du)' : '') }),
-              el('small', { text: status.statusText(st) }),
+              el('small', { class: sub.spiel ? 'mitglied__spiel' : null }, sub.knoten),
             ]),
           ]);
         })),
@@ -74,11 +91,13 @@ export function mitgliederBlatt() {
     erste = false;
   };
   const abos = [status.beobachten(zeichne), chat.beobachten((art) => { if (art === 'leute') zeichne(); })];
-  blatt([
-    el('h2', { text: 'Wer ist da?' }),
-    inhalt,
-  ], { klasse: 'blatt--hoch', beiSchliessen: () => abos.forEach((f) => f()) });
   zeichne();
+  return { knoten: inhalt, ende: () => abos.forEach((f) => f()) };
+}
+
+export function mitgliederBlatt() {
+  const liste = mitgliederListe();
+  blatt([el('h2', { text: 'Mitglieder' }), liste.knoten], { klasse: 'blatt--hoch', beiSchliessen: liste.ende });
 }
 
 // ---------------------------------------------------------------- Auswahl im Konto-Blatt

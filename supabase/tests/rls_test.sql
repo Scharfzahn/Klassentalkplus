@@ -374,6 +374,99 @@ do $$ begin
   perform t.root();
 end $$;
 
+\echo === Profilbild und Spiel-Freigabe ===
+do $$
+declare
+  berta constant text := 'a0000000-0000-0000-0000-000000000003';
+  carla constant text := 'a0000000-0000-0000-0000-000000000004';
+  gut   constant text := 'a0000000-0000-0000-0000-000000000003/11111111-2222-3333-4444-555555555555.webp';
+begin
+  perform t.eq('Bucket "avatars" ist öffentlich und klein',
+    (select public and file_size_limit <= 262144 and allowed_mime_types @> array['image/webp'] from storage.buckets where id = 'avatars'), true);
+  perform t.login(berta::uuid);
+  perform t.eq('Freigabe ist standardmäßig an', (select share_activity from public.profiles where id = auth.uid()), true);
+  insert into storage.objects (bucket_id, name) values ('avatars', 'a0000000-0000-0000-0000-000000000003/11111111-2222-3333-4444-555555555555.webp');
+  perform t.eq('Bild in eigenen Ordner hochladen', (select count(*) from storage.objects where bucket_id = 'avatars'), 1::bigint);
+  perform t.fails('Bild in fremden Ordner verboten',
+    format('insert into storage.objects (bucket_id, name) values (''avatars'', %L)', carla || '/11111111-2222-3333-4444-555555555555.webp'), 'row-level security');
+  perform t.fails('Bild ohne Ordner verboten',
+    'insert into storage.objects (bucket_id, name) values (''avatars'', ''x.webp'')', 'row-level security');
+
+  update public.profiles set avatar_path = gut where id = auth.uid();
+  perform t.eq('Eigenes Profilbild setzen', (select avatar_path from public.profiles where id = auth.uid()), gut);
+  update public.profiles set share_activity = false where id = auth.uid();
+  perform t.eq('Spiel-Anzeige ausschalten', (select share_activity from public.profiles where id = auth.uid()), false);
+  update public.profiles set avatar_path = null where id = auth.uid();
+  perform t.eq('Profilbild entfernen', (select avatar_path from public.profiles where id = auth.uid()), null::text);
+
+  perform t.fails('Pfad in fremdem Ordner abgelehnt',
+    format('update public.profiles set avatar_path = %L where id = auth.uid()', carla || '/11111111-2222-3333-4444-555555555555.webp'), 'avatar_path_form');
+  perform t.fails('Pfad mit ../ abgelehnt',
+    format('update public.profiles set avatar_path = %L where id = auth.uid()', berta || '/../' || carla || '/x.webp'), 'avatar_path_form');
+  perform t.fails('Fremde Adresse abgelehnt',
+    'update public.profiles set avatar_path = ''https://example.org/x.png'' where id = auth.uid()', 'avatar_path_form');
+  perform t.fails('Falsche Endung abgelehnt',
+    format('update public.profiles set avatar_path = %L where id = auth.uid()', berta || '/11111111-2222-3333-4444-555555555555.svg'), 'avatar_path_form');
+
+  update public.profiles set avatar_path = 'x' where id = carla::uuid; -- fremde Zeile: wirkungslos (RLS) …
+  perform t.root();
+  perform t.eq('Fremdes Profilbild nicht änderbar', (select avatar_path from public.profiles where id = carla::uuid), null::text);
+
+  perform t.login(carla::uuid);
+  perform t.eq('Andere sehen Profilbild-Pfade', (select count(*) from storage.objects where bucket_id = 'avatars'), 1::bigint);
+  delete from storage.objects where bucket_id = 'avatars';
+  perform t.root();
+  perform t.eq('Fremdes Bild nicht löschbar', (select count(*) from storage.objects where bucket_id = 'avatars'), 1::bigint);
+  perform t.login(berta::uuid);
+  delete from storage.objects where bucket_id = 'avatars';
+  perform t.root();
+  perform t.eq('Eigenes Bild löschbar', (select count(*) from storage.objects where bucket_id = 'avatars'), 0::bigint);
+  perform t.anon();
+  perform t.fails('Anonym kein Bild-Upload',
+    'insert into storage.objects (bucket_id, name) values (''avatars'', ''a0000000-0000-0000-0000-000000000003/11111111-2222-3333-4444-555555555555.webp'')', 'permission denied');
+  perform t.root();
+end $$;
+
+\echo === Antworten in Ankündigungen ===
+do $$
+declare
+  berta constant uuid := 'a0000000-0000-0000-0000-000000000003';
+  carla constant uuid := 'a0000000-0000-0000-0000-000000000004';
+  ank uuid; antwort uuid;
+begin
+  select id into ank from public.messages where channel_id = t.ch_ank() and reply_to is null order by created_at limit 1;
+  perform t.login(carla);
+  insert into public.messages (channel_id, body, reply_to) values (t.ch_ank(), 'Danke, wir sind dabei!', ank);
+  perform t.eq('Mitglied antwortet unter einer Ankündigung', (select count(*) from public.messages where reply_to = ank), 1::bigint);
+  perform t.fails('Mitglied schreibt keine neue Ankündigung',
+    format('insert into public.messages (channel_id, body) values (%L, ''Hallo'')', t.ch_ank()), 'row-level security');
+  select id into antwort from public.messages where reply_to = ank;
+  perform t.fails('Keine Antwort auf eine Antwort',
+    format('insert into public.messages (channel_id, body, reply_to) values (%L, ''x'', %L)', t.ch_ank(), antwort), 'row-level security');
+  perform t.fails('Keine Sprachnachricht als Antwort',
+    format('insert into public.messages (channel_id, kind, body, reply_to) values (%L, ''voice'', null, %L)', t.ch_ank(), ank), 'row-level security');
+  perform t.fails('Antwort auf Nachricht aus anderem Kanal verboten',
+    format('insert into public.messages (channel_id, body, reply_to) values (%L, ''x'', %L)', t.ch_ank(), (select id from public.messages where channel_id = t.ch_all() limit 1)), 'selben Kanal');
+  perform t.fails('Antwort nur im eigenen Namen',
+    format('insert into public.messages (channel_id, body, reply_to, author_id) values (%L, ''x'', %L, %L)', t.ch_ank(), ank, berta), 'permission denied');
+  perform t.fails('Antwort mit Anhang verboten',
+    format('insert into public.messages (channel_id, body, reply_to, attachment_path) values (%L, ''x'', %L, %L)', t.ch_ank(), ank, carla || '/' || t.ch_ank() || '/a.png'), 'row-level security');
+  perform t.eq('Eigene Antwort löschbar', (select count(*) from public.delete_message(antwort) as x), 1::bigint);
+
+  perform t.login('a0000000-0000-0000-0000-000000000002');
+  perform public.set_mute(carla, now() + interval '1 hour');
+  perform t.login(carla);
+  perform t.fails('Stummgeschaltet: keine Antwort',
+    format('insert into public.messages (channel_id, body, reply_to) values (%L, ''x'', %L)', t.ch_ank(), ank), 'row-level security');
+  perform t.login('a0000000-0000-0000-0000-000000000002');
+  perform public.set_mute(carla, null);
+
+  perform t.login(carla);
+  perform t.fails('Antwort auf gelöschte Nachricht verboten',
+    format('insert into public.messages (channel_id, body, reply_to) values (%L, ''x'', %L)', t.ch_ank(), antwort), 'row-level security');
+  perform t.root();
+end $$;
+
 \echo === Rate-Limit ===
 do $$
 declare i int;

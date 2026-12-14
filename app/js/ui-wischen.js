@@ -33,7 +33,6 @@ export function wischen(blase, zeile, { beiLinks = null, beiRechts = null }) {
     richtung = 0;
     blase.classList.remove('blase--zieht', 'blase--bereit');
     zeile.classList.remove('nachricht--zieht', 'nachricht--bereit');
-    blase.style.transform = '';
     zeile.style.translate = '';
     zeile.style.removeProperty('--wisch');
     zeile.removeAttribute('data-wisch');
@@ -43,7 +42,7 @@ export function wischen(blase, zeile, { beiLinks = null, beiRechts = null }) {
 
   blase.addEventListener('pointerdown', (e) => {
     if (e.button > 0 || !e.isPrimary || zeiger) return;
-    if (e.target.closest?.('a, [role="slider"], input, textarea')) return;
+    if (e.target.closest?.('a, [role="slider"], input, textarea, .faden')) return;
     zeiger = { id: e.pointerId, x: e.clientX, y: e.clientY };
   });
 
@@ -63,9 +62,8 @@ export function wischen(blase, zeile, { beiLinks = null, beiRechts = null }) {
       if (e.pointerType !== 'touch') { try { blase.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ } } // Touch fängt der Browser selbst
     }
     const weg = Math.max(0, Math.min(MAX_PX, dx * richtung));
-    // Nach links rutscht nur die Blase (dahinter steht der Hinweis), nach rechts die ganze Zeile samt Avatar.
-    if (richtung < 0) blase.style.transform = `translateX(${-weg * WIDERSTAND}px)`;
-    else zeile.style.translate = `${weg * WIDERSTAND}px 0`;
+    // Die ganze Zeile (Bild, Name, Text) folgt dem Finger; der Hinweis wartet außerhalb des Bildschirms und rutscht mit ins Bild.
+    zeile.style.translate = `${richtung * weg * WIDERSTAND}px 0`;
     zeile.style.setProperty('--wisch', String(Math.min(1, weg / SCHWELLE_PX)));
     const jetztBereit = weg >= SCHWELLE_PX;
     if (jetztBereit !== bereit) {
@@ -90,5 +88,7 @@ export function wischen(blase, zeile, { beiLinks = null, beiRechts = null }) {
   blase.addEventListener('pointerup', (e) => ende(e, false));
   blase.addEventListener('pointercancel', (e) => ende(e, true));
   blase.addEventListener('click', (e) => { if (unterdrueckeKlick) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  // Markierter Text würde sonst als Ziehen-und-Ablegen beginnen und die Geste mit "pointercancel" abbrechen
+  blase.addEventListener('dragstart', (e) => { if (zeiger) e.preventDefault(); });
   blase.addEventListener('contextmenu', (e) => { if (zieht) e.preventDefault(); });
 }

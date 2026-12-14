@@ -8,7 +8,9 @@ export const SEITE = 50;
 export const MAX_LAENGE = 4000;
 const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_mime, attachment_size, duration_ms, waveform';
 const KANAL = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
-const PERSON = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
+const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
+const PERSON_NEU = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
+let PERSON = PERSON_NEU;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 
 export const state = {
@@ -50,6 +52,11 @@ export function stummBis() {
 export function darfSchreiben(kanal) {
   const m = ich();
   return !!m && !!kanal && RANG[m.role] >= RANG[kanal.min_write_role] && !stummBis();
+}
+/** Antworten unter Ankündigungen (Faden): alle, die den Kanal lesen, solange sie nicht stummgeschaltet sind. */
+export function darfFadenAntworten(kanal) {
+  const m = ich();
+  return !!m && !!kanal?.is_announcement && RANG[m.role] >= RANG[kanal.min_read_role] && !stummBis();
 }
 export function darfLoeschen(msg) {
   const m = ich();
@@ -94,10 +101,12 @@ const kanalFehler = (e, fallback) => (e?.code === '23505' ? 'Diesen Kanalnamen g
 export async function kanalAnlegen(felder) {
   const f = kanalFelder(felder);
   const position = Math.max(0, ...state.kanaele.map((k) => k.position)) + 1;
-  const { data, error } = await sb.from('channels').insert({ ...f, position }).select(KANAL).single();
+  // Bewusst ohne .select(): "insert … returning" prüft die Leseregel schon mitten im Einfügen, wo die neue Zeile
+  // für die Regel noch unsichtbar ist – das scheiterte sonst auch bei Admins mit "Das darfst du hier nicht".
+  const { error } = await sb.from('channels').insert({ ...f, position });
   if (error) throw new Error(kanalFehler(error, 'Kanal anlegen hat nicht geklappt.'));
   await ladeKanaele();
-  return data;
+  return state.kanaele.find((k) => k.name === f.name) ?? null;
 }
 
 export async function kanalAendern(id, felder) {
@@ -150,7 +159,11 @@ export async function start(meId) {
 }
 
 async function ladePersonen() {
-  const { data, error } = await sb.from('profiles').select(PERSON);
+  let { data, error } = await sb.from('profiles').select(PERSON);
+  if (error?.code === '42703') { // Spalte unbekannt: Migration 0006 ist noch nicht eingespielt → ohne Profilbild weiterlaufen
+    PERSON = PERSON_ALT;
+    ({ data, error } = await sb.from('profiles').select(PERSON));
+  }
   if (error) throw new Error('Personen konnten nicht geladen werden.');
   state.leute = new Map(data.map((p) => [p.id, p]));
 }
@@ -304,7 +317,7 @@ export function gelesen(kanalId, bis = null) {
   markierTimer = setTimeout(markierenSenden, 500);
 }
 
-/** Eigene Einstellungen im Profil ändern (nur status_manual und share_read_receipts erlaubt die Datenbank). */
+/** Eigene Einstellungen im Profil ändern (erlaubt die Datenbank nur für status_manual, share_read_receipts, avatar_path, share_activity). */
 export async function einstellungSetzen(felder) {
   const { error } = await sb.from('profiles').update(felder).eq('id', state.meId);
   if (error) throw new Error('Speichern hat nicht geklappt.');

@@ -13,7 +13,7 @@ const warteBis = async (fn, text, ms = 8000) => {
 };
 const punkt = (page, id) => page.locator(`.statuspunkt[data-status-id="${id}"]`).first();
 const mitglied = (page, name) => page.getByRole('dialog').getByRole('listitem', { name: new RegExp(`^${name}`) });
-const knopfWer = (page) => page.getByRole('button', { name: 'Wer ist da?' });
+const knopfWer = (page) => page.getByRole('button', { name: 'Mitglieder anzeigen' });
 
 try {
   // 1) Presence: ich melde mich an, andere kommen und gehen – alles flüchtig
@@ -31,7 +31,7 @@ try {
     // Lena ist (noch) nicht da
     assert.equal(await v.locator(`.statuspunkt[data-status-id="${LENA.id}"]`).first().getAttribute('data-status'), 'offline');
     await knopfWer(page).click();
-    await page.getByRole('dialog').getByRole('heading', { name: 'Wer ist da?' }).waitFor();
+    await page.getByRole('dialog').getByRole('heading', { name: 'Mitglieder' }).waitFor();
     await mitglied(page, 'Noah \\(du\\), Online').waitFor();
     await mitglied(page, 'Lena, Offline').waitFor();
     await mitglied(page, 'Emanuel, Offline').waitFor();
@@ -67,7 +67,7 @@ try {
     const b = daten();
     const { ctx, page } = await oeffnen(b);
     await warteBis(() => b.praesenzSchluessel().includes(NOAH.id), 'Presence da');
-    const kopfPunkt = page.locator('.leiste .avatar .statuspunkt');
+    const kopfPunkt = page.locator('.nutzer .statuspunkt');
     assert.equal(await kopfPunkt.getAttribute('data-status'), 'online');
     await page.getByRole('button', { name: 'Mein Konto' }).click();
     const konto = page.getByRole('dialog');

@@ -49,6 +49,19 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Profilbilder: <uid>/<datei> im Bucket "avatars"
+  const bilder = admin.storage.from('avatars');
+  for (let runde = 0; runde < 50; runde++) {
+    const liste = await bilder.list(uid, { limit: 1000 });
+    const pfade = (liste.data ?? []).filter((d) => d.id).map((d) => `${uid}/${d.name}`);
+    if (!pfade.length) break;
+    const weg = await bilder.remove(pfade);
+    if (weg.error) {
+      console.error('delete-account: Profilbild entfernen', weg.error.message);
+      return json(req, 500, { fehler: 'Dateien konnten nicht gelöscht werden. Bitte später nochmal versuchen.' });
+    }
+  }
+
   const del = await admin.auth.admin.deleteUser(uid); // Cascade löscht Profil, Nachrichten, Reaktionen, Abos …
   if (del.error) {
     console.error('delete-account: deleteUser', del.error.status);

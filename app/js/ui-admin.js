@@ -7,7 +7,8 @@ import { beobachten as beobachtenStatus, statusText, statusVon } from './status.
 import { icon, kanalIcon, kanalTon } from './icons.js';
 import { bestaetigen, blatt } from './ui.js';
 import { avatarMitStatus, punkteAktualisieren } from './ui-status.js';
-import { el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
+import { avatarKnoten } from './avatar.js';
+import { el, haptik, leeren, toast } from './util.js';
 
 export const ROLLEN_NAME = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
 const DAUERN = [['10 Minuten', 10 * 60_000], ['1 Stunde', 3600_000], ['1 Tag', 86_400_000], ['7 Tage', 7 * 86_400_000]];
@@ -101,7 +102,7 @@ export function verwaltungOeffnen() {
     const teile = [
       zurueck('Personen', { art: 'liste' }),
       el('div', { class: 'blatt__wer' }, [
-        el('div', { class: 'avatar', style: { '--farbe': farbeFuer(p.id) }, 'aria-hidden': 'true', text: initiale(p.display_name) }),
+        avatarKnoten(p.id, p.display_name),
         el('div', {}, [el('h3', { class: 'verw__titel', tabindex: '-1', 'data-fokus': '', text: p.display_name }), el('small', { text: ROLLEN_NAME[p.role] })]),
       ]),
     ];

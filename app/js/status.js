@@ -1,8 +1,11 @@
 // Status: wer ist online (automatisch, Supabase Realtime Presence) und welchen Status hat jemand gewählt.
 // Presence ist flüchtig – es landet NIE etwas davon in der Datenbank (kein "zuletzt online").
 // In der Datenbank steht nur, was die Person selbst gewählt hat: profiles.status_manual (null = automatisch).
+// Zusätzlich reist – nur wenn die Person es erlaubt (profiles.share_activity) – das aktuelle Spiel flüchtig mit
+// (siehe aktivitaet.js). Auch das landet nie in der Datenbank.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { sb } from './auth.js';
+import * as aktivitaet from './aktivitaet.js';
 import * as chat from './chat.js';
 
 export const STATUS_TEXT = {
@@ -17,7 +20,8 @@ export const STATUS_WAHL = [
 let live = null;            // der Presence-Kanal
 let verbunden = false;      // Kanal ist beigetreten (erst dann darf track() laufen)
 let getrackt = false;       // ich bin gerade als "da" angemeldet
-let online = new Set();     // Profil-IDs, die per Presence da sind
+let gesendet = '';          // zuletzt gesendete Nutzlast (nur bei Änderung neu senden)
+let online = new Map();     // Profil-ID → Spiel (oder null) für alle, die per Presence da sind
 let hoertZu = false;
 const lauscher = new Set();
 
@@ -33,12 +37,22 @@ export function statusVon(id) {
   return id === chat.state.meId || online.has(id) ? 'online' : 'offline';
 }
 export const istDa = (status) => status !== 'offline';
+
+/** Darf mein Spiel gezeigt werden? (Schalter im Profil; ohne Spalte aus Migration 0006 gilt: ja) */
+const teilt = () => chat.ich()?.share_activity !== false;
+
+/** Was spielt die Person gerade? { art: 'spielt', name } oder null. Offline/Unsichtbare spielen "nichts". */
+export function aktivitaetVon(id) {
+  if (!chat.person(id) || statusVon(id) === 'offline') return null;
+  if (id === chat.state.meId) return teilt() ? aktivitaet.meine() : null;
+  return online.get(id) ?? null;
+}
 export const statusText = (status) => STATUS_TEXT[status] ?? status;
 
 /** Alle Personen mit wirksamem Status, nach Namen sortiert. */
 export function mitglieder() {
   return [...chat.state.leute.values()]
-    .map((p) => ({ p, status: statusVon(p.id) }))
+    .map((p) => ({ p, status: statusVon(p.id), akt: aktivitaetVon(p.id) }))
     .sort((a, b) => a.p.display_name.localeCompare(b.p.display_name, 'de'));
 }
 
@@ -53,10 +67,14 @@ async function abgleichen() {
   if (!live || !verbunden) return;
   const soll = chat.ich()?.status_manual !== 'offline';
   try {
-    if (soll && !getrackt) { getrackt = true; await live.track({ da: true }); }
-    else if (!soll && getrackt) { getrackt = false; await live.untrack(); }
+    if (soll) {
+      const nutzlast = { da: true, ...(teilt() && aktivitaet.meine() ? { akt: aktivitaet.meine() } : {}) };
+      const text = JSON.stringify(nutzlast);
+      if (!getrackt || text !== gesendet) { getrackt = true; gesendet = text; await live.track(nutzlast); }
+    } else if (getrackt) { getrackt = false; gesendet = ''; await live.untrack(); }
   } catch (e) {
     getrackt = false;
+    gesendet = '';
     console.error('Presence:', e?.message ?? e);
   }
 }
@@ -67,32 +85,38 @@ export function starten(meId) {
   live = kanal;
   kanal
     .on('presence', { event: 'sync' }, () => {
-      online = new Set(Object.keys(kanal.presenceState()));
+      // Pro Person können mehrere Geräte da sein: das erste mit gültigem Spiel zählt. Fremde Daten werden bereinigt.
+      online = new Map(Object.entries(kanal.presenceState()).map(([id, metas]) => [id, [...metas].reverse().map((m) => aktivitaet.bereinigen(m?.akt)).find(Boolean) ?? null]));
       melden();
     })
     .subscribe((status) => {
       if (live !== kanal) return;
       if (status === 'SUBSCRIBED') { verbunden = true; getrackt = false; abgleichen(); } // auch nach jedem Wiederverbinden
-      else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) { verbunden = false; getrackt = false; }
+      else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) { verbunden = false; getrackt = false; gesendet = ''; }
     });
   chatLauscher = chat.beobachten((art) => { if (art === 'leute') { abgleichen(); melden(); } });
+  spielLauscher = aktivitaet.beobachten(() => { abgleichen(); melden(); });
   if (!hoertZu) {
     hoertZu = true;
     // Seite wird verlassen oder eingefroren: abmelden. Kommt sie zurück (Seitenspeicher), wieder anmelden.
-    addEventListener('pagehide', () => { if (live && getrackt) { getrackt = false; live.untrack(); } });
+    addEventListener('pagehide', () => { if (live && getrackt) { getrackt = false; gesendet = ''; live.untrack(); } });
     addEventListener('pageshow', (e) => { if (e.persisted) abgleichen(); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') abgleichen(); });
   }
 }
 let chatLauscher = null;
+let spielLauscher = null;
 
 /** Abmelden: Presence beenden, alles vergessen. */
 export function stoppen() {
   chatLauscher?.();
   chatLauscher = null;
+  spielLauscher?.();
+  spielLauscher = null;
   if (live) { const k = live; live = null; k.untrack().catch(() => {}).finally(() => sb.removeChannel(k)); }
   verbunden = false;
   getrackt = false;
-  online = new Set();
+  gesendet = '';
+  online = new Map();
   melden();
 }

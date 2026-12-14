@@ -5,9 +5,9 @@ import { el } from './util.js';
 /** Unten einblendendes Fenster. Gibt eine Funktion zum Schließen zurück. */
 export function blatt(inhalt, { beiSchliessen, klasse = '' } = {}) {
   const vorher = document.activeElement;
-  const schleier = el('div', { class: 'schleier', role: 'dialog', 'aria-modal': 'true' }, [
-    el('div', { class: `blatt${klasse ? ` ${klasse}` : ''}` }, [el('div', { class: 'blatt__griff' }), ...inhalt]),
-  ]);
+  const griff = el('div', { class: 'blatt__griff', 'aria-hidden': 'true' }, [el('span')]);
+  const fenster = el('div', { class: `blatt${klasse ? ` ${klasse}` : ''}` }, [griff, ...inhalt]);
+  const schleier = el('div', { class: 'schleier', role: 'dialog', 'aria-modal': 'true' }, [fenster]);
   let geschlossen = false;
   const zu = () => {
     if (geschlossen) return;
@@ -26,10 +26,37 @@ export function blatt(inhalt, { beiSchliessen, klasse = '' } = {}) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) weg(); else setTimeout(weg, 180);
   };
   const esc = (e) => { if (e.key === 'Escape') zu(); };
+
+  // Am Griff nach unten ziehen schließt das Blatt (weit genug oder schnell genug), sonst federt es zurück.
+  let zug = null;
+  griff.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || !e.isPrimary || zug) return;
+    zug = { id: e.pointerId, y: e.clientY, t: performance.now() };
+    try { griff.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
+    fenster.classList.add('blatt--zieht');
+  });
+  griff.addEventListener('pointermove', (e) => {
+    if (!zug || e.pointerId !== zug.id) return;
+    const dy = Math.max(0, e.clientY - zug.y);
+    fenster.style.translate = `0 ${dy}px`;
+    schleier.style.setProperty('--zug', String(Math.min(1, dy / 320)));
+  });
+  const zugEnde = (e, abbruch) => {
+    if (!zug || e.pointerId !== zug.id) return;
+    const dy = e.clientY - zug.y;
+    const tempo = dy / Math.max(1, performance.now() - zug.t); // Pixel pro Millisekunde
+    zug = null;
+    fenster.classList.remove('blatt--zieht');
+    if (!abbruch && (dy > 110 || (dy > 36 && tempo > 0.5))) { zu(); return; }
+    fenster.style.translate = '';
+    schleier.style.removeProperty('--zug');
+  };
+  griff.addEventListener('pointerup', (e) => zugEnde(e, false));
+  griff.addEventListener('pointercancel', (e) => zugEnde(e, true));
   schleier.addEventListener('click', (e) => { if (e.target === schleier) zu(); });
   document.addEventListener('keydown', esc);
   document.body.append(schleier);
-  schleier.querySelector('input, textarea, button')?.focus();
+  schleier.querySelector('input, textarea, button')?.focus({ preventScroll: true });
   return zu;
 }
 

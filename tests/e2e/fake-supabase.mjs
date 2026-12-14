@@ -8,7 +8,7 @@ export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, r
 
 export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehler = null }) {
   const b = {
-    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [] },
+    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [] },
     loginFehler, sockets: new Set(), ungelesen: {},
     lesezeiger: [],        // channel_reads: { channel_id, user_id, last_read_at }
     nachrichtGelesen: [],  // message_reads: { message_id, user_id, read_at }
@@ -24,8 +24,10 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
       const st = b.praesenz.get(topic) ?? new Map();
       b.praesenz.set(topic, st);
       const metas = [{ phx_ref: String(++b.praesenzRef), ...meta }];
+      const alt = st.get(key);
       st.set(key, metas);
-      b.praesenzDiff(topic, { joins: { [key]: { metas } }, leaves: {} });
+      // Wie der echte Server: erneutes track() ersetzt die alte Meta (Leave + Join)
+      b.praesenzDiff(topic, { joins: { [key]: { metas } }, leaves: alt ? { [key]: { metas: alt } } : {} });
     },
     praesenzEntfernen(topic, key) {
       const st = b.praesenz.get(topic);
@@ -216,6 +218,35 @@ export async function installieren(ctx, sbHost, b) {
         b.speicher.set(pfad, { daten, mime });
         return json(200, { Key: `chat-files/${pfad}`, Id: randomUUID() });
       }
+      // ---- Bucket avatars: öffentlich lesbar, Upload nur in den eigenen Ordner, webp/jpeg/png, 256 KB
+      if (req.method() === 'GET' && rest.startsWith('public/avatars/')) {
+        const datei = b.speicher.get(`avatars:${rest.slice('public/avatars/'.length)}`);
+        if (!datei) return storageFehler(404, 'Object not found');
+        return route.fulfill({ status: 200, headers: { ...cors, 'content-type': datei.mime, 'cache-control': 'public, max-age=31536000' }, body: datei.daten });
+      }
+      if (req.method() === 'POST' && rest.startsWith('avatars/')) {
+        const pfad = rest.slice('avatars/'.length);
+        const { daten, mime } = multipartDatei(req.postDataBuffer() ?? Buffer.alloc(0), req.headers()['content-type']);
+        b.aufrufe.avatarUpload.push({ pfad, mime, size: daten.length });
+        if (b.uploadFehler) return storageFehler(b.uploadFehler, 'Test: Upload abgelehnt');
+        if (pfad.split('/')[0] !== b.ich.id || pfad.split('/').length !== 2) return storageFehler(403, 'new row violates row-level security policy');
+        if (!['image/webp', 'image/jpeg', 'image/png'].includes(String(mime).split(';')[0])) return json(400, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type not supported' });
+        if (daten.length > 262144) return storageFehler(413, 'The object exceeded the maximum allowed size');
+        if (b.speicher.has(`avatars:${pfad}`)) return storageFehler(409, 'The resource already exists');
+        b.speicher.set(`avatars:${pfad}`, { daten, mime });
+        return json(200, { Key: `avatars/${pfad}`, Id: randomUUID() });
+      }
+      if (req.method() === 'POST' && rest === 'list/avatars') {
+        const { prefix } = req.postDataJSON();
+        const namen = [...b.speicher.keys()].filter((k) => k.startsWith(`avatars:${prefix}/`)).map((k) => k.slice(`avatars:${prefix}/`.length));
+        return json(200, namen.map((name) => ({ name, id: randomUUID() })));
+      }
+      if (req.method() === 'DELETE' && rest === 'avatars') {
+        const { prefixes } = req.postDataJSON();
+        b.aufrufe.avatarEntfernt.push(...prefixes);
+        for (const pfad of prefixes) if (pfad.split('/')[0] === b.ich.id) b.speicher.delete(`avatars:${pfad}`);
+        return json(200, prefixes.map((name) => ({ name })));
+      }
       if (req.method() === 'DELETE' && rest === 'chat-files') {
         const { prefixes } = req.postDataJSON();
         b.aufrufe.entfernt.push(...prefixes);
@@ -235,7 +266,9 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
       if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
       // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
-      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
+      if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
       const ziele = filtern(b.leute, u.searchParams).filter((p) => p.id === b.ich.id);
       for (const z of ziele) { Object.assign(z, aenderung); b.push('profiles', 'UPDATE', z); }
       return route.fulfill({ status: 204, headers: cors });
@@ -249,13 +282,15 @@ export async function installieren(ctx, sbHost, b) {
         ? json(400, { code: '23514', message: 'new row for relation "channels" violates check constraint' })
         : b.kanaele.some((x) => x.name === k.name && x.id !== k.id) ? json(409, { code: '23505', message: 'duplicate key value violates unique constraint "channels_name_key"' }) : null);
       if (req.method() === 'POST') {
+        // Wie die echte Datenbank: "insert … returning" prüft die Leseregel, solange die Zeile noch unsichtbar ist → abgelehnt.
+        if (u.searchParams.get('select')) return json(403, { code: '42501', message: 'new row violates row-level security policy for table "channels"' });
         const satz = { id: randomUUID(), topic: null, is_announcement: false, min_read_role: 'member', min_write_role: 'member', position: 0, ...req.postDataJSON() };
         const fehler = pruefen(satz);
         if (fehler) return fehler;
         b.kanaele.push(satz);
         b.aufrufe.kanal.push(['POST', satz]);
         b.push('channels', 'INSERT', satz);
-        return json(201, spalten(satz, auswahl));
+        return route.fulfill({ status: 201, headers: cors });
       }
       const ziele = filtern(b.kanaele, u.searchParams);
       if (req.method() === 'PATCH') {
@@ -308,7 +343,10 @@ export async function installieren(ctx, sbHost, b) {
         const neu = req.postDataJSON();
         const kanal = b.kanaele.find((k) => k.id === neu.channel_id);
         const rang = { member: 1, moderator: 2, admin: 3 };
-        if (!kanal || rang[b.ich.role] < rang[kanal.min_write_role]) return json(403, { code: '42501', message: 'new row violates row-level security policy for table "messages"' });
+        const stumm = b.ich.muted_until && b.ich.muted_until > new Date().toISOString();
+        const oberste = kanal && neu.reply_to ? b.nachrichten.find((m) => m.id === neu.reply_to && m.channel_id === kanal.id && !m.reply_to && !m.deleted_at) : null;
+        const alsFaden = !!kanal && kanal.is_announcement && neu.kind === 'text' && !neu.attachment_path && !!oberste && !stumm && rang[b.ich.role] >= rang[kanal.min_read_role];
+        if (!kanal || (rang[b.ich.role] < rang[kanal.min_write_role] && !alsFaden)) return json(403, { code: '42501', message: 'new row violates row-level security policy for table "messages"' });
         if (b.einfuegeFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
         if (neu.kind === 'voice') {
           if (!neu.attachment_path || !neu.duration_ms || neu.duration_ms < 1 || neu.duration_ms > 600000 || (neu.waveform?.length ?? 0) > 120) return json(400, { code: '23514', message: 'new row for relation "messages" violates check constraint' });

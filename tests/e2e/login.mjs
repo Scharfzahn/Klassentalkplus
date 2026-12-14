@@ -80,7 +80,7 @@ try {
     await page.getByRole('button', { name: /Mit Schulplaner anmelden/ }).waitFor();
     await page.waitForTimeout(700);
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    assert.equal(bg, 'rgb(17, 15, 29)');
+    assert.equal(bg, 'rgb(49, 51, 56)');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/login-dunkel.png` });
     ok('Dunkelmodus folgt dem System');
     await ctx.close();
@@ -103,7 +103,7 @@ try {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/haupt-hell.png` });
     // Konto-Fenster
     await page.getByRole('button', { name: /Mein Konto/ }).click();
-    await page.getByRole('dialog').getByText('Admin · angemeldet über den Schulplaner').waitFor();
+    await page.getByRole('dialog').getByText('Admin · über den Schulplaner').waitFor();
     await page.waitForTimeout(500);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/konto-hell.png` });
     await page.getByRole('button', { name: /Konto löschen/ }).click();

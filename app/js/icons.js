@@ -4,8 +4,6 @@
 //   - Kontur: runde Enden, 2 px; "duo" = zusätzlich eine weiche Füllung in derselben Farbe, "voll" = ganz gefüllt
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { farbeFuer } from './util.js';
-
 const NS = 'http://www.w3.org/2000/svg';
 
 // Form: [Tag, Attribute, Füllung?]   Füllung: 'duo' (weich) | 'voll' (deckend, ohne Kontur)
@@ -37,6 +35,10 @@ const FORMEN = {
   pause: [['rect', { x: 6, y: 5, width: 4, height: 14, rx: 1.4 }, 'voll'], ['rect', { x: 14, y: 5, width: 4, height: 14, rx: 1.4 }, 'voll']],
   aufnahme: [['circle', { cx: 12, cy: 12, r: 6.5 }, 'voll']],
   raute: [['path', { d: 'M5 9h15M4 15h15M10.2 3.5 8.4 20.5M16.2 3.5l-1.8 17' }]],
+  einstellungen: [['path', { d: 'M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20' }], ['circle', { cx: 15, cy: 7, r: 2.5 }], ['circle', { cx: 9, cy: 17, r: 2.5 }]],
+  kamera: [['path', { d: 'M4 9a2.5 2.5 0 0 1 2.5-2.5H8L9.3 4.5h5.4L16 6.5h1.5A2.5 2.5 0 0 1 20 9v7.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z' }, 'duo'], ['circle', { cx: 12, cy: 12.6, r: 3.3 }]],
+  spiel: [['path', { d: 'M7.2 8h9.6a4.6 4.6 0 0 1 4.5 3.7l.7 3.7a2.5 2.5 0 0 1-4.2 2.2L15 15.8H9l-2.8 2.8a2.5 2.5 0 0 1-4.2-2.2l.7-3.7A4.6 4.6 0 0 1 7.2 8z' }, 'duo'], ['path', { d: 'M8.5 10.7v3M7 12.2h3' }], ['circle', { cx: 15.3, cy: 11.4, r: .9 }, 'voll'], ['circle', { cx: 17.6, cy: 13.4, r: .9 }, 'voll']],
+  faden: [['path', { d: 'M5 4v9a3 3 0 0 0 3 3h10.5M14.5 12.5 18.5 16l-4 3.5' }]],
   funke: [['path', { d: 'M12 3.2c.4 3.9 1.7 6.3 3.2 7.6 1.5 1.3 3.5 1.8 5.8 2-2.3.2-4.3.7-5.8 2-1.5 1.3-2.8 3.7-3.2 7.6-.4-3.9-1.7-6.3-3.2-7.6-1.5-1.3-3.5-1.8-5.8-2 2.3-.2 4.3-.7 5.8-2 1.5-1.3 2.8-3.7 3.2-7.6z' }, 'duo']],
 };
 
@@ -65,5 +67,5 @@ export function icon(name, { klasse = '' } = {}) {
 /** Symbol eines Kanals: Megafon für Ankündigungen, sonst eine Raute (#). */
 export const kanalIcon = (k, opt) => icon(k.is_announcement ? 'megafon' : 'raute', opt);
 
-/** Farbe eines Kanals: Ankündigungen sind orange, jeder andere Kanal hat seinen eigenen Farbton (aus der Kennung). */
-export const kanalTon = (k) => (k.is_announcement ? 'var(--orange)' : farbeFuer(k.id));
+/** Kanäle sind einheitlich neutral (wie in Discord): die Farbe kommt aus dem Stil, nicht pro Kanal. */
+export const kanalTon = () => 'var(--text-2)';

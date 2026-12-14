@@ -17,14 +17,27 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 | 4. Rollen und Verwaltung | ✅ Code + Tests fertig |
 | 5. Status (Presence) und Lesebestätigung | ✅ Code + Tests fertig |
 | 6. Sprachnachrichten (aufnehmen, abspielen, löschen) | ✅ Code + Tests fertig |
-| 7. Sticker, Bots, Push | geplant |
+| 7. Profilbild, Spiel-Anzeige (Desktop-App vorbereitet), Antworten unter Ankündigungen, flaches Design | ✅ Code + Tests fertig (Migrationen 0006, 0007) |
+| 8. Sticker, Bots, Push | geplant |
 
 ## Bedienung
 
 * **Wischen statt Gedrückthalten:** Eine Nachricht mit dem Finger **von rechts nach links** ziehen → „Gelesen von …“,
   **von links nach rechts** ziehen → darauf antworten. Beides geht auch per Antippen (Aktionsblatt) und Tastatur.
-* **Icons** sind selbst gezeichnete SVGs (`app/js/icons.js`, per DOM gebaut) – keine Emojis. Farben und Verläufe
-  kommen aus den Variablen am Anfang von `app/css/style.css` (hell und dunkel).
+* **Design:** flach, an Discord und WhatsApp angelehnt – graue Flächen, eine Akzentfarbe, keine Verläufe oder Leuchteffekte.
+  Nachrichten sind Zeilen mit Avatar, Name und Uhrzeit; ab ca. 1180 px steht rechts eine Mitgliederspalte.
+  Farben stehen als Variablen am Anfang von `app/css/style.css` (hell und dunkel).
+* **Menüs** (Blätter von unten) lassen sich am Griff oben nach unten ziehen und schließen; kurzes Ziehen federt zurück.
+* **Profilbild:** Mein Konto → Bild ändern. Das Bild wird mittig quadratisch zugeschnitten, auf 256 × 256 verkleinert,
+  erst nach einer Vorschau gespeichert (Bucket `avatars`) und das alte gelöscht.
+* **Ankündigungen:** Mitglieder antworten unter einer Nachricht in einem Faden („Antworten“ aufklappen, oder die
+  Nachricht nach rechts wischen). Der Hauptverlauf bleibt Admins vorbehalten.
+* **Spiel-Anzeige (Vorbereitung für die Desktop-App):** Die App hört auf `window.klassentalkDesktop.beiSpielWechsel(fn)`
+  und auf das Ereignis `klassentalk:spiel`. Zum Ausprobieren in der Konsole:
+  `window.dispatchEvent(new CustomEvent('klassentalk:spiel', { detail: { name: 'Minecraft' } }))`
+  (`detail: null` beendet es). Das Spiel reist nur über Realtime Presence und wird nie gespeichert; wer es nicht zeigen
+  will, schaltet „Spiel anzeigen“ im Konto aus (`profiles.share_activity`) oder stellt sich auf „Unsichtbar“.
+* **Icons** sind selbst gezeichnete SVGs (`app/js/icons.js`, per DOM gebaut) – keine Emojis.
 
 ## Aufbau
 
@@ -40,13 +53,14 @@ docs/                   Schema, Login-Ablauf, Vorschlag für den Schulplaner
 ## Tests
 
 ```bash
-supabase/tests/run.sh                                   # Schema + RLS (94 Prüfungen), braucht PostgreSQL
+supabase/tests/run.sh                                   # Schema + RLS (121 Prüfungen), braucht PostgreSQL
 node --test supabase/functions/_shared/ausweis.test.ts  # Ausweis-Prüfung (12 Tests), Node ≥ 22.18
 node tests/e2e/login.mjs                                # kompletter Login im Browser, braucht Playwright
 node tests/e2e/chat.mjs                                 # Kanäle, Nachrichten, Antworten, Reaktionen
 node tests/e2e/admin.mjs                                # Rollen, Verwaltung
 node tests/e2e/status.mjs                               # Status und Presence
 node tests/e2e/lesen.mjs                                # Lesebestätigungen
+node tests/e2e/profil.mjs                               # Profilbild, Spiel-Anzeige, Menü-Griff, Antworten in Ankündigungen
 node tests/e2e/sprache.mjs                              # Sprachnachrichten (Chromium mit Fake-Mikrofon)
 ```
 

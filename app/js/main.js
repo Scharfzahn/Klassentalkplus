@@ -2,19 +2,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cfg } from './config.js';
 import { abmelden, anmelden, anmeldungStarten, datenExportieren, kontoLoeschen, rueckkehrLesen, sb } from './auth.js';
-import { append, el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
+import { append, el, haptik, leeren, toast } from './util.js';
 import * as chat from './chat.js';
 import * as lesen from './lesen.js';
 import * as sprache from './sprache.js';
 import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
 import { lesenSchalter } from './ui-lesen.js';
+import { aktivitaetAbschnitt, profilKopf } from './ui-profil.js';
 import { statusAbschnitt } from './ui-status.js';
+import { desktopAnbinden } from './aktivitaet.js';
 import { icon } from './icons.js';
 import { blatt } from './ui.js';
 
 const app = document.getElementById('app');
-const ROLLEN = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
 
 function zeige(...knoten) {
   leeren(app);
@@ -76,14 +77,14 @@ function loeschenDialog() {
   });
 }
 
-function kontoBlatt(profil) {
+function kontoBlatt() {
+  const kopf = profilKopf();
+  const spiel = aktivitaetAbschnitt();
   const zu = blatt([
-    el('h2', { text: 'Mein Konto' }),
-    el('div', { class: 'blatt__wer' }, [
-      el('div', { class: 'avatar', style: { '--farbe': farbeFuer(profil.id) }, 'aria-hidden': 'true', text: initiale(profil.display_name) }),
-      el('div', {}, [el('strong', { text: profil.display_name }), el('small', { text: `${ROLLEN[profil.role] ?? profil.role} · angemeldet über den Schulplaner` })]),
-    ]),
+    el('h2', { class: 'nur-vorlesen', text: 'Mein Konto' }),
+    kopf.knoten,
     statusAbschnitt(),
+    spiel.knoten,
     lesenSchalter(),
     el('button', { class: 'btn btn--voll', type: 'button', onclick: async (e) => {
       e.currentTarget.disabled = true;
@@ -92,7 +93,7 @@ function kontoBlatt(profil) {
     } }, [icon('download'), 'Meine Daten herunterladen']),
     el('button', { class: 'btn btn--voll', type: 'button', text: 'Abmelden', onclick: async () => { zu(); await abmelden(); } }),
     el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', text: 'Konto löschen …', onclick: () => { zu(); loeschenDialog(); } }),
-  ], { klasse: 'blatt--hoch' });
+  ], { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); spiel.ende(); } });
 }
 
 let chatUi = null;
@@ -130,11 +131,12 @@ async function hauptAnsichtBauen(userId) {
   zeige(huelle);
   status.starten(userId);
   lesen.starten();
-  chatUi = chatStarten(huelle, { beiKonto: () => kontoBlatt(chat.ich()) });
+  chatUi = chatStarten(huelle, { beiKonto: () => kontoBlatt() });
 }
 
 async function start() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  desktopAnbinden(); // Spiel-Anzeige: hört auf die (spätere) Desktop-App
 
   const rueck = rueckkehrLesen();
   if (rueck?.abgebrochen) loginAnsicht('', 'Anmeldung abgebrochen.');

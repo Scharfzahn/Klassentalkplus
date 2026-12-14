@@ -148,7 +148,8 @@ try {
     await zaehler(page, '1 von 2 gelesen').first().waitFor(); // Lena hat gelesen, ich noch nicht (Autor Emanuel zählt nicht mit)
     assert.equal(await verlauf(page).locator('.lese-stand').count(), 6, 'Zähler unter jeder Nachricht');
     assert.equal(await verlauf(page).locator('.haken').count(), 0, 'keine Haken in Ankündigungskanälen');
-    assert.equal(await verlauf(page).locator('.wisch-hinweis').count(), 0, 'Mitglieder können Ankündigungen nicht "aufwischen" (keine Namen)');
+    assert.equal(await verlauf(page).locator('.wisch-hinweis--links').count(), 0, 'Mitglieder können Ankündigungen nicht "aufwischen" (keine Namen)');
+    assert.equal(await verlauf(page).locator('.wisch-hinweis--rechts').count(), 6, 'Mitglieder können aber unter jeder Ankündigung antworten (Faden)');
     // Als gelesen gilt, was sichtbar war: unten angekommen → bis zur neuesten
     await warteBis(() => b.aufrufe.markRead.some((a) => a.cid === 'c-ankündigungen' && a.up_to === letzte.created_at), 'mark_read bis zur sichtbaren neuesten Nachricht');
     await zaehler(page, '2 von 2 gelesen').last().waitFor(); // eigene Zeile erzeugt ein Ereignis → Zahl live
@@ -261,7 +262,7 @@ try {
       for (let i = 1; i <= 8; i++) await page.mouse.move(x + (dx * i) / 8, y + (dy * i) / 8);
       return { x: x + dx, y: y + dy };
     };
-    const versatz = (blase) => blase.evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).m41);
+    const versatz = (blase) => blase.evaluate((n) => { const t = getComputedStyle(n.closest('.nachricht')).translate; return t === 'none' ? 0 : parseFloat(t); }); // die ganze Zeile folgt dem Finger
     const eigene = eigeneBlase(page);
 
     assert.equal(await eigene.evaluate((n) => getComputedStyle(n).touchAction), 'pan-y', 'senkrechtes Scrollen bleibt dem Browser');
