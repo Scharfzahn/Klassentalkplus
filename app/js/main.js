@@ -3,6 +3,9 @@
 import { cfg } from './config.js';
 import { abmelden, anmelden, anmeldungStarten, datenExportieren, kontoLoeschen, rueckkehrLesen, sb } from './auth.js';
 import { append, el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
+import * as chat from './chat.js';
+import { chatStarten } from './ui-chat.js';
+import { blatt } from './ui.js';
 
 const app = document.getElementById('app');
 const ROLLEN = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
@@ -40,20 +43,6 @@ function loginAnsicht(fehler = '', info = '') {
   ]));
 }
 
-/** Unten einblendendes Fenster. Gibt eine Funktion zum Schließen zurück. */
-function blatt(inhalt) {
-  const schleier = el('div', { class: 'schleier', role: 'dialog', 'aria-modal': 'true' }, [
-    el('div', { class: 'blatt' }, [el('div', { class: 'blatt__griff' }), ...inhalt]),
-  ]);
-  const zu = () => { schleier.remove(); document.removeEventListener('keydown', esc); };
-  const esc = (e) => { if (e.key === 'Escape') zu(); };
-  schleier.addEventListener('click', (e) => { if (e.target === schleier) zu(); });
-  document.addEventListener('keydown', esc);
-  document.body.append(schleier);
-  schleier.querySelector('button, input')?.focus();
-  return zu;
-}
-
 function loeschenDialog() {
   const feld = el('input', { class: 'feld', placeholder: 'LÖSCHEN', autocomplete: 'off', 'aria-label': 'Zur Bestätigung LÖSCHEN eintippen' });
   const weg = el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', disabled: true, text: 'Konto endgültig löschen' });
@@ -71,6 +60,7 @@ function loeschenDialog() {
       await kontoLoeschen();
       zu();
       haptik('erfolg');
+      chatBeenden();
       loginAnsicht('', 'Dein Konto wurde gelöscht.');
     } catch (e) {
       weg.disabled = false;
@@ -97,27 +87,37 @@ function kontoBlatt(profil) {
   ]);
 }
 
+let chatUi = null;
+function chatBeenden() {
+  chatUi?.beenden();
+  chatUi = null;
+  chat.stoppen();
+}
+
+let ladeFuer = null;
 async function hauptAnsicht(userId) {
-  const { data: profil, error } = await sb.from('profiles').select('id, display_name, role').eq('id', userId).maybeSingle();
-  if (error || !profil) {
+  if (ladeFuer === userId || (chatUi && chat.state.meId === userId)) return; // läuft schon
+  ladeFuer = userId;
+  try { await hauptAnsichtBauen(userId); } finally { ladeFuer = null; }
+}
+
+async function hauptAnsichtBauen(userId) {
+  chatBeenden();
+  ladeAnsicht('Lade deine Kanäle …');
+  try {
+    await chat.start(userId);
+  } catch (e) {
+    console.error(e);
+  }
+  if (!chat.ich()) {
+    chatBeenden();
     await sb.auth.signOut({ scope: 'local' });
     loginAnsicht('Dein Profil wurde nicht gefunden. Bitte melde dich neu an.');
     return;
   }
-  zeige(el('div', { class: 'huelle ansicht' }, [
-    el('header', { class: 'leiste' }, [
-      el('h1', { class: 'leiste__titel', text: 'KlassenTalk+' }),
-      el('button', {
-        class: 'avatar', type: 'button', style: { '--farbe': farbeFuer(profil.id) },
-        'aria-label': `Mein Konto (${profil.display_name})`, text: initiale(profil.display_name),
-        onclick: () => { haptik('tipp'); kontoBlatt(profil); },
-      }),
-    ]),
-    el('main', { class: 'leer' }, [el('div', {}, [
-      el('h2', { text: `Hallo ${profil.display_name}! 👋` }),
-      el('p', { text: 'Du bist angemeldet. Die Kanäle kommen im nächsten Schritt.' }),
-    ])]),
-  ]));
+  const huelle = el('div', { class: 'huelle' });
+  zeige(huelle);
+  chatUi = chatStarten(huelle, { beiKonto: () => kontoBlatt(chat.ich()) });
 }
 
 async function start() {
@@ -139,9 +139,9 @@ async function start() {
 
 function abonnieren() {
   sb.auth.onAuthStateChange((ereignis, sitzung) => {
-    if (ereignis === 'SIGNED_OUT') loginAnsicht();
+    if (ereignis === 'SIGNED_OUT') { chatBeenden(); loginAnsicht(); }
     // SIGNED_IN nach verifyOtp wird oben in start() behandelt
-    if (ereignis === 'SIGNED_IN' && sitzung && !app.querySelector('.leiste')) setTimeout(() => hauptAnsicht(sitzung.user.id), 0);
+    if (ereignis === 'SIGNED_IN' && sitzung && !app.querySelector('.huelle-chat')) setTimeout(() => hauptAnsicht(sitzung.user.id), 0);
   });
 }
 

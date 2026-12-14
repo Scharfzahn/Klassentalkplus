@@ -26,9 +26,10 @@ const server = createServer(async (req, res) => {
 }).listen(0);
 const ORIGIN = `http://localhost:${server.address().port}`;
 
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
-const USER = { id: '11111111-2222-3333-4444-555555555555', aud: 'authenticated', role: 'authenticated', email: 'x@klassentalk.invalid', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+import { installieren, neuesBackend } from './fake-supabase.mjs';
+const ICH = { id: '11111111-2222-3333-4444-555555555555', display_name: 'Noah', role: 'admin', status_manual: null, muted_until: null };
+const KANAL = (name, extra = {}) => ({ id: `c-${name}`, name, topic: null, is_announcement: false, min_read_role: 'member', min_write_role: 'member', position: 1, ...extra });
+const neuesBackendFuerLogin = (loginFehler = null) => neuesBackend({ ich: ICH, leute: [ICH], kanaele: [KANAL('allgemein')], loginFehler });
 
 const browser = await chromium.launch();
 let fehlerAnzahl = 0;
@@ -51,23 +52,9 @@ async function neueSeite({ dunkel = false, aufrufe = {} } = {}) {
     const ziel = u.searchParams.get('zurueck');
     return route.fulfill({ status: 303, headers: { location: `${ziel}#${new URLSearchParams({ sp: 'AUSWEIS.SIGNATUR', state: u.searchParams.get('state') })}` } });
   });
-  // Nachgebautes Supabase
-  await ctx.route(`https://${SB_HOST}/**`, async (route) => {
-    const req = route.request();
-    const u = new URL(req.url());
-    const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) });
-    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
-    if (u.pathname === '/functions/v1/login') {
-      aufrufe.login = req.postDataJSON();
-      return aufrufe.loginFehler ? json(401, { fehler: aufrufe.loginFehler }) : json(200, { token_hash: 'HASH', type: 'magiclink', name: 'Noah' });
-    }
-    if (u.pathname === '/auth/v1/verify') {
-      aufrufe.verify = req.postDataJSON();
-      return json(200, { access_token: jwt(USER.id), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user: USER });
-    }
-    if (u.pathname === '/rest/v1/profiles') return json(200, { id: USER.id, display_name: 'Noah', role: 'admin' });
-    return json(404, { fehler: u.pathname });
-  });
+  const backend = neuesBackendFuerLogin(aufrufe.loginFehler);
+  await installieren(ctx, SB_HOST, backend);
+  aufrufe.backend = backend;
   return { ctx, page, probleme };
 }
 const csp = (p) => p.filter((t) => /content security policy|refused to/i.test(t));
@@ -104,13 +91,13 @@ try {
     const { ctx, page, probleme } = await neueSeite({ aufrufe });
     await page.goto(`${ORIGIN}/`);
     await page.getByRole('button', { name: /Mit Schulplaner anmelden/ }).click();
-    await page.getByText('Hallo Noah!').waitFor();
+    await page.getByRole('navigation', { name: 'Kanäle' }).waitFor();
     const u = aufrufe.schulplaner;
     assert.equal(u.pathname, '/verbinden/klassentalk');
     assert.equal(u.searchParams.get('zurueck'), `${ORIGIN}/`);
     assert.match(u.searchParams.get('state'), /^[A-Za-z0-9_-]{16,80}$/, 'state passt zum Schulplaner-Muster');
-    assert.deepEqual(aufrufe.login, { ausweis: 'AUSWEIS.SIGNATUR', state: u.searchParams.get('state') });
-    assert.deepEqual(aufrufe.verify.token_hash, 'HASH');
+    assert.deepEqual(aufrufe.backend.aufrufe.login, { ausweis: 'AUSWEIS.SIGNATUR', state: u.searchParams.get('state') });
+    assert.deepEqual(aufrufe.backend.aufrufe.verify.token_hash, 'HASH');
     assert.equal(new URL(page.url()).hash, '', '#-Teil ist aus der Adresszeile entfernt');
     assert.equal(await page.evaluate(() => sessionStorage.getItem('kf_state')), null, 'state ist verbraucht');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/haupt-hell.png` });
@@ -134,7 +121,7 @@ try {
     const { ctx, page } = await neueSeite({ aufrufe });
     await page.goto(`${ORIGIN}/#sp=BOESE.SIGNATUR&state=falsch`);
     await page.getByText(/gehört nicht zu diesem Fenster/).waitFor();
-    assert.equal(aufrufe.login, undefined, 'es wird nichts an den Server geschickt');
+    assert.equal(aufrufe.backend.aufrufe.login, null, 'es wird nichts an den Server geschickt');
     assert.equal(new URL(page.url()).hash, '');
     ok('Rücksprung ohne passenden state wird abgewiesen, #-Teil entfernt');
     await ctx.close();

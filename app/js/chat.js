@@ -1,0 +1,271 @@
+// Datenschicht des Chats: laden, senden, bearbeiten, löschen, Echtzeit.
+// Die Oberfläche (ui-chat.js) hört nur auf beobachten() und ruft diese Funktionen auf.
+// Zugriff regelt die Datenbank (RLS) – hier wird nichts "erlaubt", nur Rückfragen vermieden.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { sb } from './auth.js';
+
+export const SEITE = 50;
+export const MAX_LAENGE = 4000;
+const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by';
+const KANAL = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
+const PERSON = 'id, display_name, role, status_manual, muted_until';
+export const RANG = { member: 1, moderator: 2, admin: 3 };
+
+export const state = {
+  meId: null,
+  leute: new Map(),        // id → Person
+  kanaele: [],             // sortiert
+  ungelesen: new Map(),    // Kanal-ID → Anzahl
+  verlauf: new Map(),      // Kanal-ID → { liste: [], mehrAlt: bool, geladen: bool }
+  index: new Map(),        // Nachrichten-ID → Nachricht (alle Kanäle, für Antwort-Zitate)
+  verbunden: true,
+};
+
+const lauscher = new Set();
+export function beobachten(fn) { lauscher.add(fn); return () => lauscher.delete(fn); }
+function melden(art, daten) {
+  for (const fn of lauscher) {
+    try { fn(art, daten); } catch (e) { console.error('Oberfläche:', e); }
+  }
+}
+
+// aktiver Kanal (damit neue Nachrichten dort nicht als "ungelesen" zählen)
+let aktiv = null;
+export function setzeAktiv(kanalId) { aktiv = kanalId; }
+
+const sortiere = (a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : (a.id < b.id ? -1 : 1));
+const fehlerText = (e, fallback) => (e && /Zu schnell|row-level security|permission denied/i.test(e.message)
+  ? (/Zu schnell/i.test(e.message) ? 'Zu schnell – bitte kurz warten.' : 'Das darfst du hier nicht.') : fallback);
+
+// ---------------------------------------------------------------- Personen und Rechte
+export const ich = () => state.leute.get(state.meId) ?? null;
+export const person = (id) => state.leute.get(id) ?? null;
+export const kanalNachName = (name) => state.kanaele.find((k) => k.name === name) ?? null;
+export const kanalNachId = (id) => state.kanaele.find((k) => k.id === id) ?? null;
+
+export function stummBis() {
+  const t = ich()?.muted_until;
+  return t && new Date(t) > new Date() ? new Date(t) : null;
+}
+export function darfSchreiben(kanal) {
+  const m = ich();
+  return !!m && !!kanal && RANG[m.role] >= RANG[kanal.min_write_role] && !stummBis();
+}
+export function darfLoeschen(msg) {
+  const m = ich();
+  if (!m || msg.deleted_at) return false;
+  if (msg.author_id === m.id) return true;
+  if (RANG[m.role] < RANG.moderator) return false;
+  if (m.role === 'admin' || !msg.author_id) return true;
+  const a = person(msg.author_id);
+  return !!a && RANG[a.role] < RANG[m.role];
+}
+export const darfBearbeiten = (msg) => msg.author_id === state.meId && !msg.deleted_at && msg.kind === 'text';
+
+// ---------------------------------------------------------------- Laden
+export async function start(meId) {
+  state.meId = meId;
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen()]);
+  echtzeitStarten();
+}
+
+async function ladePersonen() {
+  const { data, error } = await sb.from('profiles').select(PERSON);
+  if (error) throw new Error('Personen konnten nicht geladen werden.');
+  state.leute = new Map(data.map((p) => [p.id, p]));
+}
+
+export async function ladeKanaele() {
+  const { data, error } = await sb.from('channels').select(KANAL).order('position').order('name');
+  if (error) throw new Error('Kanäle konnten nicht geladen werden.');
+  state.kanaele = data;
+  melden('kanaele');
+}
+
+async function ladeUngelesen() {
+  const { data } = await sb.rpc('unread_counts');
+  state.ungelesen = new Map((data ?? []).map((z) => [z.channel_id, Number(z.unread)]));
+  melden('ungelesen');
+}
+
+function verlaufVon(kanalId) {
+  let v = state.verlauf.get(kanalId);
+  if (!v) { v = { liste: [], mehrAlt: true, geladen: false }; state.verlauf.set(kanalId, v); }
+  return v;
+}
+export const verlauf = verlaufVon;
+
+function einsortieren(msg) {
+  const v = verlaufVon(msg.channel_id);
+  const i = v.liste.findIndex((m) => m.id === msg.id);
+  if (i >= 0) v.liste[i] = { ...v.liste[i], ...msg };
+  else { v.liste.push(msg); v.liste.sort(sortiere); }
+  state.index.set(msg.id, v.liste.find((m) => m.id === msg.id));
+  return i < 0;
+}
+
+/** Erste Seite eines Kanals (die neuesten Nachrichten). */
+export async function ladeNachrichten(kanalId) {
+  const v = verlaufVon(kanalId);
+  if (v.geladen) return v;
+  const { data, error } = await sb.from('messages').select(NACHRICHT)
+    .eq('channel_id', kanalId).order('created_at', { ascending: false }).limit(SEITE);
+  if (error) throw new Error('Nachrichten konnten nicht geladen werden.');
+  data.forEach(einsortieren);
+  v.geladen = true;
+  v.mehrAlt = data.length === SEITE;
+  await ladeZitate(data);
+  return v;
+}
+
+/** Ältere Nachrichten nachladen. Gibt zurück, wie viele neu dazukamen. */
+export async function ladeAeltere(kanalId) {
+  const v = verlaufVon(kanalId);
+  if (!v.mehrAlt || !v.liste.length) return 0;
+  const { data, error } = await sb.from('messages').select(NACHRICHT)
+    .eq('channel_id', kanalId).lt('created_at', v.liste[0].created_at)
+    .order('created_at', { ascending: false }).limit(SEITE);
+  if (error) throw new Error('Ältere Nachrichten konnten nicht geladen werden.');
+  data.forEach(einsortieren);
+  v.mehrAlt = data.length === SEITE;
+  await ladeZitate(data);
+  return data.length;
+}
+
+/** Nachrichten, auf die geantwortet wird, aber die nicht geladen sind, einzeln holen. */
+async function ladeZitate(msgs) {
+  const fehlend = [...new Set(msgs.map((m) => m.reply_to).filter((id) => id && !state.index.has(id)))];
+  if (!fehlend.length) return;
+  const { data } = await sb.from('messages').select(NACHRICHT).in('id', fehlend);
+  for (const m of data ?? []) state.index.set(m.id, m); // nur für Zitate, nicht im Verlauf
+}
+
+// ---------------------------------------------------------------- Aktionen
+export async function senden(kanalId, text, antwortAuf = null) {
+  const body = text.trim();
+  if (!body) throw new Error('Leere Nachricht.');
+  if (body.length > MAX_LAENGE) throw new Error(`Höchstens ${MAX_LAENGE} Zeichen.`);
+  const { data, error } = await sb.from('messages')
+    .insert({ channel_id: kanalId, kind: 'text', body, reply_to: antwortAuf })
+    .select(NACHRICHT).single();
+  if (error) throw new Error(fehlerText(error, 'Senden hat nicht geklappt.'));
+  einsortieren(data);
+  melden('nachricht', { msg: data, neu: true, eigen: true });
+  return data;
+}
+
+export async function bearbeiten(id, text) {
+  const body = text.trim();
+  if (!body) throw new Error('Leere Nachricht.');
+  if (body.length > MAX_LAENGE) throw new Error(`Höchstens ${MAX_LAENGE} Zeichen.`);
+  const { data, error } = await sb.from('messages').update({ body }).eq('id', id).select(NACHRICHT).single();
+  if (error) throw new Error(fehlerText(error, 'Bearbeiten hat nicht geklappt.'));
+  einsortieren(data);
+  melden('nachricht', { msg: data, neu: false, eigen: true });
+}
+
+export async function loeschen(id) {
+  const { error } = await sb.rpc('delete_message', { mid: id });
+  if (error) throw new Error(fehlerText(error, 'Löschen hat nicht geklappt.'));
+  const m = state.index.get(id);
+  if (m) {
+    Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: state.meId });
+    melden('nachricht', { msg: m, neu: false, eigen: true });
+  }
+}
+
+let markierTimer = null;
+/** Als gelesen melden (gebündelt, damit schnelles Scrollen keine Anfragen-Flut auslöst). */
+export function gelesen(kanalId) {
+  const v = verlaufVon(kanalId);
+  const neueste = v.liste.at(-1);
+  if (state.ungelesen.get(kanalId)) { state.ungelesen.set(kanalId, 0); melden('ungelesen'); }
+  clearTimeout(markierTimer);
+  if (!neueste) return;
+  markierTimer = setTimeout(() => {
+    sb.rpc('mark_read', { cid: kanalId, up_to: neueste.created_at }).then(({ error }) => {
+      if (error) console.error('mark_read:', error.code);
+    });
+  }, 500);
+}
+
+// ---------------------------------------------------------------- Echtzeit
+let live = null;
+let warGetrennt = false;
+
+function echtzeitStarten() {
+  if (live) return;
+  live = sb.channel('klassentalk-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => nachrichtEreignis(p))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, () => { ladeKanaele(); ladeUngelesen(); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (p) => personEreignis(p))
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        state.verbunden = true;
+        melden('verbindung');
+        if (warGetrennt) { warGetrennt = false; nachholen(); }
+      } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
+        warGetrennt = true;
+        state.verbunden = false;
+        melden('verbindung');
+      }
+    });
+  if (!hoertZu) {
+    hoertZu = true;
+    document.addEventListener('visibilitychange', () => { if (live && document.visibilityState === 'visible') nachholen(); });
+    addEventListener('online', () => { if (live) nachholen(); });
+  }
+}
+let hoertZu = false;
+
+/** Abmelden: Echtzeit beenden, alle geladenen Daten vergessen. */
+export function stoppen() {
+  if (live) sb.removeChannel(live);
+  live = null;
+  warGetrennt = false;
+  clearTimeout(markierTimer);
+  aktiv = null;
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true });
+}
+
+function nachrichtEreignis(p) {
+  const r = p.new;
+  if (!r || !r.id || !kanalNachId(r.channel_id)) return;
+  const msg = Object.fromEntries(NACHRICHT.split(', ').map((k) => [k, r[k] ?? null]));
+  const war = verlaufVon(msg.channel_id).liste.some((m) => m.id === msg.id);
+  einsortieren(msg);
+  const neu = p.eventType === 'INSERT' && !war;
+  const eigen = msg.author_id === state.meId;
+  if (neu && !eigen && !(aktiv === msg.channel_id && document.visibilityState === 'visible')) {
+    state.ungelesen.set(msg.channel_id, (state.ungelesen.get(msg.channel_id) ?? 0) + 1);
+    melden('ungelesen');
+  }
+  melden('nachricht', { msg, neu, eigen });
+}
+
+function personEreignis(p) {
+  if (p.eventType === 'DELETE') { state.leute.delete(p.old?.id); }
+  else if (p.new?.id) {
+    const alt = state.leute.get(p.new.id);
+    state.leute.set(p.new.id, { ...alt, ...Object.fromEntries(PERSON.split(', ').map((k) => [k, p.new[k] ?? null])) });
+    // Meine Rolle hat sich geändert → Sichtbarkeit der Kanäle neu laden
+    if (p.new.id === state.meId && alt && alt.role !== p.new.role) { ladeKanaele(); ladeUngelesen(); }
+  }
+  melden('leute');
+}
+
+/** Nach Verbindungsabbruch oder Rückkehr in die App: Verpasstes holen. */
+export async function nachholen() {
+  try {
+    await Promise.all([ladeKanaele(), ladeUngelesen()]);
+    for (const [kanalId, v] of state.verlauf) {
+      if (!v.geladen) continue;
+      const { data } = await sb.from('messages').select(NACHRICHT)
+        .eq('channel_id', kanalId).order('created_at', { ascending: false }).limit(SEITE);
+      for (const m of data ?? []) einsortieren(m);
+      melden('nachricht', { msg: v.liste.at(-1), neu: true, eigen: false, nachgeholt: kanalId });
+    }
+  } catch (e) {
+    console.error('nachholen:', e.message);
+  }
+}
