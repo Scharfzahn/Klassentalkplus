@@ -34,7 +34,7 @@ export async function ladeZeiger(kanalId) {
 export const zeigerGeladen = (kanalId) => zeiger.has(kanalId);
 
 /**
- * Haken-Stand einer eigenen Nachricht.
+ * Lese-Stand einer Nachricht (Haken bei eigenen, Liste "Gelesen von" bei allen).
  * stufe 1 = gesendet (✓), 2 = von mindestens einer teilenden Person gelesen (✓✓), alle = von allen teilenden gelesen.
  */
 export function hakenStand(msg, kanal) {
@@ -43,7 +43,8 @@ export function hakenStand(msg, kanal) {
   const t = Date.parse(msg.created_at);
   const andere = [...chat.state.leute.values()].filter((p) => p.id !== chat.state.meId && chat.kannLesen(p, kanal));
   const teilende = andere.filter((p) => p.share_read_receipts !== false);
-  const gelesen = teile && z ? teilende.filter((p) => (z.get(p.id) ?? -1) >= t) : [];
+  // Wer die Nachricht geschrieben hat, hat sie natürlich gelesen
+  const gelesen = teile && z ? teilende.filter((p) => p.id === msg.author_id || (z.get(p.id) ?? -1) >= t) : [];
   const offen = teile ? teilende.filter((p) => !gelesen.includes(p)) : [];
   const byName = (a, b) => a.display_name.localeCompare(b.display_name, 'de');
   return {

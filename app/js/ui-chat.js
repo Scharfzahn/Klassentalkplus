@@ -8,6 +8,7 @@ import { verwaltungOeffnen } from './ui-admin.js';
 import * as status from './status.js';
 import { mitgliederKnopf, punkteAktualisieren, statusPunkt } from './ui-status.js';
 import { hakenKnoten, lesenAktion, lesenStart, letzteSichtbare, zaehlerKnoten } from './ui-lesen.js';
+import { wischenZumLesen } from './ui-wischen.js';
 import { alleStoppen, spielerAbgleichen, spracheEingabe, sprachPlayer, sprachText } from './ui-sprache.js';
 import { el, farbeFuer, haptik, initiale, leeren, reduziert, toast } from './util.js';
 
@@ -331,10 +332,17 @@ export function chatStarten(wurzel, { beiKonto }) {
       onclick: aktionen ? () => oeffneAktionen(msg) : null,
       onkeydown: aktionen ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); oeffneAktionen(msg); } } : null,
     }, inhalt);
-    return el('article', {
+    const zeile = el('article', {
       class: `nachricht${eigen ? ' nachricht--eigen' : ''}${gruppiert ? ' nachricht--gleich' : ''}${neu ? ' nachricht--neu' : ''}${msg.bot_slug ? ' nachricht--bot' : ''}`,
       'data-id': msg.id,
     }, [eigen ? null : (gruppiert ? el('div', { class: 'avatar-platz' }) : avatar(msg.author_id, name)), blase]);
+    // Wischen nach links: wer hat gelesen? (dieselbe Aktion steht auch im Aktionsblatt)
+    const lesenA = !geloescht && lesenAktion(msg, kanal);
+    if (lesenA) {
+      zeile.append(el('div', { class: 'wisch-hinweis', 'aria-hidden': 'true' }, [el('span', { text: '👁️' }), el('small', { text: 'Gelesen von' })]));
+      wischenZumLesen(blase, zeile, () => { haptik('tipp'); lesenA.tu(); });
+    }
+    return zeile;
   }
 
   function zitat(id) {

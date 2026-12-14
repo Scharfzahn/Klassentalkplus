@@ -67,7 +67,7 @@ export function lesenAktion(msg, kanal) {
   if (kanal.is_announcement) {
     return lesen.darfNamenSehen(msg) ? { text: 'Wer hat gelesen?', symbol: '👁️', tu: () => lesenBlatt(msg, kanal) } : null;
   }
-  return msg.author_id === chat.state.meId ? { text: 'Gelesen von …', symbol: '✓✓', tu: () => lesenBlatt(msg, kanal) } : null;
+  return { text: 'Gelesen von …', symbol: '✓✓', tu: () => lesenBlatt(msg, kanal) };
 }
 
 /** Haken und Zähler unter `wurzel` auf den aktuellen Stand bringen. */

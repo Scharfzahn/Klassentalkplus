@@ -148,6 +148,7 @@ try {
     await zaehler(page, '1 von 2 gelesen').first().waitFor(); // Lena hat gelesen, ich noch nicht (Autor Emanuel zählt nicht mit)
     assert.equal(await verlauf(page).locator('.lese-stand').count(), 6, 'Zähler unter jeder Nachricht');
     assert.equal(await verlauf(page).locator('.haken').count(), 0, 'keine Haken in Ankündigungskanälen');
+    assert.equal(await verlauf(page).locator('.wisch-hinweis').count(), 0, 'Mitglieder können Ankündigungen nicht "aufwischen" (keine Namen)');
     // Als gelesen gilt, was sichtbar war: unten angekommen → bis zur neuesten
     await warteBis(() => b.aufrufe.markRead.some((a) => a.cid === 'c-ankündigungen' && a.up_to === letzte.created_at), 'mark_read bis zur sichtbaren neuesten Nachricht');
     await zaehler(page, '2 von 2 gelesen').last().waitFor(); // eigene Zeile erzeugt ein Ereignis → Zahl live
@@ -242,6 +243,92 @@ try {
     await blatt(page).getByText('Gelesen · 2').waitFor();
     await foto(page, 'lesen-blatt-dunkel');
     ok('Dunkelmodus');
+    await ctx.close();
+  }
+
+  // 6) Wischen: Nachricht nach links ziehen → "Gelesen von" (eigene und fremde Nachrichten)
+  {
+    const b = daten();
+    b.markRead(LENA.id, 'c-allgemein');
+    const { ctx, page, probleme } = await oeffnen(b);
+    await kanalOeffnen(page, 'allgemein');
+    await eigeneBlase(page).waitFor();
+    const mitte = async (blase) => { await blase.scrollIntoViewIfNeeded(); const r = await blase.boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+    const ziehen = async (blase, dx, dy = 0) => {
+      const { x, y } = await mitte(blase);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 8; i++) await page.mouse.move(x + (dx * i) / 8, y + (dy * i) / 8);
+      return { x: x + dx, y: y + dy };
+    };
+    const versatz = (blase) => blase.evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).m41);
+    const eigene = eigeneBlase(page);
+
+    assert.equal(await eigene.evaluate((n) => getComputedStyle(n).touchAction), 'pan-y', 'senkrechtes Scrollen bleibt dem Browser');
+
+    // Antippen öffnet weiter das Aktionsblatt (und nicht "Gelesen von")
+    await eigene.click();
+    await blatt(page).getByRole('button', { name: /Text kopieren/ }).waitFor();
+    await page.keyboard.press('Escape');
+    await blatt(page).waitFor({ state: 'detached' });
+
+    // Zu kurz gezogen: federt zurück, nichts öffnet sich, auch kein Aktionsblatt
+    await ziehen(eigene, -40);
+    assert.ok((await versatz(eigene)) < -10, 'Blase folgt dem Finger');
+    assert.equal(await eigene.evaluate((n) => n.classList.contains('blase--bereit')), false, 'Schwelle noch nicht erreicht');
+    await page.mouse.up();
+    await page.waitForTimeout(450);
+    assert.equal(await blatt(page).count(), 0, 'zu kurz → keine Aktion, kein Aktionsblatt');
+    assert.equal(await versatz(eigene), 0, 'Blase ist wieder an ihrem Platz');
+
+    // Senkrecht ziehen = scrollen: keine Geste
+    await ziehen(eigene, -6, -60);
+    await page.mouse.up();
+    assert.equal(await versatz(eigene), 0);
+    assert.equal(await blatt(page).count(), 0);
+
+    // Weit genug nach links: Hinweis erscheint, beim Loslassen öffnet sich "Gelesen von"
+    await ziehen(eigene, -150);
+    await warteBis(() => eigene.evaluate((n) => n.classList.contains('blase--bereit')), 'Schwelle erreicht');
+    await foto(page, 'lesen-wischen');
+    const hinweis = eigene.locator('xpath=..').locator('.wisch-hinweis');
+    assert.equal(await hinweis.evaluate((n) => Number(getComputedStyle(n).opacity)) >= 0.9, true, 'Hinweis ist sichtbar');
+    await page.mouse.up();
+    await blatt(page).getByRole('heading', { name: 'Gelesen von' }).waitFor();
+    await blatt(page).getByRole('listitem', { name: /^Lena/ }).waitFor();
+    await blatt(page).getByText('Noch nicht gelesen · 1').waitFor();
+    assert.equal(await blatt(page).getByRole('button', { name: /Text kopieren/ }).count(), 0, 'kein Aktionsblatt dazwischen');
+    assert.equal(await eigene.evaluate((n) => n.style.transform), '', 'Blase zurückgesetzt');
+    await foto(page, 'lesen-wischen-blatt');
+    await page.keyboard.press('Escape');
+    await blatt(page).waitFor({ state: 'detached' });
+
+    // Fremde Nachricht: Autorin zählt als gelesen, Lena hat gelesen, Emanuel nicht
+    const fremde = verlauf(page).locator('.blase', { hasText: 'Wer kommt heute zum Lernen?' }).first();
+    await ziehen(fremde, -150);
+    await page.mouse.up();
+    await blatt(page).getByRole('heading', { name: 'Gelesen von' }).waitFor();
+    await blatt(page).getByText('Gelesen · 2').waitFor(); // Emanuel (Autor) und Lena
+    await blatt(page).getByRole('listitem', { name: /^Emanuel/ }).waitFor();
+    assert.equal(await blatt(page).getByText(/Noch nicht gelesen/).count(), 0, 'niemand offen');
+    await page.keyboard.press('Escape');
+    await blatt(page).waitFor({ state: 'detached' });
+
+    // Echte Berührung (Touch) – Browser darf die waagerechte Bewegung nicht übernehmen
+    const cdp = await ctx.newCDPSession(page);
+    const { x, y } = await mitte(eigene);
+    const punkt = (px) => [{ x: px, y, id: 1 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: punkt(x) });
+    for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: punkt(x - i * 18) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await blatt(page).getByRole('heading', { name: 'Gelesen von' }).waitFor();
+    await page.keyboard.press('Escape');
+    await blatt(page).waitFor({ state: 'detached' });
+
+    // Eine gelöschte Nachricht hat keine Geste
+    assert.equal(await verlauf(page).locator('.nachricht:has(.blase__text--geloescht) .wisch-hinweis').count(), 0);
+    assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
+    ok('Wischen nach links: zu kurz → zurück, senkrecht = Scrollen, weit genug → "Gelesen von" (Maus und Touch), eigene und fremde Nachrichten');
     await ctx.close();
   }
   console.log('\nALLE LESEN-TESTS BESTANDEN');
