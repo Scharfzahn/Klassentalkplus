@@ -8,7 +8,7 @@ export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, r
 
 export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehler = null }) {
   const b = {
-    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [] },
+    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [] },
     loginFehler, sockets: new Set(), ungelesen: {},
     /** Echtzeit-Ereignis an alle verbundenen Browser schicken */
     push(tabelle, art, satz, alt = null) {
@@ -77,6 +77,66 @@ export async function installieren(ctx, sbHost, b) {
 
     if (u.pathname === '/rest/v1/profiles' && req.method() === 'GET') return antwort(filtern(b.leute, u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/channels' && req.method() === 'GET') return antwort(filtern(b.kanaele, u.searchParams).map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/channels' && req.method() !== 'GET') {
+      const rang = { member: 1, moderator: 2, admin: 3 };
+      if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'new row violates row-level security policy for table "channels"' });
+      const pruefen = (k) => (!/^[a-z0-9äöüß_-]{1,30}$/.test(k.name) || rang[k.min_write_role] < rang[k.min_read_role]
+        ? json(400, { code: '23514', message: 'new row for relation "channels" violates check constraint' })
+        : b.kanaele.some((x) => x.name === k.name && x.id !== k.id) ? json(409, { code: '23505', message: 'duplicate key value violates unique constraint "channels_name_key"' }) : null);
+      if (req.method() === 'POST') {
+        const satz = { id: randomUUID(), topic: null, is_announcement: false, min_read_role: 'member', min_write_role: 'member', position: 0, ...req.postDataJSON() };
+        const fehler = pruefen(satz);
+        if (fehler) return fehler;
+        b.kanaele.push(satz);
+        b.aufrufe.kanal.push(['POST', satz]);
+        b.push('channels', 'INSERT', satz);
+        return json(201, spalten(satz, auswahl));
+      }
+      const ziele = filtern(b.kanaele, u.searchParams);
+      if (req.method() === 'PATCH') {
+        const aenderung = req.postDataJSON();
+        for (const z of ziele) {
+          const fehler = pruefen({ ...z, ...aenderung });
+          if (fehler) return fehler;
+          Object.assign(z, aenderung);
+          b.push('channels', 'UPDATE', z);
+        }
+        b.aufrufe.kanal.push(['PATCH', aenderung]);
+        return antwort(ziele.map((z) => spalten(z, auswahl)));
+      }
+      if (req.method() === 'DELETE') {
+        for (const z of ziele) {
+          b.kanaele.splice(b.kanaele.indexOf(z), 1);
+          b.nachrichten = b.nachrichten.filter((m) => m.channel_id !== z.id);
+          b.push('channels', 'DELETE', { id: z.id }, { id: z.id });
+        }
+        b.aufrufe.kanal.push(['DELETE', ziele.map((z) => z.id)]);
+        return route.fulfill({ status: 204, headers: cors });
+      }
+    }
+    if (u.pathname === '/rest/v1/rpc/set_role') {
+      const { target, new_role } = req.postDataJSON();
+      b.aufrufe.rollen.push({ target, new_role });
+      if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'Nur Admins dürfen Rollen ändern.' });
+      if (target === b.ich.id) return json(403, { code: '42501', message: 'Die eigene Rolle lässt sich nicht ändern.' });
+      const p = b.leute.find((x) => x.id === target);
+      if (!p) return json(404, { code: 'P0002', message: 'Person nicht gefunden.' });
+      p.role = new_role;
+      b.push('profiles', 'UPDATE', p);
+      return json(200, null);
+    }
+    if (u.pathname === '/rest/v1/rpc/set_mute') {
+      const { target, until } = req.postDataJSON();
+      b.aufrufe.stumm.push({ target, until });
+      const rang = { member: 1, moderator: 2, admin: 3 };
+      const p = b.leute.find((x) => x.id === target);
+      if (rang[b.ich.role] < 2) return json(403, { code: '42501', message: 'Nur Moderation darf stummschalten.' });
+      if (!p) return json(404, { code: 'P0002', message: 'Person nicht gefunden.' });
+      if (rang[p.role] >= rang[b.ich.role]) return json(403, { code: '42501', message: 'Diese Person lässt sich nicht stummschalten.' });
+      p.muted_until = until;
+      b.push('profiles', 'UPDATE', p);
+      return json(200, null);
+    }
     if (u.pathname === '/rest/v1/messages') {
       if (req.method() === 'GET') return antwort(filtern(b.nachrichten, u.searchParams).map((z) => spalten(z, auswahl)));
       if (req.method() === 'POST') {

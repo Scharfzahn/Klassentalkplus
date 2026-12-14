@@ -62,6 +62,84 @@ export function darfLoeschen(msg) {
 }
 export const darfBearbeiten = (msg) => msg.author_id === state.meId && !msg.deleted_at && msg.kind === 'text';
 
+// ---------------------------------------------------------------- Verwaltung (Rechte prüft die Datenbank)
+export const ROLLEN = ['member', 'moderator', 'admin'];
+export const istModeration = () => RANG[ich()?.role] >= RANG.moderator;
+export const istAdmin = () => ich()?.role === 'admin';
+/** Darf ich diese Person stummschalten? (Moderation: nur niedrigere Rollen; nie mich selbst.) */
+export function darfStummschalten(p) {
+  const m = ich();
+  return !!m && !!p && p.id !== m.id && RANG[m.role] >= RANG.moderator && RANG[p.role] < RANG[m.role];
+}
+export const darfRolleAendern = (p) => istAdmin() && !!p && p.id !== state.meId;
+
+/** Kanalname so umformen, wie ihn die Datenbank erlaubt (klein, a–z 0–9 äöüß _ -, höchstens 30). */
+export function kanalNameBereinigen(text) {
+  return String(text ?? '').trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9äöüß_-]/g, '').slice(0, 30);
+}
+
+function kanalFelder(f) {
+  const name = kanalNameBereinigen(f.name);
+  if (!name) throw new Error('Bitte gib einen Namen an (Buchstaben, Ziffern, - und _).');
+  const topic = (f.topic ?? '').trim();
+  if (topic.length > 200) throw new Error('Das Thema darf höchstens 200 Zeichen haben.');
+  if (RANG[f.min_write_role] < RANG[f.min_read_role]) throw new Error('Schreiben darf nicht für mehr Leute offen sein als Lesen.');
+  return { name, topic: topic || null, is_announcement: !!f.is_announcement, min_read_role: f.min_read_role, min_write_role: f.min_write_role };
+}
+const kanalFehler = (e, fallback) => (e?.code === '23505' ? 'Diesen Kanalnamen gibt es schon.'
+  : e?.code === '23514' ? 'Die Angaben sind nicht erlaubt.' : fehlerText(e, fallback));
+
+export async function kanalAnlegen(felder) {
+  const f = kanalFelder(felder);
+  const position = Math.max(0, ...state.kanaele.map((k) => k.position)) + 1;
+  const { data, error } = await sb.from('channels').insert({ ...f, position }).select(KANAL).single();
+  if (error) throw new Error(kanalFehler(error, 'Kanal anlegen hat nicht geklappt.'));
+  await ladeKanaele();
+  return data;
+}
+
+export async function kanalAendern(id, felder) {
+  const f = kanalFelder(felder);
+  const { error } = await sb.from('channels').update(f).eq('id', id);
+  if (error) throw new Error(kanalFehler(error, 'Speichern hat nicht geklappt.'));
+  await ladeKanaele();
+}
+
+export async function kanalLoeschen(id) {
+  const { error } = await sb.from('channels').delete().eq('id', id);
+  if (error) throw new Error(kanalFehler(error, 'Löschen hat nicht geklappt.'));
+  state.verlauf.delete(id);
+  await ladeKanaele();
+}
+
+/** Kanal um eine Stelle nach oben (-1) oder unten (+1). Nummeriert dabei sauber durch. */
+export async function kanalVerschieben(id, richtung) {
+  const liste = [...state.kanaele];
+  const i = liste.findIndex((k) => k.id === id);
+  const j = i + richtung;
+  if (i < 0 || j < 0 || j >= liste.length) return;
+  [liste[i], liste[j]] = [liste[j], liste[i]];
+  const aenderungen = liste.map((k, n) => ({ k, position: n + 1 })).filter(({ k, position }) => k.position !== position);
+  const antworten = await Promise.all(aenderungen.map(({ k, position }) => sb.from('channels').update({ position }).eq('id', k.id)));
+  if (antworten.some((a) => a.error)) throw new Error('Verschieben hat nicht geklappt.');
+  await ladeKanaele();
+}
+
+export async function rolleSetzen(id, rolle) {
+  const { error } = await sb.rpc('set_role', { target: id, new_role: rolle });
+  if (error) throw new Error(/Nur Admins|eigene Rolle/i.test(error.message) ? error.message : 'Rolle ändern hat nicht geklappt.');
+  const p = person(id);
+  if (p) { state.leute.set(id, { ...p, role: rolle }); melden('leute'); }
+}
+
+/** bis = Date oder null (aufheben). */
+export async function stummSchalten(id, bis) {
+  const { error } = await sb.rpc('set_mute', { target: id, until: bis ? bis.toISOString() : null });
+  if (error) throw new Error(/Moderation|lässt sich nicht|Dauer/i.test(error.message) ? error.message : 'Stummschalten hat nicht geklappt.');
+  const p = person(id);
+  if (p) { state.leute.set(id, { ...p, muted_until: bis ? bis.toISOString() : null }); melden('leute'); }
+}
+
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;

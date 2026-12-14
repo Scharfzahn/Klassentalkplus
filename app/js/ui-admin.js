@@ -1,0 +1,270 @@
+// Verwaltung für Moderation und Admins: Personen (Rolle, Stummschalten) und Kanäle (anlegen, ändern,
+// sortieren, löschen). Die Datenbank entscheidet über jedes Recht; hier werden nur nicht erlaubte
+// Knöpfe gar nicht erst angeboten.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import * as chat from './chat.js';
+import { bestaetigen, blatt } from './ui.js';
+import { el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
+
+export const ROLLEN_NAME = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
+const DAUERN = [['10 Minuten', 10 * 60_000], ['1 Stunde', 3600_000], ['1 Tag', 86_400_000], ['7 Tage', 7 * 86_400_000]];
+
+function zeitText(wert) {
+  const d = new Date(wert);
+  const hm = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? `${hm} Uhr`
+    : `${d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}, ${hm} Uhr`;
+}
+const stummBis = (p) => (p.muted_until && new Date(p.muted_until) > new Date() ? p.muted_until : null);
+const kanalSymbol = (k) => (k.is_announcement ? '📢' : '#');
+
+/** Öffnet die Verwaltung. Gibt die Funktion zum Schließen zurück. */
+export function verwaltungOeffnen() {
+  let tab = 'personen';
+  let ansicht = { art: 'liste' }; // liste | person (id) | kanal (id oder null = neu)
+  let zu = () => {};
+
+  const inhalt = el('div', { class: 'verw__inhalt' });
+  const tabs = el('div', { class: 'verw-tabs', role: 'tablist', 'aria-label': 'Bereich' });
+
+  // ---------------------------------------------------------------- Rahmen
+  function zeichneTabs() {
+    leeren(tabs);
+    const liste = [['personen', 'Personen'], ...(chat.istAdmin() ? [['kanaele', 'Kanäle']] : [])];
+    tabs.hidden = liste.length < 2;
+    for (const [id, text] of liste) {
+      tabs.append(el('button', {
+        class: 'verw-tab', type: 'button', role: 'tab', 'aria-selected': String(tab === id), text,
+        onclick: () => { if (tab === id && ansicht.art === 'liste') return; haptik('tipp'); tab = id; gehe({ art: 'liste' }); },
+      }));
+    }
+  }
+
+  /** Navigation: neue Ansicht zeigen und den Fokus auf deren Überschrift setzen. */
+  function gehe(neu) {
+    ansicht = neu;
+    zeichne();
+    inhalt.querySelector('[data-fokus]')?.focus({ preventScroll: true });
+  }
+
+  /** Neu zeichnen, ohne Fokus oder Eingaben anzufassen (z. B. nach einem Echtzeit-Ereignis). */
+  function zeichne() {
+    if (!chat.istModeration()) { zu(); return; }
+    if (tab === 'kanaele' && !chat.istAdmin()) { tab = 'personen'; ansicht = { art: 'liste' }; }
+    zeichneTabs();
+    leeren(inhalt);
+    inhalt.classList.remove('verw__inhalt--neu');
+    void inhalt.offsetWidth; // Animation neu starten
+    inhalt.classList.add('verw__inhalt--neu');
+    if (ansicht.art === 'liste') inhalt.append(tab === 'personen' ? personenListe() : kanalListe());
+    else if (ansicht.art === 'person') inhalt.append(personDetail(ansicht.id));
+    else inhalt.append(kanalFormular(ansicht.id));
+  }
+
+  const zurueck = (text, ziel) => el('button', { class: 'verw-zurueck', type: 'button', onclick: () => { haptik('tipp'); gehe(ziel); } }, [
+    el('span', { 'aria-hidden': 'true', text: '‹' }), text,
+  ]);
+  const kopfzeile = (text) => el('h3', { class: 'verw__titel', tabindex: '-1', 'data-fokus': '', text });
+
+  // ---------------------------------------------------------------- Personen
+  function personenListe() {
+    const leute = [...chat.state.leute.values()].sort((a, b) => chat.RANG[b.role] - chat.RANG[a.role] || a.display_name.localeCompare(b.display_name, 'de'));
+    return el('div', { class: 'verw-liste' }, [
+      kopfzeile(`Personen (${leute.length})`),
+      ...leute.map((p, i) => {
+        const ich = p.id === chat.state.meId;
+        const stumm = stummBis(p);
+        const knopf = el('button', {
+          class: 'verw-zeile', type: 'button', style: { '--i': Math.min(i, 12) }, disabled: ich,
+          'aria-label': `${p.display_name}, ${ROLLEN_NAME[p.role]}${stumm ? ', stummgeschaltet' : ''}${ich ? ', das bist du' : ', öffnen'}`,
+          onclick: () => { haptik('tipp'); gehe({ art: 'person', id: p.id }); },
+        }, [
+          el('span', { class: 'avatar avatar--klein', style: { '--farbe': farbeFuer(p.id) }, 'aria-hidden': 'true', text: initiale(p.display_name) }),
+          el('span', { class: 'verw-zeile__text' }, [
+            el('strong', { text: p.display_name + (ich ? ' (du)' : '') }),
+            el('small', { text: stumm ? `${ROLLEN_NAME[p.role]} · stumm bis ${zeitText(stumm)}` : ROLLEN_NAME[p.role] }),
+          ]),
+          !ich && el('span', { class: 'verw-zeile__pfeil', 'aria-hidden': 'true', text: '›' }),
+        ]);
+        return knopf;
+      }),
+    ]);
+  }
+
+  function personDetail(id) {
+    const p = chat.person(id);
+    if (!p) return el('div', {}, [zurueck('Personen', { art: 'liste' }), el('p', { class: 'leer-hinweis', text: 'Diese Person gibt es nicht mehr.' })]);
+    const stumm = stummBis(p);
+    const teile = [
+      zurueck('Personen', { art: 'liste' }),
+      el('div', { class: 'blatt__wer' }, [
+        el('div', { class: 'avatar', style: { '--farbe': farbeFuer(p.id) }, 'aria-hidden': 'true', text: initiale(p.display_name) }),
+        el('div', {}, [el('h3', { class: 'verw__titel', tabindex: '-1', 'data-fokus': '', text: p.display_name }), el('small', { text: ROLLEN_NAME[p.role] })]),
+      ]),
+    ];
+
+    if (chat.darfRolleAendern(p)) {
+      const gruppe = el('div', { class: 'segment', role: 'radiogroup', 'aria-label': `Rolle von ${p.display_name}` },
+        chat.ROLLEN.map((r) => el('button', {
+          class: 'segment__knopf', type: 'button', role: 'radio', 'aria-checked': String(p.role === r), text: ROLLEN_NAME[r],
+          onclick: () => rolleWaehlen(p, r),
+        })));
+      teile.push(el('section', { class: 'verw-abschnitt' }, [
+        el('h4', { text: 'Rolle' }), gruppe,
+        el('p', { class: 'verw-hilfe', text: 'Moderatoren dürfen Leute stummschalten und deren Nachrichten löschen. Admins verwalten zusätzlich Rollen und Kanäle.' }),
+      ]));
+    }
+
+    if (chat.darfStummschalten(p)) {
+      const tu = async (bis, text) => {
+        try { await chat.stummSchalten(p.id, bis); haptik('erfolg'); toast(text, 'ok'); zeichne(); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+      };
+      teile.push(el('section', { class: 'verw-abschnitt' }, [
+        el('h4', { text: 'Stummschalten' }),
+        stumm && el('p', { class: 'verw-hinweis', text: `${p.display_name} ist stummgeschaltet bis ${zeitText(stumm)}.` }),
+        el('div', { class: 'verw-knoepfe' }, DAUERN.map(([text, ms]) => el('button', {
+          class: 'btn', type: 'button', text, onclick: () => tu(new Date(Date.now() + ms), `${p.display_name} ist für ${text} stumm.`),
+        }))),
+        stumm && el('button', { class: 'btn btn--voll', type: 'button', text: 'Stummschaltung aufheben', onclick: () => tu(null, 'Stummschaltung aufgehoben.') }),
+      ]));
+    }
+
+    if (teile.length === 2) teile.push(el('p', { class: 'leer-hinweis', text: 'Für diese Person gibt es keine Aktionen, die du ausführen darfst.' }));
+    return el('div', { class: 'verw-detail' }, teile);
+  }
+
+  function rolleWaehlen(p, rolle) {
+    if (rolle === p.role) return;
+    const tu = async () => {
+      await chat.rolleSetzen(p.id, rolle);
+      haptik('erfolg');
+      toast(`${p.display_name} ist jetzt ${ROLLEN_NAME[rolle]}.`, 'ok');
+      zeichne();
+    };
+    const fehler = (e) => { haptik('fehler'); toast(e.message, 'fehler'); };
+    if (rolle === 'admin') {
+      bestaetigen(`${p.display_name} zum Admin machen?`, 'Admins können Rollen ändern, Kanäle verwalten und alle Nachrichten löschen.', 'Zum Admin machen', async () => {
+        try { await tu(); } catch (e) { fehler(e); throw e; }
+      }, false);
+    } else tu().catch(fehler);
+  }
+
+  // ---------------------------------------------------------------- Kanäle
+  function kanalListe() {
+    const ks = chat.state.kanaele;
+    return el('div', { class: 'verw-liste' }, [
+      kopfzeile(`Kanäle (${ks.length})`),
+      ...ks.map((k, i) => el('div', { class: 'verw-zeile verw-zeile--kanal', style: { '--i': Math.min(i, 12) } }, [
+        el('button', {
+          class: 'verw-zeile__haupt', type: 'button', 'aria-label': `Kanal ${k.name} bearbeiten`,
+          onclick: () => { haptik('tipp'); gehe({ art: 'kanal', id: k.id }); },
+        }, [
+          el('span', { class: 'kanal__symbol', 'aria-hidden': 'true', text: kanalSymbol(k) }),
+          el('span', { class: 'verw-zeile__text' }, [
+            el('strong', { text: k.name }),
+            el('small', { text: `Sehen: ${ROLLEN_NAME[k.min_read_role]} · Schreiben: ${ROLLEN_NAME[k.min_write_role]}` }),
+          ]),
+        ]),
+        el('div', { class: 'verw-pfeile' }, [
+          el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `${k.name} nach oben`, disabled: i === 0, text: '▲', onclick: () => verschieben(k, -1) }),
+          el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `${k.name} nach unten`, disabled: i === ks.length - 1, text: '▼', onclick: () => verschieben(k, 1) }),
+        ]),
+      ])),
+      el('button', { class: 'btn btn--primaer btn--voll', type: 'button', text: '＋ Neuer Kanal', onclick: () => { haptik('tipp'); gehe({ art: 'kanal', id: null }); } }),
+    ]);
+  }
+
+  async function verschieben(k, richtung) {
+    haptik('tipp');
+    try { await chat.kanalVerschieben(k.id, richtung); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+  }
+
+  function kanalFormular(id) {
+    const alt = id ? chat.kanalNachId(id) : null;
+    if (id && !alt) return el('div', {}, [zurueck('Kanäle', { art: 'liste' }), el('p', { class: 'leer-hinweis', text: 'Diesen Kanal gibt es nicht mehr.' })]);
+
+    const name = el('input', { class: 'feld', id: 'verw-name', maxlength: 30, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', value: alt?.name ?? '' });
+    const thema = el('input', { class: 'feld', id: 'verw-thema', maxlength: 200, autocomplete: 'off', value: alt?.topic ?? '' });
+    const ankuendigung = el('input', { class: 'schalter', type: 'checkbox', role: 'switch', id: 'verw-ankuendigung' });
+    ankuendigung.checked = !!alt?.is_announcement;
+    const optionen = (von = 'member') => chat.ROLLEN.filter((r) => chat.RANG[r] >= chat.RANG[von]).map((r) => el('option', { value: r, text: ROLLEN_NAME[r] }));
+    const lesen = el('select', { class: 'feld', id: 'verw-lesen' }, optionen());
+    const schreiben = el('select', { class: 'feld', id: 'verw-schreiben' }, optionen());
+    lesen.value = alt?.min_read_role ?? 'member';
+    const schreibenAufbauen = (wunsch) => {
+      leeren(schreiben).append(...optionen(lesen.value));
+      schreiben.value = chat.RANG[wunsch] >= chat.RANG[lesen.value] ? wunsch : lesen.value;
+    };
+    schreibenAufbauen(alt?.min_write_role ?? 'member');
+    lesen.addEventListener('change', () => schreibenAufbauen(schreiben.value));
+    ankuendigung.addEventListener('change', () => { if (ankuendigung.checked && schreiben.value === 'member') schreibenAufbauen('admin'); });
+
+    const meldung = el('div', { class: 'meldung meldung--fehler', role: 'alert', hidden: true });
+    const speichern = el('button', { class: 'btn btn--primaer btn--voll', type: 'submit', text: alt ? 'Speichern' : 'Kanal anlegen' });
+    const felder = () => ({ name: name.value, topic: thema.value, is_announcement: ankuendigung.checked, min_read_role: lesen.value, min_write_role: schreiben.value });
+
+    const form = el('form', { class: 'verw-form', novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      meldung.hidden = true;
+      speichern.disabled = true;
+      try {
+        if (alt) await chat.kanalAendern(alt.id, felder()); else await chat.kanalAnlegen(felder());
+        haptik('erfolg');
+        toast(alt ? 'Gespeichert.' : 'Kanal angelegt.', 'ok');
+        gehe({ art: 'liste' });
+      } catch (err) {
+        haptik('fehler');
+        meldung.textContent = err.message;
+        meldung.hidden = false;
+        speichern.disabled = false;
+      }
+    } }, [
+      el('label', { for: 'verw-name', class: 'verw-label', text: 'Name' }), name,
+      el('p', { class: 'verw-hilfe', text: 'Klein geschrieben, ohne Leerzeichen (z. B. mathe-hausaufgaben).' }),
+      el('label', { for: 'verw-thema', class: 'verw-label', text: 'Thema (optional)' }), thema,
+      el('label', { class: 'schalter-zeile', for: 'verw-ankuendigung' }, [
+        el('span', { class: 'verw-zeile__text' }, [el('strong', { text: 'Ankündigungskanal' }), el('small', { text: 'Für wichtige Mitteilungen, mit Lesebestätigung pro Nachricht.' })]),
+        ankuendigung,
+      ]),
+      el('label', { for: 'verw-lesen', class: 'verw-label', text: 'Sehen darf ab' }), lesen,
+      el('label', { for: 'verw-schreiben', class: 'verw-label', text: 'Schreiben darf ab' }), schreiben,
+      meldung, speichern,
+      alt && el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', text: 'Kanal löschen …', onclick: () => loeschen(alt) }),
+    ]);
+    return el('div', { class: 'verw-detail' }, [
+      zurueck('Kanäle', { art: 'liste' }),
+      el('h3', { class: 'verw__titel', tabindex: '-1', 'data-fokus': '', text: alt ? `# ${alt.name} bearbeiten` : 'Neuer Kanal' }),
+      form,
+    ]);
+  }
+
+  function loeschen(k) {
+    bestaetigen(`Kanal „${k.name}“ löschen?`, 'Alle Nachrichten in diesem Kanal werden für alle gelöscht. Das geht nicht rückgängig.', 'Kanal löschen', async () => {
+      try {
+        await chat.kanalLoeschen(k.id);
+        haptik('erfolg');
+        toast(`Kanal „${k.name}“ gelöscht.`, 'ok');
+        gehe({ art: 'liste' });
+      } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); throw e; }
+    });
+  }
+
+  // ---------------------------------------------------------------- Start
+  const abbestellen = chat.beobachten((art) => {
+    if (art === 'leute' || art === 'kanaele') {
+      // Nur Listen und Personen-Ansichten frisch zeichnen; ein offenes Formular behält seine Eingaben.
+      if (ansicht.art !== 'kanal') zeichne();
+      else if (art === 'kanaele' && ansicht.id && !chat.kanalNachId(ansicht.id)) gehe({ art: 'liste' });
+      else if (!chat.istAdmin()) zeichne();
+    }
+  });
+  zeichne(); // vor dem Öffnen, damit der Anfangsfokus auf dem ersten Tab landet
+  zu = blatt([
+    el('h2', { text: 'Verwaltung' }),
+    tabs,
+    inhalt,
+    el('button', { class: 'btn btn--voll', type: 'button', text: 'Fertig', onclick: () => zu() }),
+  ], { klasse: 'blatt--hoch', beiSchliessen: abbestellen });
+  return zu;
+}

@@ -247,3 +247,45 @@ body {
 .eingabe__banner-text span { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .knopf-klein { border: 0; background: transparent; color: var(--text-2); cursor: pointer; width: 32px; height: 32px; border-radius: 50%; font: inherit; }
 .knopf-klein:active { background: var(--linie); }
+
+/* ---------- Verwaltung ---------- */
+.knopf-rund { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; background: var(--flaeche-2); font-size: 1.1rem; line-height: 1; display: grid; place-items: center; animation: poppen .3s var(--ease-spring) both; transition: transform .15s var(--ease-spring), background .2s; }
+.knopf-rund:active { transform: scale(.88); }
+.blatt--hoch { max-height: min(90dvh, 760px); overflow-y: auto; overscroll-behavior: contain; }
+.verw__inhalt { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.verw__inhalt--neu { animation: poppen .28s var(--ease) both; }
+.verw__titel { margin: 0; font-size: 1rem; outline: none; }
+.verw-tabs { display: flex; gap: 4px; padding: 4px; background: var(--flaeche-2); border-radius: 14px; }
+.verw-tab { flex: 1; min-height: 40px; border: 0; border-radius: 10px; font: inherit; font-weight: 600; color: var(--text-2); background: transparent; cursor: pointer; transition: background .2s, color .2s, transform .15s var(--ease-spring); }
+.verw-tab:active { transform: scale(.96); }
+.verw-tab[aria-selected="true"] { background: var(--flaeche); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.verw-liste, .verw-detail { display: flex; flex-direction: column; gap: 8px; }
+.verw-zeile { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 14px; background: var(--flaeche-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; animation: aufsteigen .3s var(--ease) both; animation-delay: calc(var(--i, 0) * 25ms); transition: transform .15s var(--ease-spring), background .2s; }
+button.verw-zeile:active, .verw-zeile__haupt:active { transform: scale(.98); }
+.verw-zeile[disabled] { cursor: default; opacity: .8; }
+.verw-zeile__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.verw-zeile__text small { color: var(--text-2); }
+.verw-zeile__pfeil { color: var(--text-2); font-size: 1.4rem; }
+.verw-zeile--kanal { padding: 0 6px 0 0; gap: 0; cursor: default; }
+.verw-zeile__haupt { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 14px; transition: transform .15s var(--ease-spring); }
+.verw-pfeile { display: flex; gap: 2px; flex: none; }
+.verw-pfeile .knopf-klein[disabled] { opacity: .3; cursor: default; }
+.verw-zurueck { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--primaer); font: inherit; font-weight: 600; cursor: pointer; padding: 6px 8px 6px 0; }
+.verw-zurueck span { font-size: 1.6rem; line-height: 1; }
+.verw-abschnitt { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.verw-abschnitt h4 { margin: 0; font-size: .9rem; color: var(--text-2); }
+.verw-hilfe, .verw-hinweis { margin: 0; font-size: .85rem; color: var(--text-2); }
+.verw-hinweis { color: var(--text); }
+.verw-knoepfe { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.verw-form { display: flex; flex-direction: column; gap: 8px; }
+.verw-label { font-size: .9rem; font-weight: 600; margin-top: 4px; }
+.segment { display: flex; gap: 4px; padding: 4px; background: var(--flaeche-2); border-radius: 14px; }
+.segment__knopf { flex: 1; min-height: 44px; border: 0; border-radius: 10px; font: inherit; font-weight: 600; color: var(--text-2); background: transparent; cursor: pointer; transition: background .2s, color .2s, transform .15s var(--ease-spring); }
+.segment__knopf:active { transform: scale(.95); }
+.segment__knopf[aria-checked="true"] { background: var(--primaer); color: var(--primaer-text); }
+.schalter-zeile { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--flaeche-2); border-radius: 14px; cursor: pointer; margin-top: 4px; }
+.schalter { appearance: none; flex: none; width: 50px; height: 30px; border-radius: 15px; background: var(--linie); position: relative; cursor: pointer; transition: background .2s; margin: 0; }
+.schalter::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .25s var(--ease-spring); }
+.schalter:checked { background: var(--primaer); }
+.schalter:checked::after { transform: translateX(20px); }
+select.feld { appearance: auto; }

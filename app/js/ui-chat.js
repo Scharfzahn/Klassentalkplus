@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
 import { aktionsBlatt, bestaetigen } from './ui.js';
+import { verwaltungOeffnen } from './ui-admin.js';
 import { el, farbeFuer, haptik, initiale, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -64,9 +65,15 @@ export function chatStarten(wurzel, { beiKonto }) {
   // ---- Kanalliste (Seitenleiste)
   const listeEl = el('nav', { class: 'kanalliste', 'aria-label': 'Kanäle' });
   const bannerEl = el('div', { class: 'verbindung', role: 'status', hidden: true, text: 'Keine Verbindung – ich versuche es weiter …' });
+  const verwaltungKnopf = el('button', {
+    class: 'knopf-rund', type: 'button', 'aria-label': 'Verwaltung', text: '⚙️', hidden: true,
+    onclick: () => { haptik('tipp'); verwaltungOeffnen(); },
+  });
+  const zeichneVerwaltungsknopf = () => { verwaltungKnopf.hidden = !chat.istModeration(); };
   const seite = el('aside', { class: 'seite' }, [
     el('header', { class: 'leiste' }, [
       el('h1', { class: 'leiste__titel', text: TITEL }),
+      verwaltungKnopf,
       el('button', {
         class: 'avatar', type: 'button', style: { '--farbe': farbeFuer(chat.state.meId) },
         'aria-label': 'Mein Konto', text: initiale(me()?.display_name), onclick: () => { haptik('tipp'); beiKonto(); },
@@ -395,6 +402,7 @@ export function chatStarten(wurzel, { beiKonto }) {
 
   // ---- Ereignisse aus der Datenschicht
   const ab = chat.beobachten(robust((art, d) => {
+    if (art === 'leute') zeichneVerwaltungsknopf();
     if (art === 'ungelesen' || art === 'leute') zeichneListe();
     if (art === 'kanaele') {
       if (kanal) {
@@ -448,6 +456,7 @@ export function chatStarten(wurzel, { beiKonto }) {
   addEventListener('offline', zeichneVerbindung);
 
   zeichneListe();
+  zeichneVerwaltungsknopf();
   zeichneVerbindung();
   route();
 

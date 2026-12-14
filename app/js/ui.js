@@ -3,10 +3,10 @@
 import { el } from './util.js';
 
 /** Unten einblendendes Fenster. Gibt eine Funktion zum Schließen zurück. */
-export function blatt(inhalt, { beiSchliessen } = {}) {
+export function blatt(inhalt, { beiSchliessen, klasse = '' } = {}) {
   const vorher = document.activeElement;
   const schleier = el('div', { class: 'schleier', role: 'dialog', 'aria-modal': 'true' }, [
-    el('div', { class: 'blatt' }, [el('div', { class: 'blatt__griff' }), ...inhalt]),
+    el('div', { class: `blatt${klasse ? ` ${klasse}` : ''}` }, [el('div', { class: 'blatt__griff' }), ...inhalt]),
   ]);
   let geschlossen = false;
   const zu = () => {
