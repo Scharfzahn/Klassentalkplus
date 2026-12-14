@@ -43,47 +43,36 @@ Details:
 * Das erste Admin-Konto wird einmal per SQL vergeben (statt „wer zuerst kommt“):
   `update public.profiles set role = 'admin' where sp_id = '<deine Kennung>';`
 
-## Vorschlag: Änderung im Schulplaner-Repo (noch NICHT umgesetzt)
+## Änderung im Schulplaner (als Patch vorbereitet, noch nicht eingespielt)
 
 Der Schulplaner kennt Partnerseiten in `server/wermachtwas.js` (`PARTNER`). Für KlassenTalk+ braucht es
-eine dritte Partnerseite `klassentalk` – kleine, rein additive Änderung in **zwei Dateien**. Alles andere
-(Route `/verbinden/klassentalk`, Freigabe-Seite, Rückleitung nur an die eingetragene Adresse, Ausweis,
-Admin-Schalter-API) übernimmt der vorhandene Code automatisch, weil er über `PARTNER` läuft.
+eine dritte Partnerseite `klassentalk` – rein additiv. Route `/verbinden/klassentalk`, Freigabe-Seite,
+Rückleitung nur an die eingetragene Adresse, Ausweis und Admin-API laufen über den vorhandenen Code.
 
-**1. `server/wermachtwas.js`** – Eintrag in `PARTNER`:
+Der Patch [`schulplaner-klassentalk.patch`](schulplaner-klassentalk.patch) ändert 7 Dateien (+26 / −7):
 
-```js
-  klassentalk: {
-    id: 'klassentalk',
-    name: 'KlassenTalk+',
-    emoji: '📻',
-    logo: null, // optional später: '/img/partner/klassentalk.svg'
-    zweck: 'damit dein Name im Klassenchat echt ist.',
-    standardAdresse: 'https://scharfzahn.github.io/Klassenfunkplus/',
-  },
+* `server/wermachtwas.js` – neuer Eintrag `klassentalk` (Name, Emoji 💬, Zweck-Satz,
+  Standardadresse `https://scharfzahn.github.io/Klassenfunkplus/`); ohne `logo` zeigt die
+  Freigabe-Seite das Emoji, wie bei WerMachtWas
+* `public/js/manage.js` – Karte „KlassenTalk+“ unter Verwaltung → Einstellungen (Ein-/Ausschalten, Adresse, Schlüssel)
+* `README.md` – kurzer Abschnitt; `server/index.js`, `server/routes-*.js`, `public/css/verbinden.css` – nur Kommentare
+
+Einspielen auf dem Pi (Repo `~/Schulplaner`), danach den üblichen Update-Befehl:
+
+```bash
+cd ~/Schulplaner
+git checkout -b klassentalk-partner
+git apply --check /pfad/zu/schulplaner-klassentalk.patch && git apply /pfad/zu/schulplaner-klassentalk.patch
+git add -A && git commit -m "Mit Schulplaner anmelden: KlassenTalk+ als dritte Partnerseite"
+~/Schulplaner/deploy/update.sh
 ```
 
-(Ohne `logo` zeigt die Freigabe-Seite das Emoji – genau wie bei WerMachtWas.)
+Danach im Schulplaner: Verwaltung → Einstellungen → **KlassenTalk+** → *Einschalten* → der angezeigte
+Schlüssel kommt in Supabase als Secret `SCHULPLANER_KEY`. Jede Seite hat einen eigenen Schlüssel;
+ein Schlüssel passt nur zu einer Seite (`aud`).
 
-**2. `public/js/manage.js`** – Karte unter „Einstellungen“:
-
-```js
-// in PARTNER_TEXTE
-  klassentalk: {
-    name: 'KlassenTalk+',
-    was: 'der Klassenchat',
-    admin: 'in den Supabase-Einstellungen von KlassenTalk+ (Secret SCHULPLANER_KEY)',
-  },
-
-// Zeile ~699: nach der Geoquest-Karte anhängen
-//   …, el('div', { style: 'height:22px' }), partnerCard(ctx, 'klassentalk')
-```
-
-**Optional (nur Kommentare/Doku):** Erwähnung in `server/index.js:75`, `public/css/verbinden.css:1`
-und im README-Abschnitt „Mit Schulplaner anmelden“.
-
-**Einrichten danach (Admin im Schulplaner):** Verwaltung → Einstellungen → **KlassenTalk+** →
-*Einschalten* → der angezeigte Schlüssel kommt in Supabase als Secret `SCHULPLANER_KEY`.
-Jede Seite hat einen eigenen Schlüssel; ein Schlüssel passt nur zu einer Seite (`aud`).
-
-Es wird nichts am Schulplaner-Repo geändert, bis du zustimmst.
+**Geprüft** (`tests/schulplaner-kreuztest.mjs`, gegen eine Kopie des echten Schulplaners mit Patch):
+Der Ausweis, den `ausweisErstellen()` für `klassentalk` ausstellt, besteht die Prüfung von KlassenTalk+;
+ein Ausweis für `geoquest` wird abgelehnt; `/verbinden/klassentalk` zeigt die Anmeldeseite, fremde
+Rücksprung-Adressen ergeben 400, unbekannte Partner 404. Die neue Admin-Karte in `manage.js` ist
+nur auf Syntax geprüft (nicht im Browser).

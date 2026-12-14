@@ -1,0 +1,123 @@
+diff --git a/README.md b/README.md
+index f63435b..625caaa 100644
+--- a/README.md
++++ b/README.md
+@@ -384,6 +384,12 @@ Supabase): Verwaltung → Einstellungen → **Geoquest** → *Einschalten*. Der
+ Geoquest als Supabase-Secret `SCHULPLANER_KEY` hinein. Jede Seite hat einen **eigenen** Schlüssel und eine
+ eigene Adresse; die Seiten liegen unter `/verbinden/wermachtwas` und `/verbinden/geoquest`.
+ 
++### KlassenTalk+
++
++Auch **KlassenTalk+** (Klassenchat auf GitHub Pages + Supabase) meldet sich so an: Verwaltung →
++Einstellungen → **KlassenTalk+** → *Einschalten*. Der Schlüssel kommt dort als Supabase-Secret
++`SCHULPLANER_KEY` hinein. Seite: `/verbinden/klassentalk`.
++
+ ## Schnittstelle für Programme
+ 
+ Unter `/api/v1` gibt es eine Schnittstelle, über die Programme Einträge anlegen
+diff --git a/public/css/verbinden.css b/public/css/verbinden.css
+index 454b215..ea660ae 100644
+--- a/public/css/verbinden.css
++++ b/public/css/verbinden.css
+@@ -1,4 +1,4 @@
+-/* Seite „Mit Schulplaner anmelden“ (WerMachtWas, Geoquest) – ergänzt style.css. */
++/* Seite „Mit Schulplaner anmelden“ (WerMachtWas, Geoquest, KlassenTalk+) – ergänzt style.css. */
+ .verbinden { animation: rise .35s var(--ease) both; }
+ .verbinden__logos { display: flex; align-items: center; gap: 12px; }
+ .verbinden__pfeil { font-size: 22px; color: var(--ink-3); animation: verbinden-pfeil 1.6s var(--ease) infinite; }
+diff --git a/public/js/manage.js b/public/js/manage.js
+index 7127882..44aec0f 100644
+--- a/public/js/manage.js
++++ b/public/js/manage.js
+@@ -696,7 +696,7 @@ export function settingsPanel(ctx) {
+     }
+   });
+   return panel(ctx, 'Einstellungen', null, null,
+-    el('div', {}, [systemCard(ctx), el('div', { style: 'height:22px' }), form, el('div', { style: 'height:22px' }), untisCard(ctx), el('div', { style: 'height:22px' }), iservCard(ctx), el('div', { style: 'height:22px' }), partnerCard(ctx, 'wermachtwas'), el('div', { style: 'height:22px' }), partnerCard(ctx, 'geoquest')]));
++    el('div', {}, [systemCard(ctx), el('div', { style: 'height:22px' }), form, el('div', { style: 'height:22px' }), untisCard(ctx), el('div', { style: 'height:22px' }), iservCard(ctx), el('div', { style: 'height:22px' }), partnerCard(ctx, 'wermachtwas'), el('div', { style: 'height:22px' }), partnerCard(ctx, 'geoquest'), el('div', { style: 'height:22px' }), partnerCard(ctx, 'klassentalk')]));
+ }
+ 
+ // --- Geraet und Speicher -------------------------------------------------
+@@ -984,7 +984,7 @@ function iservCard(ctx) {
+   return form;
+ }
+ 
+-// --- „Mit Schulplaner anmelden“ für andere Seiten (WerMachtWas, Geoquest) ------
++// --- „Mit Schulplaner anmelden“ für andere Seiten (WerMachtWas, Geoquest, KlassenTalk+) ------
+ const PARTNER_TEXTE = {
+   wermachtwas: {
+     name: 'WerMachtWas',
+@@ -996,6 +996,11 @@ const PARTNER_TEXTE = {
+     was: 'das Online-Kartenspiel',
+     admin: 'in den Supabase-Einstellungen von Geoquest (Secret SCHULPLANER_KEY)',
+   },
++  klassentalk: {
++    name: 'KlassenTalk+',
++    was: 'der Klassenchat',
++    admin: 'in den Supabase-Einstellungen von KlassenTalk+ (Secret SCHULPLANER_KEY)',
++  },
+ };
+ 
+ function partnerCard(ctx, partnerId) {
+diff --git a/server/index.js b/server/index.js
+index 2866646..5975dde 100644
+--- a/server/index.js
++++ b/server/index.js
+@@ -72,7 +72,7 @@ app.use('/api/einrichten', einrichtenRouter);
+ app.use('/api/v1', apiRouter);
+ app.use('/api/auth', authRouter);
+ app.use('/api/admin', adminRouter);
+-// „Mit Schulplaner anmelden“ für WerMachtWas und Geoquest (eigene Seiten unter /verbinden)
++// „Mit Schulplaner anmelden“ für WerMachtWas, Geoquest und KlassenTalk+ (eigene Seiten unter /verbinden)
+ app.use(verbindenRouter);
+ app.use(publicRouter);
+ 
+diff --git a/server/routes-admin.js b/server/routes-admin.js
+index 8503c7f..3655dfb 100644
+--- a/server/routes-admin.js
++++ b/server/routes-admin.js
+@@ -691,7 +691,7 @@ adminRouter.post('/iserv/jetzt', async (req, res) => {
+   }
+ });
+ 
+-// --- „Mit Schulplaner anmelden“ für andere Seiten (WerMachtWas, Geoquest) ---
++// --- „Mit Schulplaner anmelden“ für andere Seiten (WerMachtWas, Geoquest, KlassenTalk+) ---
+ function partnerAusPfad(req) {
+   const p = partnerFinden(req.params.partner);
+   if (!p) throw new v.ValidationError('Diese Seite kennt der Schulplaner nicht.');
+diff --git a/server/routes-verbinden.js b/server/routes-verbinden.js
+index b1d623b..39023ae 100644
+--- a/server/routes-verbinden.js
++++ b/server/routes-verbinden.js
+@@ -1,4 +1,4 @@
+-// Seiten für „Mit Schulplaner anmelden“ (WerMachtWas, Geoquest – siehe wermachtwas.js).
++// Seiten für „Mit Schulplaner anmelden“ (WerMachtWas, Geoquest, KlassenTalk+ – siehe wermachtwas.js).
+ // Bewusst ohne JavaScript, direkt vom Server erzeugt – passt zur strengen CSP.
+ import { createHmac, timingSafeEqual } from 'node:crypto';
+ import express from 'express';
+diff --git a/server/wermachtwas.js b/server/wermachtwas.js
+index 719df38..96580ca 100644
+--- a/server/wermachtwas.js
++++ b/server/wermachtwas.js
+@@ -1,5 +1,5 @@
+ // „Mit Schulplaner anmelden“ für andere Seiten auf GitHub Pages + Supabase
+-// (WerMachtWas: Klassenlisten, Geoquest: Online-Spiel). Jede Seite („Partner“) hat
++// (WerMachtWas: Klassenlisten, Geoquest: Online-Spiel, KlassenTalk+: Klassenchat). Jede Seite („Partner“) hat
+ // ihre eigene Adresse und ihren eigenen Schlüssel – ein Schlüssel passt nur zu einer Seite.
+ //
+ // Ablauf: Die Seite schickt die Person nach /verbinden/<partner>. Ist sie hier angemeldet
+@@ -31,6 +31,14 @@ export const PARTNER = {
+     zweck: 'damit dein Name in Spielen und Ranglisten echt ist.',
+     standardAdresse: 'https://scharfzahn.github.io/Geoquest/',
+   },
++  klassentalk: {
++    id: 'klassentalk',
++    name: 'KlassenTalk+',
++    emoji: '💬',
++    logo: null, // ohne Bilddatei zeigt die Freigabe-Seite das Emoji (wie bei WerMachtWas)
++    zweck: 'damit dein Name im Klassenchat echt ist.',
++    standardAdresse: 'https://scharfzahn.github.io/Klassenfunkplus/',
++  },
+ };
+ 
+ export function partnerFinden(id) {
