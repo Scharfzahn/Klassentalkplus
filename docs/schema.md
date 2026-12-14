@@ -1,7 +1,7 @@
 # Datenbankschema
 
 Datei: [`supabase/migrations/0001_schema.sql`](../supabase/migrations/0001_schema.sql)
-Getestet mit `supabase/tests/run.sh` (97 Prüfungen mit echten Postgres-Rollen).
+Getestet mit `supabase/tests/run.sh` (94 Prüfungen mit echten Postgres-Rollen).
 
 ## Beziehungen
 
