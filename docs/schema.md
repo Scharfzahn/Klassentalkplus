@@ -1,0 +1,111 @@
+# Datenbankschema
+
+Datei: [`supabase/migrations/0001_schema.sql`](../supabase/migrations/0001_schema.sql)
+Getestet mit `supabase/tests/run.sh` (88 Prüfungen mit echten Postgres-Rollen).
+
+## Beziehungen
+
+```mermaid
+erDiagram
+  auth_users ||--|| profiles : "id (Cascade)"
+  profiles ||--o{ messages : schreibt
+  channels ||--o{ messages : enthält
+  messages |o--o{ messages : "reply_to"
+  stickers |o--o{ messages : "sticker_id"
+  messages ||--o{ message_reactions : hat
+  messages ||--o{ message_reads : "Ankündigungen"
+  messages ||--o{ poll_votes : "Umfragen"
+  profiles ||--o{ message_reactions : setzt
+  profiles ||--o{ message_reads : liest
+  profiles ||--o{ poll_votes : stimmt
+  profiles ||--o{ channel_reads : "Lesezeiger"
+  channels ||--o{ channel_reads : ""
+  profiles ||--o{ push_subscriptions : "Geräte"
+  profiles ||--o{ channel_prefs : "Push pro Kanal"
+  channels ||--o{ channel_prefs : ""
+  bots ||..o{ messages : "bot_slug"
+  profiles { uuid id PK
+    text sp_id UK "Kennung im Schulplaner"
+    text display_name
+    app_role role "member|moderator|admin"
+    user_status status_manual "null = automatisch"
+    bool share_read_receipts
+    timestamptz muted_until }
+  channels { uuid id PK
+    text name UK
+    bool is_announcement
+    app_role min_read_role
+    app_role min_write_role }
+  messages { uuid id PK
+    message_kind kind "text|voice|image|file|sticker|poll|bot"
+    text body
+    uuid author_id "null bei Bots"
+    text bot_slug
+    timestamptz deleted_at }
+```
+
+Alles, was an einer Person hängt, hat `on delete cascade` – wird das Konto gelöscht, ist alles weg.
+Ausnahmen mit `set null`: Antworten auf gelöschte Nachrichten, `muted_by`, `created_by`, `deleted_by`.
+
+## Wer darf was? (RLS + Spaltenrechte)
+
+| Tabelle | Lesen | Schreiben |
+| --- | --- | --- |
+| `profiles` | alle Mitglieder | nur `status_manual`, `share_read_receipts` der eigenen Zeile. Rolle/Stumm nur über `set_role()` / `set_mute()` |
+| `channels` | wer die Leserolle hat | nur Admins (anlegen, umbenennen, löschen, Rollen beschränken) |
+| `messages` | wer den Kanal lesen darf | einfügen: Schreibrolle + nicht stumm, Autor = ich (von der DB gesetzt). Bearbeiten: nur eigener `body`. Löschen: nur `delete_message()` |
+| `message_reactions` | wer die Nachricht sehen darf | eigene setzen/entfernen |
+| `channel_reads` | eigene; fremde nur, wenn die Person Lesebestätigungen teilt | nur `mark_read()` |
+| `message_reads` (Ankündigungen) | eigene; Autor und Moderation alle | nur `mark_read()` |
+| `poll_votes` | wer den Kanal lesen darf | nur `vote()` (1 Stimme, änderbar) |
+| `stickers`, `bots` | alle Mitglieder | nur Admins |
+| `push_subscriptions`, `channel_prefs` | nur eigene | nur eigene |
+| `used_login_tokens` | niemand (nur Service-Rolle) | niemand (nur Service-Rolle) |
+
+Grundregeln:
+
+* `anon` hat **keinerlei** Rechte. Ein Supabase-Konto **ohne** Profil sieht und darf nichts
+  (jede Regel prüft `is_member()` bzw. die Rolle aus `profiles`).
+* Rollen sind geordnet (`member < moderator < admin`): „Mindestrolle“ ist ein einfacher Vergleich.
+* Moderation darf nur Personen mit **niedrigerer** Rolle stummschalten und nur deren Nachrichten löschen.
+  Admins können sich nicht selbst herabstufen (es bleibt immer ein Admin).
+* Bots/Umfragen schreibt nur die Service-Rolle (Edge Function). Der Browser kann weder `bot_slug`
+  noch `payload` setzen.
+* Bremse: höchstens 15 Nachrichten in 10 Sekunden pro Person.
+
+## Funktionen (RPC)
+
+`set_role`, `set_mute`, `delete_message` (gibt den Dateipfad zurück), `mark_read`,
+`announcement_readers` (Namen nur für Autor + Moderation), `announcement_stats` (Zahlen für alle),
+`unread_counts`, `vote`, `export_my_data` (Auskunft als JSON).
+
+## Dateien (Storage)
+
+| Bucket | Sichtbarkeit | Pfad | Limit |
+| --- | --- | --- | --- |
+| `chat-files` | privat (signierte Links) | `<autor-id>/<kanal-id>/<uuid>.<endung>` | 10 MB; Bilder, Audio, PDF, Text, Office |
+| `stickers` | öffentlich lesbar (nur Sticker, nichts Privates) | `<uuid>.png/webp/gif` | 512 KB; Upload/Löschen nur Admins |
+
+Hochladen darf nur, wer im Kanal schreiben darf (und nicht stumm ist) – in den **eigenen** Ordner.
+Lesen darf, wer den Kanal lesen darf. Löschen: eigene Dateien oder Moderation.
+Beim Konto-Löschen lässt sich der Ordner `<autor-id>/` komplett entfernen.
+
+## Datenschutz
+
+Gespeichert wird: Schulplaner-Kennung, Anzeigename, Rolle, selbstgewählter Status, Nachrichten
+samt Anhängen, Reaktionen, Lesezeiger, Push-Abos (Browser-Adresse + Schlüssel).
+**Nicht** gespeichert: E-Mail, Foto, IP-Adressen, „zuletzt online“, Geräte-Kennungen.
+Online/offline läuft über Realtime Presence – flüchtig, nichts davon landet in der Datenbank.
+
+* **Auskunft:** `export_my_data()`
+* **Löschen:** Edge Function `delete-account` (entfernt Dateien, dann das Konto → Cascade)
+* Gelöschte Nachrichten verlieren sofort Text, Anhang und Pfad.
+
+## Bekannte Grenzen
+
+* **Realtime-DELETE** enthält nur den Primärschlüssel und wird nicht per RLS gefiltert
+  (bei Reaktionen: Nachricht-ID, Person, Emoji). Inhalte sind nicht betroffen.
+* **Kanal löschen** entfernt die Nachrichten, nicht die Dateien im Storage – die räumt später die
+  Edge Function für das Kanal-Löschen auf (Schritt „Kanäle“).
+* Dateien lassen sich über SQL nicht sauber löschen (nur über die Storage-API); darum entfernt der
+  Browser bzw. die Edge Function sie nach `delete_message()`.

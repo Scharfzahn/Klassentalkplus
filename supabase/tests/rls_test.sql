@@ -1,0 +1,393 @@
+-- RLS-Tests für KlassenFunk+ (laufen auf Postgres mit stub_supabase.sql, siehe run.sh).
+-- Jeder Test meldet sich als bestimmte Person an (Rolle "authenticated" + JWT-Kennung).
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+\set ON_ERROR_STOP on
+\set QUIET on
+
+create schema t;
+grant usage on schema t to public;
+
+create function t.login(u uuid) returns void language plpgsql as $$
+begin
+  reset role;
+  perform set_config('request.jwt.claim.sub', coalesce(u::text, ''), false);
+  execute 'set role authenticated';
+end $$;
+create function t.anon() returns void language plpgsql as $$
+begin
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', false);
+  execute 'set role anon';
+end $$;
+create function t.service() returns void language plpgsql as $$
+begin
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', false);
+  execute 'set role service_role';
+end $$;
+create function t.root() returns void language plpgsql as $$ begin reset role; end $$;
+
+-- erwartet einen Fehler (optional mit Textteil)
+create function t.fails(label text, stmt text, expect text default null) returns void language plpgsql as $$
+begin
+  begin
+    execute stmt;
+  exception when others then
+    if expect is not null and sqlerrm not ilike '%' || expect || '%' then
+      raise exception 'FEHLER [%]: falscher Fehler: %', label, sqlerrm;
+    end if;
+    raise notice 'ok   %', label;
+    return;
+  end;
+  raise exception 'FEHLER [%]: hätte scheitern müssen', label;
+end $$;
+
+create function t.eq(label text, got anyelement, want anyelement) returns void language plpgsql as $$
+begin
+  if got is distinct from want then
+    raise exception 'FEHLER [%]: bekommen %, erwartet %', label, got, want;
+  end if;
+  raise notice 'ok   %', label;
+end $$;
+
+grant execute on all functions in schema t to public;
+
+-- Personen: A = Admin, M = Moderator, B und C = Mitglieder, X = Konto ohne Profil
+insert into auth.users (id, email) values
+  ('a0000000-0000-0000-0000-000000000001', 'a@x'), ('a0000000-0000-0000-0000-000000000002', 'm@x'),
+  ('a0000000-0000-0000-0000-000000000003', 'b@x'), ('a0000000-0000-0000-0000-000000000004', 'c@x'),
+  ('a0000000-0000-0000-0000-000000000009', 'x@x');
+insert into public.profiles (id, sp_id, display_name, role) values
+  ('a0000000-0000-0000-0000-000000000001', 'sp1', 'Admin',  'admin'),
+  ('a0000000-0000-0000-0000-000000000002', 'sp2', 'Mod',    'moderator'),
+  ('a0000000-0000-0000-0000-000000000003', 'sp3', 'Berta',  'member'),
+  ('a0000000-0000-0000-0000-000000000004', 'sp4', 'Carlo',  'member');
+
+
+-- Hilfsvariablen: Kanal-IDs
+select id as ch_all from public.channels where name = 'allgemein' \gset
+select id as ch_ank from public.channels where name = 'ankündigungen' \gset
+select id as ch_hw  from public.channels where name = 'hausaufgaben' \gset
+insert into public.channels (name, min_read_role, min_write_role) values ('mods', 'moderator', 'moderator');
+select id as ch_mods from public.channels where name = 'mods' \gset
+select format('create function t.ch_%s() returns uuid language sql as $f$ select %L::uuid $f$', k, v)
+  from (values ('all', :'ch_all'), ('ank', :'ch_ank'), ('hw', :'ch_hw'), ('mods', :'ch_mods')) as x(k, v) \gexec
+grant execute on all functions in schema t to public;
+
+\echo === Zugriff ohne Profil / anonym ===
+do $$ begin
+  perform t.anon();
+  perform t.fails('anon darf Kanäle nicht lesen', 'select * from public.channels', 'permission denied');
+  perform t.login('a0000000-0000-0000-0000-000000000009');
+  perform t.eq('Konto ohne Profil sieht keine Kanäle', (select count(*) from public.channels), 0::bigint);
+  perform t.eq('Konto ohne Profil sieht keine Profile', (select count(*) from public.profiles), 0::bigint);
+  perform t.fails('Konto ohne Profil darf nicht schreiben',
+    format('insert into public.messages (channel_id, body) values (%L, ''hi'')', t.ch_all()), 'row-level security');
+  perform t.root();
+end $$;
+
+\echo === Kanäle und Rollen ===
+do $$ begin
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  perform t.eq('Mitglied sieht 4 Kanäle (nicht #mods)', (select count(*) from public.channels), 4::bigint);
+  perform t.fails('Mitglied darf keinen Kanal anlegen',
+    'insert into public.channels (name) values (''neu'')', 'row-level security');
+  perform t.login('a0000000-0000-0000-0000-000000000002');
+  perform t.eq('Moderator sieht 5 Kanäle', (select count(*) from public.channels), 5::bigint);
+  perform t.fails('Moderator darf keinen Kanal anlegen',
+    'insert into public.channels (name) values (''neu'')', 'row-level security');
+  perform t.login('a0000000-0000-0000-0000-000000000001');
+  insert into public.channels (name, position) values ('neu', 9);
+  update public.channels set name = 'neu2' where name = 'neu';
+  perform t.eq('Admin legt an und benennt um', (select count(*) from public.channels where name = 'neu2'), 1::bigint);
+  delete from public.channels where name = 'neu2';
+  perform t.eq('Admin löscht Kanal', (select count(*) from public.channels where name = 'neu2'), 0::bigint);
+  perform t.fails('Schreibrolle unter Leserolle verboten',
+    'insert into public.channels (name, min_read_role, min_write_role) values (''bad'', ''admin'', ''member'')', 'check');
+  perform t.root();
+end $$;
+
+\echo === Nachrichten schreiben ===
+do $$
+declare n int; mid uuid;
+begin
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  insert into public.messages (channel_id, body) values (t.ch_all(), 'Hallo von Berta');
+  perform t.eq('Autor wird automatisch gesetzt',
+    (select author_id from public.messages where body = 'Hallo von Berta'), 'a0000000-0000-0000-0000-000000000003'::uuid);
+  perform t.fails('Fremde author_id nicht setzbar',
+    format('insert into public.messages (channel_id, body, author_id) values (%L, ''x'', %L)', t.ch_all(), 'a0000000-0000-0000-0000-000000000004'),
+    'permission denied');
+  perform t.fails('Mitglied darf nicht in #ankündigungen schreiben',
+    format('insert into public.messages (channel_id, body) values (%L, ''x'')', t.ch_ank()), 'row-level security');
+  perform t.fails('Mitglied darf nicht in #mods schreiben',
+    format('insert into public.messages (channel_id, body) values (%L, ''x'')', t.ch_mods()), 'row-level security');
+  perform t.fails('Payload (Umfragen) nicht vom Browser setzbar',
+    format('insert into public.messages (channel_id, kind, payload) values (%L, ''poll'', ''{}'')', t.ch_all()), 'permission denied');
+  perform t.fails('Mitglied darf keine Bot-/Umfrage-Nachricht fälschen',
+    format('insert into public.messages (channel_id, kind, body) values (%L, ''poll'', ''Fake'')', t.ch_all()), 'row-level security');
+  perform t.fails('bot_slug nicht vom Browser setzbar',
+    format('insert into public.messages (channel_id, body, bot_slug) values (%L, ''x'', ''hilfe'')', t.ch_all()), 'permission denied');
+  perform t.fails('Leerer Text verboten',
+    format('insert into public.messages (channel_id, body) values (%L, ''   '')', t.ch_all()), 'check');
+  perform t.fails('Fremder Dateipfad verboten',
+    format('insert into public.messages (channel_id, kind, attachment_path, duration_ms) values (%L, ''voice'', %L, 1000)',
+      t.ch_all(), 'a0000000-0000-0000-0000-000000000004/' || t.ch_all() || '/x.webm'), 'Dateipfad');
+  insert into public.messages (channel_id, kind, attachment_path, duration_ms, waveform)
+    values (t.ch_all(), 'voice', 'a0000000-0000-0000-0000-000000000003/' || t.ch_all() || '/v.webm', 2500, '{10,50,90}');
+  perform t.eq('Eigene Sprachnachricht ok', (select count(*) from public.messages where kind = 'voice'), 1::bigint);
+
+  -- Antworten nur im selben Kanal
+  select id into mid from public.messages where body = 'Hallo von Berta';
+  insert into public.messages (channel_id, body, reply_to) values (t.ch_all(), 'Antwort', mid);
+  perform t.fails('Antwort über Kanalgrenze verboten',
+    format('insert into public.messages (channel_id, body, reply_to) values (%L, ''x'', %L)', t.ch_hw(), mid), 'selben Kanal');
+
+  perform t.login('a0000000-0000-0000-0000-000000000001');
+  insert into public.messages (channel_id, body) values (t.ch_ank(), 'Wichtig: Klassenfahrt!');
+  perform t.eq('Admin schreibt in #ankündigungen', (select count(*) from public.messages where channel_id = t.ch_ank()), 1::bigint);
+
+  -- Lesen: Mitglied sieht #mods-Nachrichten nicht
+  insert into public.messages (channel_id, body) values (t.ch_mods(), 'geheim');
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  perform t.eq('Mitglied sieht #mods nicht', (select count(*) from public.messages where channel_id = t.ch_mods()), 0::bigint);
+  perform t.root();
+end $$;
+
+\echo === Bearbeiten und Löschen ===
+do $$
+declare mid uuid; mid_c uuid; mid_a uuid; rc int; pth text;
+begin
+  perform t.login('a0000000-0000-0000-0000-000000000004');
+  insert into public.messages (channel_id, body) values (t.ch_all(), 'Carlos Nachricht');
+  select id into mid_c from public.messages where body = 'Carlos Nachricht';
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  select id into mid from public.messages where body = 'Hallo von Berta';
+  update public.messages set body = 'Hallo (bearbeitet)' where id = mid;
+  perform t.eq('Eigene Nachricht bearbeiten setzt edited_at',
+    (select edited_at is not null from public.messages where id = mid), true);
+  update public.messages set body = 'gehackt' where id = mid_c;
+  get diagnostics rc = row_count;
+  perform t.eq('Fremde Nachricht bearbeiten: 0 Zeilen', rc, 0);
+  perform t.fails('Autor nicht änderbar',
+    format('update public.messages set author_id = %L where id = %L', 'a0000000-0000-0000-0000-000000000004', mid), 'permission denied');
+  perform t.fails('Direktes DELETE verboten',
+    format('delete from public.messages where id = %L', mid), 'permission denied');
+  perform t.fails('Fremde Nachricht löschen verboten', format('select public.delete_message(%L)', mid_c), 'Nur eigene');
+
+  -- Moderator: darf Mitglieder löschen, nicht Admins
+  perform t.login('a0000000-0000-0000-0000-000000000002');
+  perform public.delete_message(mid_c);
+  perform t.eq('Moderator löscht fremde Nachricht',
+    (select deleted_at is not null and body is null from public.messages where id = mid_c), true);
+  select id into mid_a from public.messages where channel_id = t.ch_ank() limit 1;
+  perform t.fails('Moderator darf Admin-Nachricht nicht löschen', format('select public.delete_message(%L)', mid_a), 'Nicht erlaubt');
+
+  -- eigene Sprachnachricht löschen gibt den Pfad zurück
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  select public.delete_message(id) into pth from public.messages where kind = 'voice';
+  perform t.eq('delete_message liefert Dateipfad', pth is not null, true);
+  perform t.root();
+end $$;
+
+\echo === Rollen und Stummschaltung ===
+do $$ begin
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  perform t.fails('Mitglied kann Rolle nicht direkt setzen',
+    'update public.profiles set role = ''admin'' where id = auth.uid()', 'permission denied');
+  perform t.fails('Mitglied kann sich nicht selbst stummschalten aufheben',
+    'update public.profiles set muted_until = null where id = auth.uid()', 'permission denied');
+  perform t.fails('Mitglied ruft set_role nicht', 'select public.set_role(auth.uid(), ''admin'')', 'Nur Admins');
+  perform t.fails('Mitglied kann nicht stummschalten',
+    'select public.set_mute(''a0000000-0000-0000-0000-000000000004'', now() + interval ''1 hour'')', 'Nur Moderation');
+  update public.profiles set status_manual = 'studying' where id = auth.uid();
+  perform t.eq('Eigenen Status setzen', (select status_manual::text from public.profiles where id = auth.uid()), 'studying');
+
+  perform t.login('a0000000-0000-0000-0000-000000000002');
+  perform t.fails('Moderator ändert keine Rollen', 'select public.set_role(''a0000000-0000-0000-0000-000000000004'', ''moderator'')', 'Nur Admins');
+  perform t.fails('Moderator schaltet Admin nicht stumm',
+    'select public.set_mute(''a0000000-0000-0000-0000-000000000001'', now() + interval ''1 hour'')', 'nicht stummschalten');
+  perform t.fails('Mehr als 30 Tage verboten',
+    'select public.set_mute(''a0000000-0000-0000-0000-000000000003'', now() + interval ''31 days'')', '30 Tagen');
+  perform public.set_mute('a0000000-0000-0000-0000-000000000003', now() + interval '1 hour');
+
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  perform t.fails('Stummgeschaltet: Schreiben verboten',
+    format('insert into public.messages (channel_id, body) values (%L, ''x'')', t.ch_all()), 'row-level security');
+  perform t.fails('Stummgeschaltet: Datei-Upload verboten',
+    format('insert into storage.objects (bucket_id, name) values (''chat-files'', %L)',
+      'a0000000-0000-0000-0000-000000000003/' || t.ch_all() || '/z.png'), 'row-level security');
+
+  perform t.login('a0000000-0000-0000-0000-000000000002');
+  perform public.set_mute('a0000000-0000-0000-0000-000000000003', null);
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  insert into public.messages (channel_id, body) values (t.ch_all(), 'wieder da');
+  perform t.eq('Nach Aufheben wieder schreibbar', (select count(*) from public.messages where body = 'wieder da'), 1::bigint);
+
+  perform t.login('a0000000-0000-0000-0000-000000000001');
+  perform public.set_role('a0000000-0000-0000-0000-000000000004', 'moderator');
+  perform t.eq('Admin vergibt Rolle', (select role::text from public.profiles where id = 'a0000000-0000-0000-0000-000000000004'), 'moderator');
+  perform public.set_role('a0000000-0000-0000-0000-000000000004', 'member');
+  perform t.fails('Admin ändert eigene Rolle nicht', 'select public.set_role(auth.uid(), ''member'')', 'eigene Rolle');
+  perform t.root();
+end $$;
+
+\echo === Lesebestätigung ===
+do $$
+declare mid_ank uuid; rc int;
+begin
+  select id into mid_ank from public.messages where channel_id = t.ch_ank() limit 1;
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  perform public.mark_read(t.ch_ank());
+  perform public.mark_read(t.ch_all());
+  perform t.eq('Ankündigung: eigene Lesezeile', (select count(*) from public.message_reads), 1::bigint);
+  perform t.eq('Normaler Chat: keine Zeile pro Nachricht', (select count(*) from public.channel_reads where channel_id = t.ch_all()), 1::bigint);
+  perform t.fails('Direkt in message_reads schreiben verboten',
+    format('insert into public.message_reads (message_id, user_id) values (%L, auth.uid())', mid_ank), 'permission denied');
+  perform t.fails('Mitglied sieht keine Namen', format('select * from public.announcement_readers(%L)', mid_ank), 'Nur Autor');
+  perform t.eq('Statistik für alle', (select read_count from public.announcement_stats(mid_ank)), 1);
+  perform t.fails('Kein mark_read für unsichtbaren Kanal', format('select public.mark_read(%L)', t.ch_mods()), 'Kein Zugriff');
+
+  perform t.login('a0000000-0000-0000-0000-000000000004');
+  perform t.eq('C sieht Bertas Lesezeile nicht', (select count(*) from public.message_reads), 0::bigint);
+  perform public.mark_read(t.ch_ank());
+
+  perform t.login('a0000000-0000-0000-0000-000000000001');
+  perform t.eq('Autor sieht alle Namen', (select count(*) from public.announcement_readers(mid_ank)), 2::bigint);
+  perform t.eq('Autor sieht alle Zeilen', (select count(*) from public.message_reads), 2::bigint);
+
+  -- normale Chats: Lesebestätigung abschaltbar
+  perform t.login('a0000000-0000-0000-0000-000000000004');
+  perform t.eq('C sieht den eigenen Zeiger', (select count(*) from public.channel_reads where user_id = auth.uid()), 1::bigint);
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  perform t.eq('B sieht Carlos Zeiger (C teilt)', (select count(*) from public.channel_reads where user_id <> auth.uid() and channel_id = t.ch_ank()), 1::bigint);
+  update public.profiles set share_read_receipts = false where id = auth.uid();
+  perform t.login('a0000000-0000-0000-0000-000000000004');
+  perform t.eq('Nach Abschalten sieht C Bertas Zeiger nicht mehr',
+    (select count(*) from public.channel_reads where user_id = 'a0000000-0000-0000-0000-000000000003'), 0::bigint);
+  perform t.root();
+end $$;
+
+\echo === Umfragen, Reaktionen, Unread ===
+do $$
+declare pid uuid; mid uuid;
+begin
+  perform t.service();
+  insert into public.messages (channel_id, author_id, bot_slug, kind, body, payload)
+    values (t.ch_all(), null, 'umfrage', 'poll', 'Pizza?', '{"question":"Pizza?","options":["Ja","Nein"]}') returning id into pid;
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  perform public.vote(pid, 1::smallint);
+  perform public.vote(pid, 0::smallint);
+  perform t.eq('Eine Stimme pro Person, änderbar', (select option_index from public.poll_votes where user_id = auth.uid()), 0::smallint);
+  perform t.fails('Ungültige Option', format('select public.vote(%L, 5::smallint)', pid), 'Ungültige');
+  perform t.fails('Direkt abstimmen verboten',
+    format('insert into public.poll_votes (message_id, user_id, option_index) values (%L, auth.uid(), 0)', pid), 'permission denied');
+  perform public.vote(pid, null);
+  perform t.eq('Stimme zurücknehmen', (select count(*) from public.poll_votes), 0::bigint);
+
+  select id into mid from public.messages where body = 'Hallo (bearbeitet)';
+  insert into public.message_reactions (message_id, emoji) values (mid, '👍');
+  perform t.fails('Doppelte Reaktion verboten',
+    format('insert into public.message_reactions (message_id, emoji) values (%L, ''👍'')', mid), 'duplicate');
+  perform t.fails('Reaktion als andere Person unmöglich',
+    format('insert into public.message_reactions (message_id, emoji, user_id) values (%L, ''❤'', %L)', mid, 'a0000000-0000-0000-0000-000000000004'), 'permission denied');
+  perform t.login('a0000000-0000-0000-0000-000000000004');
+  perform t.eq('Andere sehen die Reaktion', (select count(*) from public.message_reactions), 1::bigint);
+  perform t.eq('Ungelesene #allgemein für C > 0', (select unread from public.unread_counts() where channel_id = t.ch_all()) > 0, true);
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  delete from public.message_reactions where emoji = '👍';
+  perform t.eq('Eigene Reaktion entfernen', (select count(*) from public.message_reactions), 0::bigint);
+  perform t.root();
+end $$;
+
+\echo === Bots, Push, interne Tabellen ===
+do $$
+declare rc int;
+begin
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  perform t.eq('Befehle sichtbar', (select count(*) from public.bots), 3::bigint);
+  update public.bots set enabled = false;
+  get diagnostics rc = row_count;
+  perform t.eq('Mitglied darf Bots nicht ändern (0 Zeilen)', rc, 0);
+  perform t.fails('Mitglied darf keinen Bot anlegen',
+    'insert into public.bots (slug, display_name, command, description) values (''xx'', ''X'', ''x'', ''x'')', 'row-level security');
+  perform t.fails('Login-Tabelle gesperrt', 'select * from public.used_login_tokens', 'permission denied');
+  insert into public.push_subscriptions (endpoint, p256dh, auth_key) values ('https://push.example/abc', 'k', 'a');
+  perform t.fails('Nur https-Endpunkte', 'insert into public.push_subscriptions (endpoint, p256dh, auth_key) values (''http://x'', ''k'', ''a'')', 'check');
+  perform t.login('a0000000-0000-0000-0000-000000000004');
+  perform t.eq('Fremde Push-Abos unsichtbar', (select count(*) from public.push_subscriptions), 0::bigint);
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  insert into public.channel_prefs (channel_id, push_enabled) values (t.ch_all(), false);
+  perform t.fails('Kanal-Einstellung für unsichtbaren Kanal verboten',
+    format('insert into public.channel_prefs (channel_id, push_enabled) values (%L, false)', t.ch_mods()), 'row-level security');
+  perform t.login('a0000000-0000-0000-0000-000000000001');
+  update public.bots set enabled = false where slug = 'hilfe';
+  update public.bots set enabled = true where slug = 'hilfe';
+  perform t.root();
+end $$;
+
+\echo === Storage ===
+do $$ begin
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  insert into storage.objects (bucket_id, name) values ('chat-files', 'a0000000-0000-0000-0000-000000000003/' || t.ch_all() || '/ok.png');
+  perform t.eq('Upload in eigenen Ordner', (select count(*) from storage.objects), 1::bigint);
+  perform t.fails('Upload in fremden Ordner verboten',
+    format('insert into storage.objects (bucket_id, name) values (''chat-files'', %L)',
+      'a0000000-0000-0000-0000-000000000004/' || t.ch_all() || '/x.png'), 'row-level security');
+  perform t.fails('Upload in Ankündigungen verboten',
+    format('insert into storage.objects (bucket_id, name) values (''chat-files'', %L)',
+      'a0000000-0000-0000-0000-000000000003/' || t.ch_ank() || '/x.png'), 'row-level security');
+  perform t.fails('Müll-Pfad verboten',
+    'insert into storage.objects (bucket_id, name) values (''chat-files'', ''x/y/z.png'')', 'row-level security');
+  perform t.fails('Sticker-Upload nur für Admins',
+    'insert into storage.objects (bucket_id, name) values (''stickers'', ''s.png'')', 'row-level security');
+  perform t.login('a0000000-0000-0000-0000-000000000004');
+  perform t.eq('Mitglied liest Datei im sichtbaren Kanal', (select count(*) from storage.objects), 1::bigint);
+  delete from storage.objects;
+  perform t.root();
+  perform t.eq('Fremdes Löschen wirkungslos', (select count(*) from storage.objects), 1::bigint);
+  perform t.login('a0000000-0000-0000-0000-000000000002');
+  delete from storage.objects;
+  perform t.root();
+  perform t.eq('Moderation darf Dateien löschen', (select count(*) from storage.objects), 0::bigint);
+  perform t.login('a0000000-0000-0000-0000-000000000001');
+  insert into storage.objects (bucket_id, name) values ('stickers', 's.png');
+  perform t.eq('Admin lädt Sticker hoch', (select count(*) from storage.objects), 1::bigint);
+  perform t.root();
+end $$;
+
+\echo === Rate-Limit ===
+do $$
+declare i int;
+begin
+  perform t.login('a0000000-0000-0000-0000-000000000002');
+  for i in 1..15 loop
+    insert into public.messages (channel_id, body) values (t.ch_mods(), 'spam ' || i);
+  end loop;
+  perform t.fails('16. Nachricht in 10 s wird gebremst',
+    format('insert into public.messages (channel_id, body) values (%L, ''spam'')', t.ch_mods()), 'Zu schnell');
+  perform t.root();
+end $$;
+
+\echo === Datenschutz: Export und Löschen ===
+do $$
+declare j jsonb; mid uuid;
+begin
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  j := public.export_my_data();
+  perform t.eq('Export enthält eigene Nachrichten', jsonb_array_length(j -> 'nachrichten') > 0, true);
+  perform t.eq('Export enthält nur eigenes Profil', j -> 'profil' ->> 'display_name', 'Berta');
+  perform t.root();
+  select id into mid from public.messages where body = 'Antwort';
+  -- Konto löschen (macht später die Edge Function mit Service-Rolle)
+  delete from auth.users where id = 'a0000000-0000-0000-0000-000000000003';
+  perform t.eq('Profil weg', (select count(*) from public.profiles where id = 'a0000000-0000-0000-0000-000000000003'), 0::bigint);
+  perform t.eq('Nachrichten weg', (select count(*) from public.messages where author_id = 'a0000000-0000-0000-0000-000000000003'), 0::bigint);
+  perform t.eq('Reads/Stimmen/Abos weg',
+    (select count(*) from public.message_reads where user_id = 'a0000000-0000-0000-0000-000000000003')
+    + (select count(*) from public.push_subscriptions where user_id = 'a0000000-0000-0000-0000-000000000003')
+    + (select count(*) from public.channel_reads where user_id = 'a0000000-0000-0000-0000-000000000003'), 0::bigint);
+end $$;
+
+\echo
+\echo ALLE TESTS BESTANDEN
