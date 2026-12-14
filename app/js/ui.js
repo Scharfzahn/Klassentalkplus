@@ -8,10 +8,21 @@ export function blatt(inhalt, { beiSchliessen } = {}) {
   const schleier = el('div', { class: 'schleier', role: 'dialog', 'aria-modal': 'true' }, [
     el('div', { class: 'blatt' }, [el('div', { class: 'blatt__griff' }), ...inhalt]),
   ]);
+  let geschlossen = false;
   const zu = () => {
+    if (geschlossen) return;
+    geschlossen = true;
+    // Schon beim Ausblenden kein Dialog mehr (Screenreader, Tastatur, ein nachfolgender Dialog)
     schleier.classList.add('schleier--zu');
+    schleier.removeAttribute('role');
+    schleier.setAttribute('inert', '');
     document.removeEventListener('keydown', esc);
-    const weg = () => { schleier.remove(); vorher?.focus?.(); beiSchliessen?.(); };
+    const weg = () => {
+      const fokusImBlatt = schleier.contains(document.activeElement) || document.activeElement === document.body;
+      schleier.remove();
+      if (fokusImBlatt) vorher?.focus?.();
+      beiSchliessen?.();
+    };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) weg(); else setTimeout(weg, 180);
   };
   const esc = (e) => { if (e.key === 'Escape') zu(); };

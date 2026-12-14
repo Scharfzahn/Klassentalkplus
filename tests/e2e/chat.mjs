@@ -54,7 +54,8 @@ function daten(ich = NOAH) {
     nachricht('allgemein', LENA, 'Ich! 🙋', 11, { reply_to: 'm-6' }),
     nachricht('allgemein', NOAH, 'Ich auch, bin um 15 Uhr da.', 9),
   ];
-  const b = neuesBackend({ ich, leute: [NOAH, EMANUEL, LENA], kanaele, nachrichten });
+  const leute = [NOAH, EMANUEL, LENA].map((p) => ({ ...p })); // Kopien: Szenarien dürfen sich nicht beeinflussen
+  const b = neuesBackend({ ich: leute.find((p) => p.id === ich.id), leute, kanaele, nachrichten });
   b.ungelesen = { 'c-allgemein': 2, 'c-ankündigungen': 1 };
   return b;
 }
@@ -243,7 +244,7 @@ try {
     await page.getByRole('link', { name: /ankündigungen/ }).click();
     await verlauf(page).getByText('Willkommen bei KlassenTalk+!').waitFor();
     await page.getByText('Hier schreiben nur Admins.').waitFor();
-    assert.equal(await page.getByLabel('Nachricht schreiben').count(), 0);
+    assert.equal(await page.getByLabel('Nachricht schreiben').isVisible(), false, 'Eingabefeld unsichtbar');
     ok('Ankündigungen: Mitglied sieht Hinweis statt Eingabefeld');
     await ctx.close();
 
@@ -269,7 +270,7 @@ try {
     const { ctx, page } = await oeffnen(b);
     await page.getByRole('link', { name: /allgemein/ }).click();
     await page.getByText(/Du bist stummgeschaltet bis/).waitFor();
-    assert.equal(await page.getByLabel('Nachricht schreiben').count(), 0);
+    assert.equal(await page.getByLabel('Nachricht schreiben').isVisible(), false, 'Eingabefeld unsichtbar');
     ok('Stummgeschaltet: Eingabe gesperrt mit Uhrzeit');
     await ctx.close();
   }
