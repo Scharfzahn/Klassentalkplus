@@ -1,4 +1,4 @@
--- RLS-Tests für KlassenFunk+ (laufen auf Postgres mit stub_supabase.sql, siehe run.sh).
+-- RLS-Tests für KlassenTalk+ (laufen auf Postgres mit stub_supabase.sql, siehe run.sh).
 -- Jeder Test meldet sich als bestimmte Person an (Rolle "authenticated" + JWT-Kennung).
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 \set ON_ERROR_STOP on

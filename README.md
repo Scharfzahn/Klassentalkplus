@@ -1,4 +1,4 @@
-# KlassenFunk+
+# KlassenTalk+
 
 Klassenchat als Web-App (PWA, mobil zuerst, Deutsch) – Kanäle, Rollen, Echtzeit, Sprachnachrichten,
 Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
@@ -43,7 +43,7 @@ Supabase-Attrappe (`supabase/tests/stub_supabase.sql`) und melden sich mit echte
 ## Einrichtung in Supabase (kommt mit Schritt 2)
 
 * Projekt in Region **Frankfurt (eu-central-1)**; dessen Adresse und den „publishable key“ in
-  `app/js/config.js` und die Adresse in der CSP in `app/index.html` eintragen (`platzhalter.supabase.co`)
+  `app/js/config.js` und die Adresse in der CSP in `app/index.html` eintragen (bereits eingetragen: `cxqdcbdijcksawqydyrh`)
 * GitHub: Settings → Pages → Source **GitHub Actions** (veröffentlicht `app/` bei jedem Push auf `main`)
 * Auth: **E-Mail-Registrierung ausschalten** („Allow new users to sign up“ aus) – Konten legt nur die
   Edge Function `login` an

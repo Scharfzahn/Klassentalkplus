@@ -12,7 +12,7 @@ const JETZT = 1_800_000_000;
 
 function bauen(felder: Record<string, unknown> = {}, schluessel = SCHLUESSEL): string {
   const payload = Buffer.from(JSON.stringify({
-    v: 1, aud: 'klassenfunk', sub: '42', name: 'Noah', iat: JETZT, exp: JETZT + 120, nonce: NONCE, ...felder,
+    v: 1, aud: 'klassentalk', sub: '42', name: 'Noah', iat: JETZT, exp: JETZT + 120, nonce: NONCE, ...felder,
   }), 'utf8').toString('base64url');
   const sig = createHmac('sha256', Buffer.from(schluessel, 'hex')).update(payload).digest('base64url');
   return `${payload}.${sig}`;
@@ -41,7 +41,7 @@ test('falscher Schlüssel → Signatur', async () => {
 
 test('veränderter Inhalt → Signatur', async () => {
   const [p, s] = bauen().split('.');
-  const boese = Buffer.from(JSON.stringify({ v: 1, aud: 'klassenfunk', sub: '1', name: 'Chef', iat: JETZT, exp: JETZT + 120, nonce: NONCE })).toString('base64url');
+  const boese = Buffer.from(JSON.stringify({ v: 1, aud: 'klassentalk', sub: '1', name: 'Chef', iat: JETZT, exp: JETZT + 120, nonce: NONCE })).toString('base64url');
   assert.equal(await code(ausweisPruefen(`${boese}.${s}`, NONCE, SCHLUESSEL, JETZT)), 'signatur');
   assert.equal(await code(ausweisPruefen(`${p}.${s.slice(0, -2)}AA`, NONCE, SCHLUESSEL, JETZT)), 'signatur');
 });
@@ -88,5 +88,5 @@ test('Platzhalter-Adresse ist stabil, verschieden und enthält die Kennung nicht
   const a = await platzhalterMail('42');
   assert.equal(a, await platzhalterMail('42'));
   assert.notEqual(a, await platzhalterMail('43'));
-  assert.match(a, /^[0-9a-f]{32}@klassenfunk\.invalid$/);
+  assert.match(a, /^[0-9a-f]{32}@klassentalk\.invalid$/);
 });

@@ -2,9 +2,9 @@
 // geschützt sind die Daten durch Row Level Security in der Datenbank).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export const cfg = {
-  supabaseUrl: 'https://platzhalter.supabase.co',
-  supabaseKey: 'sb_publishable_REPLACE_ME',
-  // Dein Schulplaner (dort liegt /verbinden/klassenfunk)
+  supabaseUrl: 'https://cxqdcbdijcksawqydyrh.supabase.co',
+  supabaseKey: 'sb_publishable_D8JYplytWytyicH7gDxOSQ_AlXlrHZl',
+  // Dein Schulplaner (dort liegt /verbinden/klassentalk)
   schulplanerUrl: 'https://schulplaner.cyou',
   quellcodeUrl: 'https://github.com/Scharfzahn/Klassenfunkplus',
 };

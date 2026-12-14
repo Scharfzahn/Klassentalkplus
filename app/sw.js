@@ -1,4 +1,4 @@
-// Service Worker: App-Hülle zwischenspeichern, damit KlassenFunk+ schnell startet und
+// Service Worker: App-Hülle zwischenspeichern, damit KlassenTalk+ schnell startet und
 // ohne Netz zumindest die Oberfläche zeigt. Daten (Supabase) werden NIE zwischengespeichert.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const VERSION = 'kf-v1';

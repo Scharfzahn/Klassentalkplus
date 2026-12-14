@@ -25,8 +25,8 @@ run "initdb -D '$DIR/data' -U postgres --auth=trust -E UTF8 --locale=C.UTF-8 >/d
 run "pg_ctl -D '$DIR/data' -o '-p $PORT -k $DIR' -l '$DIR/log' -w start >/dev/null"
 
 P=(psql -h "$DIR" -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -q)
-"${P[@]}" -c 'create database klassenfunk' >/dev/null
-P+=(-d klassenfunk)
+"${P[@]}" -c 'create database klassentalk' >/dev/null
+P+=(-d klassentalk)
 
 "${P[@]}" -f "$HERE/stub_supabase.sql"
 for f in "$HERE"/../migrations/*.sql; do

@@ -6,8 +6,8 @@ create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
 grant usage on schema public to anon, authenticated, service_role;
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+-- Wie in neuen Supabase-Projekten: KEINE automatischen Rechte auf neue Tabellen/Funktionen.
+-- Was die Rollen dürfen, muss die Migration selbst vergeben.
 
 create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text unique);

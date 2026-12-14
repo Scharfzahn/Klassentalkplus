@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,8 @@ import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const APP = fileURLToPath(new URL('../../app/', import.meta.url));
 const SHOTS = process.env.KF_SHOTS;
+// Adresse des Supabase-Projekts aus der App-Konfiguration (wird im Test nachgebaut, nie wirklich angesprochen)
+const SB_HOST = new URL(readFileSync(new URL('../../app/js/config.js', import.meta.url), 'utf8').match(/supabaseUrl: '([^']+)'/)[1]).host;
 const TYPEN = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
 const server = createServer(async (req, res) => {
@@ -25,7 +28,7 @@ const ORIGIN = `http://localhost:${server.address().port}`;
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
-const USER = { id: '11111111-2222-3333-4444-555555555555', aud: 'authenticated', role: 'authenticated', email: 'x@klassenfunk.invalid', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+const USER = { id: '11111111-2222-3333-4444-555555555555', aud: 'authenticated', role: 'authenticated', email: 'x@klassentalk.invalid', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
 
 const browser = await chromium.launch();
 let fehlerAnzahl = 0;
@@ -49,7 +52,7 @@ async function neueSeite({ dunkel = false, aufrufe = {} } = {}) {
     return route.fulfill({ status: 303, headers: { location: `${ziel}#${new URLSearchParams({ sp: 'AUSWEIS.SIGNATUR', state: u.searchParams.get('state') })}` } });
   });
   // Nachgebautes Supabase
-  await ctx.route('https://platzhalter.supabase.co/**', async (route) => {
+  await ctx.route(`https://${SB_HOST}/**`, async (route) => {
     const req = route.request();
     const u = new URL(req.url());
     const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) });
@@ -75,7 +78,7 @@ try {
     const { ctx, page, probleme } = await neueSeite();
     await page.goto(`${ORIGIN}/`);
     await page.getByRole('button', { name: /Mit Schulplaner anmelden/ }).waitFor();
-    assert.equal(await page.title(), 'KlassenFunk+');
+    assert.equal(await page.title(), 'KlassenTalk+');
     assert.equal(await page.locator('a[href*="github.com/Scharfzahn/Klassenfunkplus"]').count(), 1, 'Quellcode-Link (AGPL §13)');
     await page.waitForTimeout(800); // Einblend-Animation abwarten
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/login-hell.png` });
@@ -103,7 +106,7 @@ try {
     await page.getByRole('button', { name: /Mit Schulplaner anmelden/ }).click();
     await page.getByText('Hallo Noah!').waitFor();
     const u = aufrufe.schulplaner;
-    assert.equal(u.pathname, '/verbinden/klassenfunk');
+    assert.equal(u.pathname, '/verbinden/klassentalk');
     assert.equal(u.searchParams.get('zurueck'), `${ORIGIN}/`);
     assert.match(u.searchParams.get('state'), /^[A-Za-z0-9_-]{16,80}$/, 'state passt zum Schulplaner-Muster');
     assert.deepEqual(aufrufe.login, { ausweis: 'AUSWEIS.SIGNATUR', state: u.searchParams.get('state') });

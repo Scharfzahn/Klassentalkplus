@@ -1,4 +1,4 @@
-// KlassenFunk+ – Start: Anmelde-Rücksprung auswerten, Sitzung prüfen, passende Ansicht zeigen.
+// KlassenTalk+ – Start: Anmelde-Rücksprung auswerten, Sitzung prüfen, passende Ansicht zeigen.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cfg } from './config.js';
 import { abmelden, anmelden, anmeldungStarten, datenExportieren, kontoLoeschen, rueckkehrLesen, sb } from './auth.js';
@@ -25,13 +25,13 @@ function loginAnsicht(fehler = '', info = '') {
     el('section', { class: 'karte' }, [
       el('img', { class: 'logo', src: 'img/icon.svg', alt: '', width: 84, height: 84 }),
       el('div', {}, [
-        el('h1', { class: 'titel', text: 'KlassenFunk+' }),
+        el('h1', { class: 'titel', text: 'KlassenTalk+' }),
         el('p', { class: 'untertitel', text: 'Der Chat für unsere Klasse.' }),
       ]),
       fehler && el('div', { class: 'meldung meldung--fehler', role: 'alert', text: fehler }),
       info && el('div', { class: 'meldung meldung--info', text: info }),
       knopf,
-      el('p', { class: 'hinweis', text: 'Du meldest dich beim Schulplaner an. KlassenFunk+ erfährt nur deinen Namen und eine Kennung – kein Passwort.' }),
+      el('p', { class: 'hinweis', text: 'Du meldest dich beim Schulplaner an. KlassenTalk+ erfährt nur deinen Namen und eine Kennung – kein Passwort.' }),
     ]),
     el('footer', { class: 'fuss' }, [
       el('a', { href: cfg.quellcodeUrl, rel: 'noopener noreferrer', text: 'Quellcode (AGPL-3.0)' }),
@@ -106,7 +106,7 @@ async function hauptAnsicht(userId) {
   }
   zeige(el('div', { class: 'huelle ansicht' }, [
     el('header', { class: 'leiste' }, [
-      el('h1', { class: 'leiste__titel', text: 'KlassenFunk+' }),
+      el('h1', { class: 'leiste__titel', text: 'KlassenTalk+' }),
       el('button', {
         class: 'avatar', type: 'button', style: { '--farbe': farbeFuer(profil.id) },
         'aria-label': `Mein Konto (${profil.display_name})`, text: initiale(profil.display_name),

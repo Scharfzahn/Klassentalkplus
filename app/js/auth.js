@@ -21,8 +21,8 @@ function appAdresse() {
 export function anmeldungStarten() {
   const state = zufallsKennung(24);
   sessionStorage.setItem(STATE_KEY, state);
-  const url = new URL('/verbinden/klassenfunk', cfg.schulplanerUrl);
-  url.search = new URLSearchParams({ zurueck: appAdresse(), state, server: 'KlassenFunk+' }).toString();
+  const url = new URL('/verbinden/klassentalk', cfg.schulplanerUrl);
+  url.search = new URLSearchParams({ zurueck: appAdresse(), state, server: 'KlassenTalk+' }).toString();
   location.assign(url.toString());
 }
 
@@ -85,7 +85,7 @@ export async function datenExportieren() {
   const { data, error } = await sb.rpc('export_my_data');
   if (error) throw new Error('Der Export hat nicht geklappt.');
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'klassenfunk-meine-daten.json' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'klassentalk-meine-daten.json' });
   document.body.append(a);
   a.click();
   a.remove();

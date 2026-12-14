@@ -6,7 +6,7 @@
 //   base64url(JSON) + "." + base64url(HMAC-SHA256(Schlüssel, base64url(JSON)))
 // Der Schlüssel ist hex-kodiert. Inhalt: { v:1, aud, sub, name, iat, exp, nonce }
 
-export const AUDIENCE = 'klassenfunk';
+export const AUDIENCE = 'klassentalk';
 export const MAX_LEBENSDAUER_S = 120;
 const ERLAUBTE_UHRABWEICHUNG_S = 60;
 
@@ -96,6 +96,6 @@ export async function ausweisPruefen(
 
 /** Platzhalter-Adresse für das Supabase-Konto. Es wird nie eine Mail dorthin geschickt. */
 export async function platzhalterMail(sub: string): Promise<string> {
-  const hash = await crypto.subtle.digest('SHA-256', enc.encode(`klassenfunk|${sub}`));
-  return `${bytesZuHex(hash).slice(0, 32)}@klassenfunk.invalid`;
+  const hash = await crypto.subtle.digest('SHA-256', enc.encode(`klassentalk|${sub}`));
+  return `${bytesZuHex(hash).slice(0, 32)}@klassentalk.invalid`;
 }
