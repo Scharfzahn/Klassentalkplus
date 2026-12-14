@@ -1,7 +1,7 @@
 # Datenbankschema
 
 Datei: [`supabase/migrations/0001_schema.sql`](../supabase/migrations/0001_schema.sql)
-Getestet mit `supabase/tests/run.sh` (88 Prüfungen mit echten Postgres-Rollen).
+Getestet mit `supabase/tests/run.sh` (97 Prüfungen mit echten Postgres-Rollen).
 
 ## Beziehungen
 
@@ -57,7 +57,7 @@ Ausnahmen mit `set null`: Antworten auf gelöschte Nachrichten, `muted_by`, `cre
 | `message_reactions` | wer die Nachricht sehen darf | eigene setzen/entfernen |
 | `channel_reads` | eigene; fremde nur, wenn die Person Lesebestätigungen teilt | nur `mark_read()` |
 | `message_reads` (Ankündigungen) | eigene; Autor und Moderation alle | nur `mark_read()` |
-| `poll_votes` | wer den Kanal lesen darf | nur `vote()` (1 Stimme, änderbar) |
+| `poll_votes` | offene Umfragen: wer den Kanal lesen darf; **anonyme** Umfragen (`payload.anonymous`): nur die eigene Stimme | nur `vote()` (1 Stimme, änderbar) |
 | `stickers`, `bots` | alle Mitglieder | nur Admins |
 | `push_subscriptions`, `channel_prefs` | nur eigene | nur eigene |
 | `used_login_tokens` | niemand (nur Service-Rolle) | niemand (nur Service-Rolle) |
@@ -71,6 +71,8 @@ Grundregeln:
   Admins können sich nicht selbst herabstufen (es bleibt immer ein Admin).
 * Bots/Umfragen schreibt nur die Service-Rolle (Edge Function). Der Browser kann weder `bot_slug`
   noch `payload` setzen.
+* Umfragen: die Summen stehen in `messages.tally` (ein Trigger pflegt sie) und kommen so live per
+  Realtime zu allen – auch bei anonymen Umfragen, ohne zu verraten, wer wie gestimmt hat.
 * Bremse: höchstens 15 Nachrichten in 10 Sekunden pro Person.
 
 ## Funktionen (RPC)

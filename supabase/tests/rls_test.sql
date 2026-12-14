@@ -270,7 +270,7 @@ end $$;
 
 \echo === Umfragen, Reaktionen, Unread ===
 do $$
-declare pid uuid; mid uuid;
+declare pid uuid; aid uuid; mid uuid;
 begin
   perform t.service();
   insert into public.messages (channel_id, author_id, bot_slug, kind, body, payload)
@@ -282,8 +282,26 @@ begin
   perform t.fails('Ungültige Option', format('select public.vote(%L, 5::smallint)', pid), 'Ungültige');
   perform t.fails('Direkt abstimmen verboten',
     format('insert into public.poll_votes (message_id, user_id, option_index) values (%L, auth.uid(), 0)', pid), 'permission denied');
+  perform t.login('a0000000-0000-0000-0000-000000000004');
+  perform public.vote(pid, 0::smallint);
+  perform t.eq('Offene Umfrage: C sieht Stimmen von B und C', (select count(*) from public.poll_votes), 2::bigint);
+  perform t.eq('Zwischenstand zählt mit', (select tally ->> '0' from public.messages where id = pid), '2');
+  perform t.login('a0000000-0000-0000-0000-000000000003');
   perform public.vote(pid, null);
-  perform t.eq('Stimme zurücknehmen', (select count(*) from public.poll_votes), 0::bigint);
+  perform t.eq('Stimme zurücknehmen', (select count(*) from public.poll_votes where user_id = auth.uid()), 0::bigint);
+  perform t.eq('Zwischenstand sinkt', (select tally ->> '0' from public.messages where id = pid), '1');
+  perform t.service();
+  insert into public.messages (channel_id, author_id, bot_slug, kind, body, payload)
+    values (t.ch_all(), null, 'umfrage', 'poll', 'Geheim?', '{"question":"Geheim?","options":["Ja","Nein"],"anonymous":true}') returning id into aid;
+  perform t.login('a0000000-0000-0000-0000-000000000003');
+  perform public.vote(aid, 1::smallint);
+  perform t.login('a0000000-0000-0000-0000-000000000004');
+  perform public.vote(aid, 1::smallint);
+  perform t.eq('Anonyme Umfrage: nur eigene Stimme sichtbar', (select count(*) from public.poll_votes where message_id = aid), 1::bigint);
+  perform t.eq('Anonyme Umfrage: Summe für alle', (select tally ->> '1' from public.messages where id = aid), '2');
+  perform t.login('a0000000-0000-0000-0000-000000000001');
+  perform t.eq('Auch Admin sieht keine fremden anonymen Stimmen', (select count(*) from public.poll_votes where message_id = aid), 0::bigint);
+  perform t.login('a0000000-0000-0000-0000-000000000003');
 
   select id into mid from public.messages where body = 'Hallo (bearbeitet)';
   insert into public.message_reactions (message_id, emoji) values (mid, '👍');

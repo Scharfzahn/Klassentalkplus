@@ -82,7 +82,8 @@ create table public.messages (
   duration_ms     integer check (duration_ms between 1 and 600000),   -- Sprachnachricht
   waveform        smallint[] check (cardinality(waveform) <= 120),     -- Pegel 0–100 für die Wellenform
   sticker_id      uuid references public.stickers (id) on delete set null,
-  payload         jsonb,                             -- Umfrage: {"question": "...", "options": ["...", "..."]}
+  payload         jsonb,                             -- Umfrage: {"question": "...", "options": ["...", "..."], "anonymous": false}
+  tally           jsonb not null default '{}',       -- Umfrage-Zwischenstand {"0": 3, "1": 5}, pflegt ein Trigger (live per Realtime)
   created_at      timestamptz not null default now(),
   edited_at       timestamptz,
   deleted_at      timestamptz,                       -- gelöscht = Inhalt leer, Zeile bleibt (Antworten zeigen "gelöscht")
@@ -232,6 +233,11 @@ language sql stable security definer set search_path = '' as $$
   select coalesce((select share_read_receipts from public.profiles where id = uid), false)
 $$;
 
+create function public.poll_is_anonymous(mid uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((payload ->> 'anonymous')::boolean, false) from public.messages where id = mid
+$$;
+
 -- Für die Storage-Regeln: Kanal aus dem Dateipfad lesen, ohne bei Müll abzustürzen.
 create function public.storage_channel(part text) returns uuid
 language sql immutable set search_path = '' as $$
@@ -287,6 +293,21 @@ begin
 end $$;
 create trigger messages_before_update before update on public.messages
   for each row execute function public.messages_before_update();
+
+-- Zwischenstand der Umfrage nachführen (läuft mit Rechten des Besitzers, Browser darf messages.tally nicht schreiben).
+create function public.poll_votes_tally() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare mid uuid := coalesce(new.message_id, old.message_id);
+begin
+  update public.messages m set tally = coalesce(
+    (select jsonb_object_agg(option_index::text, n)
+       from (select option_index, count(*) as n from public.poll_votes where message_id = mid group by option_index) t),
+    '{}'::jsonb)
+  where m.id = mid;
+  return null;
+end $$;
+create trigger poll_votes_tally after insert or update or delete on public.poll_votes
+  for each row execute function public.poll_votes_tally();
 
 -- ============================================================================
 -- 5) RLS-Regeln (Policies)
@@ -354,9 +375,13 @@ create policy message_reads_select on public.message_reads for select to authent
          or exists (select 1 from public.messages m
                     where m.id = message_id and m.author_id = (select auth.uid())));
 
--- poll_votes: Stimmen sind sichtbar (wie bei WhatsApp); Abstimmen nur über vote().
+-- poll_votes: offene Umfragen zeigen, wer wie gestimmt hat (wie bei WhatsApp); bei anonymen
+-- Umfragen sieht man nur die eigene Stimme. Die Summen stehen in messages.tally (für alle).
+-- Abstimmen nur über vote().
 create policy poll_votes_select on public.poll_votes for select to authenticated
-  using (public.can_read_channel(public.message_channel(message_id)));
+  using (user_id = (select auth.uid())
+         or (public.can_read_channel(public.message_channel(message_id))
+             and not public.poll_is_anonymous(message_id)));
 
 -- bots: alle sehen die Befehle (für /hilfe und Vorschläge), Admins verwalten.
 create policy bots_select on public.bots for select to authenticated
@@ -451,7 +476,7 @@ begin
   end if;
   update public.messages
      set deleted_at = now(), deleted_by = uid,
-         body = null, payload = null, waveform = null, sticker_id = null,
+         body = null, payload = null, tally = '{}', waveform = null, sticker_id = null,
          attachment_path = null, attachment_name = null, attachment_mime = null,
          attachment_size = null, duration_ms = null
    where id = mid;
@@ -608,6 +633,7 @@ grant execute on function
   public.my_role(), public.is_member(), public.is_staff(),
   public.can_read_channel(uuid), public.can_write_channel(uuid),
   public.message_channel(uuid), public.shares_receipts(uuid), public.storage_channel(text),
+  public.poll_is_anonymous(uuid),
   public.set_role(uuid, public.app_role), public.set_mute(uuid, timestamptz),
   public.delete_message(uuid), public.mark_read(uuid, timestamptz),
   public.announcement_readers(uuid), public.announcement_stats(uuid),
@@ -679,5 +705,5 @@ insert into public.channels (name, topic, is_announcement, min_write_role, posit
 
 insert into public.bots (slug, display_name, command, aliases, description, usage) values
   ('wuerfel', 'Würfel',  'würfel',  '{wuerfel}', 'Würfelt eine Zahl (Standard: 1–6).', '/würfel [Seiten]'),
-  ('umfrage', 'Umfrage', 'umfrage', '{}',        'Startet eine Umfrage mit bis zu 6 Antworten.', '/umfrage Frage? | Antwort 1 | Antwort 2'),
+  ('umfrage', 'Umfrage', 'umfrage', '{}',        'Startet eine Umfrage mit bis zu 6 Antworten. Mit "anonym" zeigt sie nicht, wer wie gestimmt hat.', '/umfrage [anonym] Frage? | Antwort 1 | Antwort 2'),
   ('hilfe',   'Hilfe',   'hilfe',   '{}',        'Zeigt alle Befehle.', '/hilfe');
