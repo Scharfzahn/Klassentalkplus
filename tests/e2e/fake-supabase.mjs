@@ -8,11 +8,68 @@ export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, r
 
 export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehler = null }) {
   const b = {
-    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [] },
+    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [] },
     loginFehler, sockets: new Set(), ungelesen: {},
+    lesezeiger: [],        // channel_reads: { channel_id, user_id, last_read_at }
+    nachrichtGelesen: [],  // message_reads: { message_id, user_id, read_at }
+    praesenz: new Map(),   // Realtime-Presence: Topic → Map(Schlüssel → metas)
+    praesenzRef: 0,
     /** Echtzeit-Ereignis an alle verbundenen Browser schicken */
     push(tabelle, art, satz, alt = null) {
       for (const s of b.sockets) s.senden(tabelle, art, satz, alt);
+    },
+    // ---- Presence: wer ist gerade verbunden? (flüchtig wie in Supabase Realtime, nichts davon landet in Tabellen)
+    praesenzSetzen(topic, key, meta = { da: true }) {
+      const st = b.praesenz.get(topic) ?? new Map();
+      b.praesenz.set(topic, st);
+      const metas = [{ phx_ref: String(++b.praesenzRef), ...meta }];
+      st.set(key, metas);
+      b.praesenzDiff(topic, { joins: { [key]: { metas } }, leaves: {} });
+    },
+    praesenzEntfernen(topic, key) {
+      const st = b.praesenz.get(topic);
+      if (!st?.has(key)) return;
+      const metas = st.get(key);
+      st.delete(key);
+      b.praesenzDiff(topic, { joins: {}, leaves: { [key]: { metas } } });
+    },
+    praesenzDiff(topic, diff) {
+      for (const s of b.sockets) s.praesenzSenden(topic, 'presence_diff', diff);
+    },
+    /** Wer ist per Presence da? (Schlüssel) */
+    praesenzSchluessel: (topic = PRESENCE_TOPIC) => [...(b.praesenz.get(topic)?.keys() ?? [])],
+    fremdOnline: (id) => b.praesenzSetzen(PRESENCE_TOPIC, id),
+    fremdOffline: (id) => b.praesenzEntfernen(PRESENCE_TOPIC, id),
+    /** Alle Realtime-Verbindungen kappen (die App verbindet sich selbst wieder) */
+    trennen() { for (const s of [...b.sockets]) s.schliessen(); },
+    /** Profil einer Person ändern und live melden */
+    profilAendern(id, felder) {
+      const p = b.leute.find((x) => x.id === id);
+      Object.assign(p, felder);
+      b.push('profiles', 'UPDATE', p);
+    },
+    // ---- Lesebestätigungen (RLS nachgebaut: channel_reads nur eigene + die von Personen, die teilen)
+    teilt: (id) => b.leute.find((p) => p.id === id)?.share_read_receipts !== false,
+    sichtbarLesezeiger: () => b.lesezeiger.filter((z) => z.user_id === b.ich.id || b.teilt(z.user_id)),
+    /** Person `userId` liest den Kanal bis `bis` (wie die Funktion mark_read) – und die Welt erfährt es */
+    markRead(userId, cid, bis = new Date().toISOString()) {
+      const bisT = new Date(Math.min(new Date(bis), Date.now())).toISOString();
+      let z = b.lesezeiger.find((x) => x.channel_id === cid && x.user_id === userId);
+      const neu = !z;
+      if (!z) { z = { channel_id: cid, user_id: userId, last_read_at: bisT }; b.lesezeiger.push(z); }
+      else if (bisT > z.last_read_at) z.last_read_at = bisT;
+      if (neu || bisT >= z.last_read_at) {
+        if (userId === b.ich.id || b.teilt(userId)) b.push('channel_reads', neu ? 'INSERT' : 'UPDATE', z);
+      }
+      if (b.kanaele.find((k) => k.id === cid)?.is_announcement) {
+        for (const m of b.nachrichten) {
+          if (m.channel_id !== cid || m.created_at > bisT || m.deleted_at || m.author_id === userId) continue;
+          if (b.nachrichtGelesen.some((r) => r.message_id === m.id && r.user_id === userId)) continue;
+          const r = { message_id: m.id, user_id: userId, read_at: new Date().toISOString() };
+          b.nachrichtGelesen.push(r);
+          if (userId === b.ich.id || b.ich.role !== 'member' || m.author_id === b.ich.id) b.push('message_reads', 'INSERT', r);
+        }
+      }
     },
     /** Eine Nachricht "von jemand anderem" einfügen und live melden */
     fremdeNachricht(m) {
@@ -25,6 +82,7 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
   return b;
 }
 
+export const PRESENCE_TOPIC = 'realtime:klassentalk-presence';
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 
 function filtern(zeilen, params) {
@@ -76,6 +134,17 @@ export async function installieren(ctx, sbHost, b) {
     const auswahl = u.searchParams.get('select');
 
     if (u.pathname === '/rest/v1/profiles' && req.method() === 'GET') return antwort(filtern(b.leute, u.searchParams).map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/profiles' && req.method() === 'PATCH') {
+      const aenderung = req.postDataJSON();
+      b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
+      if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
+      // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      const ziele = filtern(b.leute, u.searchParams).filter((p) => p.id === b.ich.id);
+      for (const z of ziele) { Object.assign(z, aenderung); b.push('profiles', 'UPDATE', z); }
+      return route.fulfill({ status: 204, headers: cors });
+    }
+    if (u.pathname === '/rest/v1/channel_reads' && req.method() === 'GET') return antwort(filtern(b.sichtbarLesezeiger(), u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/channels' && req.method() === 'GET') return antwort(filtern(b.kanaele, u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/channels' && req.method() !== 'GET') {
       const rang = { member: 1, moderator: 2, admin: 3 };
@@ -158,7 +227,30 @@ export async function installieren(ctx, sbHost, b) {
       }
     }
     if (u.pathname === '/rest/v1/rpc/unread_counts') return json(200, Object.entries(b.ungelesen).map(([channel_id, unread]) => ({ channel_id, unread })));
-    if (u.pathname === '/rest/v1/rpc/mark_read') { b.aufrufe.markRead.push(req.postDataJSON()); return json(200, null); }
+    if (u.pathname === '/rest/v1/rpc/mark_read') {
+      const a = req.postDataJSON();
+      b.aufrufe.markRead.push(a);
+      b.markRead(b.ich.id, a.cid, a.up_to ?? undefined);
+      return json(200, null);
+    }
+    if (u.pathname === '/rest/v1/rpc/announcement_stats') {
+      const m = b.nachrichten.find((x) => x.id === req.postDataJSON().mid);
+      const k = m && b.kanaele.find((x) => x.id === m.channel_id);
+      if (!k) return json(403, { code: '42501', message: 'Kein Zugriff.' });
+      const rang = { member: 1, moderator: 2, admin: 3 };
+      return json(200, [{
+        read_count: b.nachrichtGelesen.filter((r) => r.message_id === m.id).length,
+        total: b.leute.filter((p) => rang[p.role] >= rang[k.min_read_role] && p.id !== m.author_id).length,
+      }]);
+    }
+    if (u.pathname === '/rest/v1/rpc/announcement_readers') {
+      const m = b.nachrichten.find((x) => x.id === req.postDataJSON().mid);
+      b.aufrufe.leser.push(req.postDataJSON().mid);
+      if (b.leserFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
+      if (!m || (b.ich.role === 'member' && m.author_id !== b.ich.id)) return json(403, { code: '42501', message: 'Nur Autor und Moderation sehen die Namen.' });
+      return json(200, b.nachrichtGelesen.filter((r) => r.message_id === m.id).sort((x, y) => (x.read_at < y.read_at ? -1 : 1))
+        .map((r) => ({ user_id: r.user_id, display_name: b.leute.find((p) => p.id === r.user_id)?.display_name ?? '?', read_at: r.read_at })));
+    }
     if (u.pathname === '/rest/v1/rpc/delete_message') {
       const { mid } = req.postDataJSON();
       const m = b.nachrichten.find((x) => x.id === mid);
@@ -170,31 +262,59 @@ export async function installieren(ctx, sbHost, b) {
   });
 
   // ---------------- Realtime (Phoenix-Protokoll, Version 2: [join_ref, ref, topic, event, payload])
+  // Ein Socket trägt mehrere Kanäle (Daten-Änderungen, Presence, Lesezeiger …), jeder mit eigenem Topic.
   await ctx.routeWebSocket(new RegExp(`^wss://${sbHost.replace(/\./g, '\\.')}/realtime/`), (ws) => {
-    const verbindung = { ids: new Map(), joinRef: null, topic: null };
+    const verbindung = { kanaele: new Map(), ws };
+    const sende = (joinRef, ref, topic, event, payload) => ws.send(JSON.stringify([joinRef, ref, topic, event, payload]));
     verbindung.senden = (tabelle, art, satz, alt) => {
-      for (const [tab, id] of verbindung.ids) {
-        if (tab !== tabelle) continue;
-        ws.send(JSON.stringify([null, null, verbindung.topic, 'postgres_changes', {
+      for (const k of verbindung.kanaele.values()) {
+        const id = k.ids.get(tabelle);
+        if (id == null) continue;
+        sende(null, null, k.topic, 'postgres_changes', {
           ids: [id],
           data: { schema: 'public', table: tabelle, commit_timestamp: new Date().toISOString(), type: art, record: satz, old_record: alt ?? {}, columns: [], errors: null },
-        }]));
+        });
       }
     };
+    verbindung.praesenzSenden = (topic, event, payload) => {
+      const k = verbindung.kanaele.get(topic);
+      if (k?.praesenz) sende(k.joinRef, null, topic, event, payload);
+    };
+    verbindung.schliessen = () => ws.close({ code: 1011, reason: 'Test: Verbindung gekappt' });
     b.sockets.add(verbindung);
-    ws.onClose(() => b.sockets.delete(verbindung));
+    ws.onClose(() => {
+      b.sockets.delete(verbindung);
+      for (const k of verbindung.kanaele.values()) for (const key of k.getrackt) b.praesenzEntfernen(k.topic, key);
+    });
     ws.onMessage((roh) => {
       const [joinRef, ref, topic, event, payload] = JSON.parse(String(roh));
-      const antworte = (response = {}) => ws.send(JSON.stringify([joinRef, ref, topic, 'phx_reply', { status: 'ok', response }]));
+      const antworte = (response = {}) => sende(joinRef, ref, topic, 'phx_reply', { status: 'ok', response });
       if (event === 'phx_join') {
-        verbindung.topic = topic;
-        verbindung.joinRef = joinRef;
         const aenderungen = payload?.config?.postgres_changes ?? [];
-        const liste = aenderungen.map((c, i) => { verbindung.ids.set(`${c.table}#${i}`, 1000 + i); return { id: 1000 + i, event: c.event, schema: c.schema, table: c.table }; });
-        // Tabelle → Kennung (mehrere Abos je Tabelle sind hier nicht nötig)
-        verbindung.ids = new Map(liste.map((c) => [c.table, c.id]));
+        const liste = aenderungen.map((c, i) => ({ id: 1000 + i, event: c.event, schema: c.schema, table: c.table }));
+        const presence = payload?.config?.presence ?? {};
+        const kanal = { topic, joinRef, ids: new Map(liste.map((c) => [c.table, c.id])), praesenz: !!(presence.enabled || presence.key), schluessel: presence.key || null, getrackt: new Set() };
+        verbindung.kanaele.set(topic, kanal);
         antworte({ postgres_changes: liste });
-      } else if (event === 'heartbeat' || event === 'access_token' || event === 'phx_leave') antworte();
+        if (kanal.praesenz) {
+          const st = b.praesenz.get(topic) ?? new Map();
+          sende(joinRef, null, topic, 'presence_state', Object.fromEntries(st));
+        }
+      } else if (event === 'presence') {
+        const k = verbindung.kanaele.get(topic);
+        const art = payload?.event;
+        b.aufrufe.track.push({ topic, art, payload: payload?.payload ?? null });
+        if (k?.schluessel) {
+          if (art === 'track') { k.getrackt.add(k.schluessel); b.praesenzSetzen(topic, k.schluessel, payload.payload ?? {}); }
+          else if (art === 'untrack') { k.getrackt.delete(k.schluessel); b.praesenzEntfernen(topic, k.schluessel); }
+        }
+        antworte();
+      } else if (event === 'phx_leave') {
+        const k = verbindung.kanaele.get(topic);
+        for (const key of k?.getrackt ?? []) b.praesenzEntfernen(topic, key);
+        verbindung.kanaele.delete(topic);
+        antworte();
+      } else if (event === 'heartbeat' || event === 'access_token') antworte();
     });
   });
 }

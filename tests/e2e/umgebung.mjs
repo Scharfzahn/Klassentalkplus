@@ -24,7 +24,7 @@ export const server = createServer(async (req, res) => {
 }).listen(0);
 const ORIGIN = `http://localhost:${server.address().port}`;
 
-export const person = (n, name, role = 'member') => ({ id: `00000000-0000-0000-0000-00000000000${n}`, display_name: name, role, status_manual: null, muted_until: null });
+export const person = (n, name, role = 'member') => ({ id: `00000000-0000-0000-0000-00000000000${n}`, display_name: name, role, status_manual: null, share_read_receipts: true, muted_until: null });
 export const NOAH = person(1, 'Noah', 'member');
 export const EMANUEL = person(2, 'Emanuel', 'admin');
 export const LENA = person(3, 'Lena', 'member');

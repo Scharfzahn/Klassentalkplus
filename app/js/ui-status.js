@@ -1,0 +1,112 @@
+// Status-Oberfläche: farbiger Punkt am Avatar (Form + Farbe, damit es auch ohne Farbensehen klappt),
+// Mitgliederliste "Wer ist da?" und die Statusauswahl im Konto-Blatt.
+// Die Punkte werden direkt am Element nachgeführt (data-status), ohne den Verlauf neu zu zeichnen.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import * as chat from './chat.js';
+import * as status from './status.js';
+import { blatt } from './ui.js';
+import { el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
+
+// ---------------------------------------------------------------- Punkt am Avatar
+function punktSetzen(n) {
+  const st = status.statusVon(n.dataset.statusId);
+  n.dataset.status = st;
+  n.title = status.statusText(st);
+}
+
+/** Kleiner Statuspunkt für die Person `id`; sitzt unten rechts am Avatar (der Avatar braucht position: relative). */
+export function statusPunkt(id) {
+  const n = el('span', { class: 'statuspunkt', 'aria-hidden': 'true', 'data-status-id': id });
+  punktSetzen(n);
+  return n;
+}
+
+/** Alle Punkte und Zähler unter `wurzel` auf den aktuellen Stand bringen. */
+export function punkteAktualisieren(wurzel = document) {
+  wurzel.querySelectorAll('[data-status-id]').forEach(punktSetzen);
+  const da = status.mitglieder().filter((m) => status.istDa(m.status)).length;
+  wurzel.querySelectorAll('[data-da-zahl]').forEach((n) => { n.textContent = String(da); });
+}
+
+/** Avatar mit Statuspunkt (für Listen). */
+export function avatarMitStatus(id, name, klasse = 'avatar--klein') {
+  return el('div', { class: `avatar ${klasse}`, style: { '--farbe': farbeFuer(id) }, 'aria-hidden': 'true', text: initiale(name) }, [statusPunkt(id)]);
+}
+
+// ---------------------------------------------------------------- Mitgliederliste "Wer ist da?"
+/** Knopf für die Chat-Kopfzeile. */
+export function mitgliederKnopf() {
+  const da = status.mitglieder().filter((m) => status.istDa(m.status)).length;
+  return el('button', {
+    class: 'knopf-pille', type: 'button', 'aria-label': 'Wer ist da?', title: 'Wer ist da?',
+    onclick: () => { haptik('tipp'); mitgliederBlatt(); },
+  }, [el('span', { 'aria-hidden': 'true', text: '👥' }), el('span', { class: 'knopf-pille__zahl', 'data-da-zahl': '', text: String(da) })]);
+}
+
+export function mitgliederBlatt() {
+  const inhalt = el('div', { class: 'mitglieder' });
+  let erste = true;
+  const zeichne = () => {
+    leeren(inhalt);
+    const alle = status.mitglieder();
+    const gruppen = [['Online', alle.filter((m) => status.istDa(m.status))], ['Offline', alle.filter((m) => !status.istDa(m.status))]];
+    let i = 0;
+    for (const [titel, liste] of gruppen) {
+      if (!liste.length) continue;
+      inhalt.append(el('section', { class: 'mitglieder__gruppe', 'aria-label': `${titel}, ${liste.length}` }, [
+        el('h3', { class: 'mitglieder__titel', text: `${titel} · ${liste.length}` }),
+        el('ul', { class: 'mitglieder__liste' }, liste.map(({ p, status: st }) => {
+          const ich = p.id === chat.state.meId;
+          return el('li', {
+            class: `mitglied${erste ? ' mitglied--neu' : ''}${status.istDa(st) ? '' : ' mitglied--aus'}`, style: { '--i': Math.min(i++, 14) },
+            'aria-label': `${p.display_name}${ich ? ' (du)' : ''}, ${status.statusText(st)}`,
+          }, [
+            avatarMitStatus(p.id, p.display_name, ''),
+            el('span', { class: 'mitglied__text', 'aria-hidden': 'true' }, [
+              el('strong', { text: p.display_name + (ich ? ' (du)' : '') }),
+              el('small', { text: status.statusText(st) }),
+            ]),
+          ]);
+        })),
+      ]));
+    }
+    erste = false;
+  };
+  const abos = [status.beobachten(zeichne), chat.beobachten((art) => { if (art === 'leute') zeichne(); })];
+  blatt([
+    el('h2', { text: 'Wer ist da?' }),
+    inhalt,
+  ], { klasse: 'blatt--hoch', beiSchliessen: () => abos.forEach((f) => f()) });
+  zeichne();
+}
+
+// ---------------------------------------------------------------- Auswahl im Konto-Blatt
+export function statusAbschnitt() {
+  const knoepfe = status.STATUS_WAHL.map(([wert, text]) => {
+    const k = el('button', {
+      class: 'status-knopf', type: 'button', role: 'radio', 'aria-checked': String(status.meineWahl() === wert),
+      onclick: async () => {
+        if (status.meineWahl() === wert) return;
+        haptik('tipp');
+        knoepfe.forEach((x) => { x.disabled = true; });
+        try {
+          await status.statusSetzen(wert);
+          haptik('erfolg');
+        } catch (e) {
+          haptik('fehler');
+          toast(e.message, 'fehler');
+        }
+        knoepfe.forEach((x) => { x.disabled = false; });
+        zeichne();
+      },
+    }, [el('span', { class: 'statuspunkt statuspunkt--inline', 'aria-hidden': 'true', 'data-status': wert ?? 'online' }), text]);
+    k.dataset.wert = wert ?? 'auto';
+    return k;
+  });
+  const zeichne = () => knoepfe.forEach((k, i) => k.setAttribute('aria-checked', String(status.meineWahl() === status.STATUS_WAHL[i][0])));
+  return el('section', { class: 'verw-abschnitt' }, [
+    el('h4', { text: 'Mein Status' }),
+    el('div', { class: 'status-wahl', role: 'radiogroup', 'aria-label': 'Mein Status' }, knoepfe),
+    el('p', { class: 'verw-hilfe', text: 'Automatisch heißt: Du giltst als online, solange KlassenTalk+ offen ist. „Unsichtbar“ zeigt dich als offline. Gespeichert wird nur, was du hier wählst – nie, wann du zuletzt da warst.' }),
+  ]);
+}

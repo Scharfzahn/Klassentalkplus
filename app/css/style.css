@@ -289,3 +289,74 @@ button.verw-zeile:active, .verw-zeile__haupt:active { transform: scale(.98); }
 .schalter:checked { background: var(--primaer); }
 .schalter:checked::after { transform: translateX(20px); }
 select.feld { appearance: auto; }
+
+/* ======================================================================
+   Teil 5: Status (Presence) und Lesebestätigungen
+   ====================================================================== */
+:root {
+  --st-online: #1f9d55; --st-dnd: #d33a4a; --st-in_class: #2f6fe4; --st-studying: #b86e00; --st-gaming: #9b4fd8; --st-offline: #6b7287;
+  --haken-alle: #9ff3e6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --st-online: #4cd08a; --st-dnd: #ff6b7a; --st-in_class: #6aa0ff; --st-studying: #f0b43c; --st-gaming: #c48bff; --st-offline: #9aa1b8;
+    --haken-alle: #002b26;
+  }
+}
+
+/* Statuspunkt: Farbe UND Form (Kreis = online, Ring = offline, Strich = nicht stören, Quadrat = Schule, Raute = Lernen, Dreieck = Zocken) */
+.avatar { position: relative; }
+.statuspunkt {
+  --sp: var(--st-offline); --halo: 2px;
+  position: absolute; right: -2px; bottom: -2px; width: 14px; height: 14px; display: block; border-radius: 50%;
+  background: var(--sp); box-shadow: 0 0 0 var(--halo) var(--flaeche);
+  transition: background .25s, border-radius .25s, transform .3s var(--ease-spring);
+}
+.avatar--klein .statuspunkt { width: 11px; height: 11px; }
+.statuspunkt--inline { position: static; flex: none; --halo: 0px; width: 14px; height: 14px; }
+.statuspunkt[data-status="online"] { --sp: var(--st-online); }
+.statuspunkt[data-status="dnd"] { --sp: var(--st-dnd); }
+.statuspunkt[data-status="in_class"] { --sp: var(--st-in_class); border-radius: 3px; }
+.statuspunkt[data-status="studying"] { --sp: var(--st-studying); border-radius: 2px; transform: rotate(45deg) scale(.82); }
+.statuspunkt[data-status="gaming"] { --sp: var(--st-gaming); border-radius: 0; box-shadow: none; clip-path: polygon(50% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 1.5px var(--flaeche)); }
+.statuspunkt[data-status="offline"] { background: var(--flaeche); box-shadow: inset 0 0 0 2.5px var(--st-offline), 0 0 0 var(--halo) var(--flaeche); }
+.statuspunkt[data-status="dnd"]::after { content: ''; position: absolute; left: 22%; right: 22%; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; background: #fff; }
+@media (prefers-color-scheme: dark) { .statuspunkt[data-status="dnd"]::after { background: #0f1115; } }
+
+/* Knopf "Wer ist da?" in der Kopfzeile */
+.knopf-pille { flex: none; height: 40px; padding: 0 12px; border: 0; border-radius: 20px; cursor: pointer; background: var(--flaeche-2); color: var(--text); font: inherit; font-weight: 700; font-size: .9rem; display: inline-flex; align-items: center; gap: 6px; animation: poppen .3s var(--ease-spring) both; transition: transform .15s var(--ease-spring), background .2s; }
+.knopf-pille:active { transform: scale(.92); }
+.knopf-pille__zahl { min-width: 1ch; }
+
+/* Mitgliederliste */
+.mitglieder { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.mitglieder__gruppe { display: flex; flex-direction: column; gap: 6px; }
+.mitglieder__titel { margin: 0; font-size: .85rem; color: var(--text-2); font-weight: 700; letter-spacing: .02em; }
+.mitglieder__liste, .leser-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mitglied, .leser { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border-radius: 14px; background: var(--flaeche-2); }
+.mitglied--neu, .leser { animation: aufsteigen .3s var(--ease) both; animation-delay: calc(var(--i, 0) * 25ms); }
+.mitglied__text, .leser__text { display: flex; flex-direction: column; min-width: 0; }
+.mitglied__text small, .leser__text small { color: var(--text-2); }
+.mitglied--aus .mitglied__text strong { color: var(--text-2); }
+
+/* Statusauswahl im Konto-Blatt */
+.status-wahl { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.status-knopf { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 14px; background: var(--flaeche-2); color: var(--text); font: inherit; font-weight: 600; font-size: .92rem; text-align: left; cursor: pointer; transition: background .2s, color .2s, transform .15s var(--ease-spring); }
+.status-knopf:active { transform: scale(.96); }
+.status-knopf[aria-checked="true"] { background: var(--primaer); color: var(--primaer-text); }
+.status-knopf[aria-checked="true"] .statuspunkt--inline { --halo: 2px; box-shadow: 0 0 0 2px var(--primaer-text); }
+.status-knopf[aria-checked="true"] .statuspunkt--inline[data-status="offline"] { box-shadow: inset 0 0 0 2.5px var(--st-offline), 0 0 0 2px var(--primaer-text); }
+.status-knopf[disabled] { opacity: .6; cursor: default; }
+
+/* Lesebestätigungen */
+.haken { display: inline-block; font-size: .88rem; line-height: 1; margin-left: 5px; padding: 6px 4px; margin-top: -6px; margin-bottom: -6px; font-weight: 700; opacity: .85; cursor: pointer; transition: color .3s, opacity .3s; }
+.haken--zwei { letter-spacing: -.38em; padding-right: calc(4px + .38em); }
+.haken--alle { color: var(--haken-alle); opacity: 1; font-weight: 800; }
+.lese-stand { font-size: .78rem; margin-top: 4px; padding-top: 3px; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); opacity: .85; }
+.lese-stand--tippbar { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.lese-stand--leer { opacity: .55; }
+.leser-blatt { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.leser__titel { margin: 4px 0 0; font-size: .85rem; color: var(--text-2); font-weight: 700; }
+.leser__hinweis, .leser__leer { margin: 0; font-size: .9rem; color: var(--text-2); }
+.leser__leer { text-align: center; padding: 12px 0; }
+.leser-liste--leise .leser__text strong { color: var(--text-2); }

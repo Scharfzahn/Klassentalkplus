@@ -4,7 +4,11 @@ import { cfg } from './config.js';
 import { abmelden, anmelden, anmeldungStarten, datenExportieren, kontoLoeschen, rueckkehrLesen, sb } from './auth.js';
 import { append, el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
 import * as chat from './chat.js';
+import * as lesen from './lesen.js';
+import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
+import { lesenSchalter } from './ui-lesen.js';
+import { statusAbschnitt } from './ui-status.js';
 import { blatt } from './ui.js';
 
 const app = document.getElementById('app');
@@ -77,6 +81,8 @@ function kontoBlatt(profil) {
       el('div', { class: 'avatar', style: { '--farbe': farbeFuer(profil.id) }, 'aria-hidden': 'true', text: initiale(profil.display_name) }),
       el('div', {}, [el('strong', { text: profil.display_name }), el('small', { text: `${ROLLEN[profil.role] ?? profil.role} · angemeldet über den Schulplaner` })]),
     ]),
+    statusAbschnitt(),
+    lesenSchalter(),
     el('button', { class: 'btn btn--voll', type: 'button', text: '⬇️ Meine Daten herunterladen', onclick: async (e) => {
       e.currentTarget.disabled = true;
       try { await datenExportieren(); toast('Deine Daten wurden heruntergeladen.', 'ok'); } catch (err) { toast(err.message, 'fehler'); }
@@ -84,13 +90,15 @@ function kontoBlatt(profil) {
     } }),
     el('button', { class: 'btn btn--voll', type: 'button', text: 'Abmelden', onclick: async () => { zu(); await abmelden(); } }),
     el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', text: 'Konto löschen …', onclick: () => { zu(); loeschenDialog(); } }),
-  ]);
+  ], { klasse: 'blatt--hoch' });
 }
 
 let chatUi = null;
 function chatBeenden() {
   chatUi?.beenden();
   chatUi = null;
+  status.stoppen();
+  lesen.stoppen();
   chat.stoppen();
 }
 
@@ -117,6 +125,8 @@ async function hauptAnsichtBauen(userId) {
   }
   const huelle = el('div', { class: 'huelle' });
   zeige(huelle);
+  status.starten(userId);
+  lesen.starten();
   chatUi = chatStarten(huelle, { beiKonto: () => kontoBlatt(chat.ich()) });
 }
 

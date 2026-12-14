@@ -8,7 +8,7 @@ export const SEITE = 50;
 export const MAX_LAENGE = 4000;
 const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by';
 const KANAL = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
-const PERSON = 'id, display_name, role, status_manual, muted_until';
+const PERSON = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 
 export const state = {
@@ -60,6 +60,8 @@ export function darfLoeschen(msg) {
   const a = person(msg.author_id);
   return !!a && RANG[a.role] < RANG[m.role];
 }
+/** Gehört diese Person zum Leserkreis des Kanals? (für Lesebestätigungen und Zähler) */
+export const kannLesen = (p, kanal) => !!p && !!kanal && RANG[p.role] >= RANG[kanal.min_read_role];
 export const darfBearbeiten = (msg) => msg.author_id === state.meId && !msg.deleted_at && msg.kind === 'text';
 
 // ---------------------------------------------------------------- Verwaltung (Rechte prüft die Datenbank)
@@ -253,18 +255,42 @@ export async function loeschen(id) {
 }
 
 let markierTimer = null;
-/** Als gelesen melden (gebündelt, damit schnelles Scrollen keine Anfragen-Flut auslöst). */
-export function gelesen(kanalId) {
-  const v = verlaufVon(kanalId);
-  const neueste = v.liste.at(-1);
-  if (state.ungelesen.get(kanalId)) { state.ungelesen.set(kanalId, 0); melden('ungelesen'); }
+let ausstehend = null; // { kanalId, ende } – noch nicht gemeldet
+const markierenSenden = () => {
   clearTimeout(markierTimer);
-  if (!neueste) return;
-  markierTimer = setTimeout(() => {
-    sb.rpc('mark_read', { cid: kanalId, up_to: neueste.created_at }).then(({ error }) => {
-      if (error) console.error('mark_read:', error.code);
-    });
-  }, 500);
+  const a = ausstehend;
+  ausstehend = null;
+  if (!a) return;
+  sb.rpc('mark_read', { cid: a.kanalId, up_to: a.ende }).then(({ error }) => {
+    if (error) console.error('mark_read:', error.code);
+  });
+};
+/**
+ * Als gelesen melden (gebündelt, damit schnelles Scrollen keine Anfragen-Flut auslöst).
+ * `bis` (ISO-Zeit) = nur bis zu dieser Nachricht, z. B. die letzte sichtbare in Ankündigungskanälen.
+ * Ohne `bis` gilt die neueste geladene Nachricht.
+ */
+export function gelesen(kanalId, bis = null) {
+  const v = verlaufVon(kanalId);
+  let ende = bis ?? v.liste.at(-1)?.created_at ?? null;
+  const alt = state.ungelesen.get(kanalId) ?? 0;
+  // mit `bis`: nur das darunter Liegende bleibt ungelesen (aber nie mehr als vorher)
+  const neu = bis ? Math.min(alt, v.liste.filter((m) => m.created_at > bis && m.author_id !== state.meId && !m.deleted_at).length) : 0;
+  if (neu !== alt) { state.ungelesen.set(kanalId, neu); melden('ungelesen'); }
+  if (ausstehend && ausstehend.kanalId !== kanalId) markierenSenden(); // Kanalwechsel: Altes nicht verlieren
+  if (!ende) return;
+  if (ausstehend && ausstehend.ende > ende) ende = ausstehend.ende;   // Zurückscrollen verkleinert nichts
+  ausstehend = { kanalId, ende };
+  clearTimeout(markierTimer);
+  markierTimer = setTimeout(markierenSenden, 500);
+}
+
+/** Eigene Einstellungen im Profil ändern (nur status_manual und share_read_receipts erlaubt die Datenbank). */
+export async function einstellungSetzen(felder) {
+  const { error } = await sb.from('profiles').update(felder).eq('id', state.meId);
+  if (error) throw new Error('Speichern hat nicht geklappt.');
+  const m = ich();
+  if (m) { state.leute.set(m.id, { ...m, ...felder }); melden('leute'); }
 }
 
 // ---------------------------------------------------------------- Echtzeit
@@ -302,6 +328,7 @@ export function stoppen() {
   live = null;
   warGetrennt = false;
   clearTimeout(markierTimer);
+  ausstehend = null;
   aktiv = null;
   Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true });
 }

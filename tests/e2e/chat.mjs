@@ -74,7 +74,7 @@ try {
     assert.equal(b.aufrufe.eingefuegt.at(-1).body, 'Bis gleich! 👋');
     assert.equal(b.aufrufe.eingefuegt.at(-1).channel_id, 'c-allgemein');
     assert.equal(await v.getByText('Bis gleich! 👋').count(), 1, 'nicht doppelt (Antwort + Echtzeit-Ereignis)');
-    assert.equal(await feld.inputValue(), '');
+    await page.waitForFunction(() => document.querySelector('.eingabe__feld').value === ''); // Feld wird erst nach dem Senden geleert
     ok('Senden: erscheint genau einmal, Feld leer, an richtigen Kanal');
 
     // Antworten auf Emanuel
@@ -85,7 +85,7 @@ try {
     await page.getByRole('button', { name: 'Senden' }).click();
     await v.getByText('Ich komme später.').waitFor();
     assert.equal(b.aufrufe.eingefuegt.at(-1).reply_to, 'm-6');
-    assert.equal(await page.getByText('Antwort an Emanuel').count(), 0, 'Banner nach dem Senden weg');
+    await page.getByText('Antwort an Emanuel').waitFor({ state: 'detached' }); // Banner verschwindet erst nach dem Senden
     ok('Antworten: reply_to gesetzt, Banner verschwindet');
 
     // Bearbeiten

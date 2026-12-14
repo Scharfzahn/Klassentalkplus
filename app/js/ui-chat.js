@@ -5,6 +5,9 @@
 import * as chat from './chat.js';
 import { aktionsBlatt, bestaetigen } from './ui.js';
 import { verwaltungOeffnen } from './ui-admin.js';
+import * as status from './status.js';
+import { mitgliederKnopf, punkteAktualisieren, statusPunkt } from './ui-status.js';
+import { hakenKnoten, lesenAktion, lesenStart, letzteSichtbare, zaehlerKnoten } from './ui-lesen.js';
 import { el, farbeFuer, haptik, initiale, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -48,7 +51,8 @@ const botName = (slug) => ({ wuerfel: 'Würfel', umfrage: 'Umfrage', hilfe: 'Hil
 const autorName = (m) => (m.bot_slug ? `🤖 ${botName(m.bot_slug)}` : (chat.person(m.author_id)?.display_name ?? 'Unbekannt'));
 
 function avatar(id, name, klasse = '') {
-  return el('div', { class: `avatar avatar--klein ${klasse}`, style: { '--farbe': farbeFuer(id ?? name) }, 'aria-hidden': 'true', text: initiale(name) });
+  return el('div', { class: `avatar avatar--klein ${klasse}`, style: { '--farbe': farbeFuer(id ?? name) }, 'aria-hidden': 'true', text: initiale(name) },
+    [id && chat.person(id) && statusPunkt(id)]);
 }
 
 // ---------------------------------------------------------------- Hauptteil
@@ -77,7 +81,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       el('button', {
         class: 'avatar', type: 'button', style: { '--farbe': farbeFuer(chat.state.meId) },
         'aria-label': 'Mein Konto', text: initiale(me()?.display_name), onclick: () => { haptik('tipp'); beiKonto(); },
-      }),
+      }, [statusPunkt(chat.state.meId)]),
     ]),
     bannerEl,
     listeEl,
@@ -143,7 +147,10 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (kanal?.id !== k.id) return;
     ansicht.geladen = true;
     zeichneVerlauf({ unten: true });
-    chat.gelesen(k.id);
+    ansicht.lesen = lesenStart(k, ansicht.verlauf);
+    abbau.push(() => ansicht?.lesen?.ende());
+    ansicht.lesen.gezeichnet();
+    gelesenMelden();
   }
 
   function baueChat(k) {
@@ -154,6 +161,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     const kopf = el('header', { class: 'leiste leiste--chat' }, [
       el('a', { class: 'zurueck', href: '#/', 'aria-label': 'Zurück zu den Kanälen', onclick: () => haptik('tipp'), text: '‹' }),
       titel,
+      mitgliederKnopf(),
     ]);
 
     // Eingabe
@@ -185,18 +193,23 @@ export function chatStarten(wurzel, { beiKonto }) {
 
     verlaufEl.addEventListener('scroll', robust(() => {
       if (!ansicht?.geladen) return;
-      if (amUnten()) {
-        ansicht.pille.hidden = true;
-        ansicht.neuZaehler = 0;
-        if (document.visibilityState === 'visible') chat.gelesen(kanal.id);
-      }
+      if (amUnten()) { ansicht.pille.hidden = true; ansicht.neuZaehler = 0; }
+      if (document.visibilityState === 'visible' && (amUnten() || kanal.is_announcement)) gelesenMelden();
       if (verlaufEl.scrollTop < 140) aeltereLaden();
     }), { passive: true });
 
-    const sichtbar = () => { if (ansicht?.geladen && amUnten() && document.visibilityState === 'visible') chat.gelesen(kanal.id); };
+    const sichtbar = () => { if (ansicht?.geladen && (amUnten() || kanal.is_announcement) && document.visibilityState === 'visible') gelesenMelden(); };
     document.addEventListener('visibilitychange', sichtbar);
     abbau.push(() => document.removeEventListener('visibilitychange', sichtbar));
     abbau.push(() => clearTimeout(ansicht?.timer));
+  }
+
+  /** Als gelesen melden: normale Kanäle bis zur neuesten, Ankündigungen nur bis zur letzten sichtbaren Nachricht. */
+  function gelesenMelden() {
+    if (!kanal || !ansicht) return;
+    if (!kanal.is_announcement) { chat.gelesen(kanal.id); return; }
+    const m = letzteSichtbare(ansicht.verlauf);
+    if (m) chat.gelesen(kanal.id, m.created_at);
   }
 
   function zeichneKopf() {
@@ -288,9 +301,11 @@ export function chatStarten(wurzel, { beiKonto }) {
     inhalt.push(geloescht
       ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
       : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
+    inhalt.push(zaehlerKnoten(msg, kanal));
     inhalt.push(el('div', { class: 'blase__meta' }, [
       msg.edited_at && !geloescht && el('span', { text: 'bearbeitet · ' }),
       el('time', { datetime: msg.created_at, text: hm(msg.created_at) }),
+      hakenKnoten(msg, kanal),
     ]));
     const aktionen = !geloescht && aktionenFuer(msg).length > 0;
     const blase = el('div', {
@@ -361,6 +376,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     leeren(v).append(frag);
     if (wasUnten) v.scrollTop = v.scrollHeight;
     else v.scrollTop = topVorher + (v.scrollHeight - hoeheVorher);
+    ansicht.lesen?.gezeichnet();
   }
 
   async function aeltereLaden() {
@@ -384,6 +400,8 @@ export function chatStarten(wurzel, { beiKonto }) {
       a.push({ text: 'Text kopieren', symbol: '📋', tu: () => navigator.clipboard?.writeText(msg.body).then(() => toast('Kopiert.', 'ok'), () => toast('Kopieren nicht möglich.', 'fehler')) });
     }
     if (schreiben && chat.darfBearbeiten(msg)) a.push({ text: 'Bearbeiten', symbol: '✏️', tu: () => setzeModus({ art: 'bearbeiten', msg }) });
+    const lesenA = lesenAktion(msg, kanal);
+    if (lesenA) a.push(lesenA);
     if (chat.darfLoeschen(msg)) {
       a.push({
         text: 'Löschen', symbol: '🗑️', gefahr: true,
@@ -403,6 +421,7 @@ export function chatStarten(wurzel, { beiKonto }) {
   // ---- Ereignisse aus der Datenschicht
   const ab = chat.beobachten(robust((art, d) => {
     if (art === 'leute') zeichneVerwaltungsknopf();
+    if (art === 'leute') punkteAktualisieren(huelle);
     if (art === 'ungelesen' || art === 'leute') zeichneListe();
     if (art === 'kanaele') {
       if (kanal) {
@@ -421,11 +440,13 @@ export function chatStarten(wurzel, { beiKonto }) {
       const warUnten = amUnten();
       zeichneVerlauf({ unten: d.eigen && d.neu });
       if (d.neu && !d.eigen && !d.nachgeholt) {
-        if (warUnten && document.visibilityState === 'visible') chat.gelesen(kanal.id);
+        if (warUnten && document.visibilityState === 'visible') gelesenMelden();
         else { ansicht.neuZaehler += 1; ansicht.pille.textContent = `↓ ${ansicht.neuZaehler} neue Nachricht${ansicht.neuZaehler > 1 ? 'en' : ''}`; ansicht.pille.hidden = false; }
       }
     }
   }));
+
+  const abStatus = status.beobachten(robust(() => punkteAktualisieren(huelle))); // Presence: nur Punkte nachführen
 
   // ---- Navigation über die Adresse (#/k/<Kanal>)
   function route() {
@@ -463,6 +484,7 @@ export function chatStarten(wurzel, { beiKonto }) {
   return {
     beenden() {
       ab();
+      abStatus();
       removeEventListener('hashchange', route);
       removeEventListener('online', zeichneVerbindung);
       removeEventListener('offline', zeichneVerbindung);

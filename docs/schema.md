@@ -105,6 +105,11 @@ Online/offline läuft über Realtime Presence – flüchtig, nichts davon landet
 
 ## Bekannte Grenzen
 
+* **Lesebestätigung gegenseitig:** „Wer selbst nicht teilt, sieht auch bei anderen nichts“ ist eine Regel der
+  **Oberfläche** (`app/js/lesen.js`, `hakenStand`), nicht der Datenbank: `channel_reads` zeigt fremde Zeiger,
+  sobald die *andere* Person teilt. Das ist Fairness, kein Sicherheitsproblem – niemand sieht mehr, als die Person
+  freigegeben hat. Ankündigungen (`message_reads`) sind vom Schalter ausgenommen.
+
 * **Realtime-DELETE** enthält nur den Primärschlüssel und wird nicht per RLS gefiltert
   (bei Reaktionen: Nachricht-ID, Person, Emoji). Inhalte sind nicht betroffen.
 * **Kanal löschen** entfernt die Nachrichten, nicht die Dateien im Storage – die räumt später die

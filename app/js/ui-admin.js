@@ -3,7 +3,9 @@
 // Knöpfe gar nicht erst angeboten.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
+import { beobachten as beobachtenStatus, statusText, statusVon } from './status.js';
 import { bestaetigen, blatt } from './ui.js';
+import { avatarMitStatus, punkteAktualisieren } from './ui-status.js';
 import { el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
 
 export const ROLLEN_NAME = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
@@ -77,10 +79,10 @@ export function verwaltungOeffnen() {
         const stumm = stummBis(p);
         const knopf = el('button', {
           class: 'verw-zeile', type: 'button', style: { '--i': Math.min(i, 12) }, disabled: ich,
-          'aria-label': `${p.display_name}, ${ROLLEN_NAME[p.role]}${stumm ? ', stummgeschaltet' : ''}${ich ? ', das bist du' : ', öffnen'}`,
+          'aria-label': `${p.display_name}, ${ROLLEN_NAME[p.role]}${stumm ? ', stummgeschaltet' : ''}${ich ? ', das bist du' : ', öffnen'}, ${statusText(statusVon(p.id))}`,
           onclick: () => { haptik('tipp'); gehe({ art: 'person', id: p.id }); },
         }, [
-          el('span', { class: 'avatar avatar--klein', style: { '--farbe': farbeFuer(p.id) }, 'aria-hidden': 'true', text: initiale(p.display_name) }),
+          avatarMitStatus(p.id, p.display_name),
           el('span', { class: 'verw-zeile__text' }, [
             el('strong', { text: p.display_name + (ich ? ' (du)' : '') }),
             el('small', { text: stumm ? `${ROLLEN_NAME[p.role]} · stumm bis ${zeitText(stumm)}` : ROLLEN_NAME[p.role] }),
@@ -259,12 +261,13 @@ export function verwaltungOeffnen() {
       else if (!chat.istAdmin()) zeichne();
     }
   });
+  const abStatus = beobachtenStatus(() => punkteAktualisieren(inhalt)); // online/offline: nur die Punkte nachführen
   zeichne(); // vor dem Öffnen, damit der Anfangsfokus auf dem ersten Tab landet
   zu = blatt([
     el('h2', { text: 'Verwaltung' }),
     tabs,
     inhalt,
     el('button', { class: 'btn btn--voll', type: 'button', text: 'Fertig', onclick: () => zu() }),
-  ], { klasse: 'blatt--hoch', beiSchliessen: abbestellen });
+  ], { klasse: 'blatt--hoch', beiSchliessen: () => { abbestellen(); abStatus(); } });
   return zu;
 }
