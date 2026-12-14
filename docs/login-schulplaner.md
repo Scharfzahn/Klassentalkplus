@@ -52,7 +52,7 @@ Rückleitung nur an die eingetragene Adresse, Ausweis und Admin-API laufen über
 Der Patch [`schulplaner-klassentalk.patch`](schulplaner-klassentalk.patch) ändert 7 Dateien (+26 / −7):
 
 * `server/wermachtwas.js` – neuer Eintrag `klassentalk` (Name, Emoji 💬, Zweck-Satz,
-  Standardadresse `https://scharfzahn.github.io/Klassenfunkplus/`); ohne `logo` zeigt die
+  Standardadresse `https://scharfzahn.github.io/Klassentalkplus/`); ohne `logo` zeigt die
   Freigabe-Seite das Emoji, wie bei WerMachtWas
 * `public/js/manage.js` – Karte „KlassenTalk+“ unter Verwaltung → Einstellungen (Ein-/Ausschalten, Adresse, Schlüssel)
 * `README.md` – kurzer Abschnitt; `server/index.js`, `server/routes-*.js`, `public/css/verbinden.css` – nur Kommentare

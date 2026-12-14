@@ -116,7 +116,7 @@ index 719df38..96580ca 100644
 +    emoji: '💬',
 +    logo: null, // ohne Bilddatei zeigt die Freigabe-Seite das Emoji (wie bei WerMachtWas)
 +    zweck: 'damit dein Name im Klassenchat echt ist.',
-+    standardAdresse: 'https://scharfzahn.github.io/Klassenfunkplus/',
++    standardAdresse: 'https://scharfzahn.github.io/Klassentalkplus/',
 +  },
  };
  
