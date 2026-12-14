@@ -1,0 +1,30 @@
+// Service Worker: App-Hülle zwischenspeichern, damit KlassenFunk+ schnell startet und
+// ohne Netz zumindest die Oberfläche zeigt. Daten (Supabase) werden NIE zwischengespeichert.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+const VERSION = 'kf-v1';
+const HUELLE = [
+  './', 'index.html', 'manifest.webmanifest', 'css/style.css',
+  'js/main.js', 'js/auth.js', 'js/config.js', 'js/util.js',
+  'vendor/supabase.js', 'img/icon.svg', 'img/icon-192.png',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(HUELLE)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()));
+});
+
+// Eigene Dateien: erst Netz (damit Updates sofort ankommen), sonst Zwischenspeicher.
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return; // Supabase & Co. nie anfassen
+  e.respondWith(
+    fetch(e.request).then((r) => {
+      if (r.ok) { const kopie = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, kopie)); }
+      return r;
+    }).catch(() => caches.match(e.request).then((r) => r || caches.match('index.html'))));
+});

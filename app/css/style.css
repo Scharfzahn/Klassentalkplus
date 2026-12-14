@@ -1,0 +1,157 @@
+/* KlassenFunk+ – Stile. Hell/Dunkel nach Systemeinstellung. SPDX-License-Identifier: AGPL-3.0-or-later */
+:root {
+  color-scheme: light dark;
+  --bg: #f5f6fb;
+  --flaeche: #ffffff;
+  --flaeche-2: #eef0f8;
+  --text: #171a26;
+  --text-2: #5b6177;
+  --linie: #dfe2ee;
+  --primaer: #5b4de0;
+  --primaer-text: #ffffff;
+  --akzent: #0f9d8f;
+  --fehler: #d33a4a;
+  --ok: #1f9d55;
+  --schatten: 0 8px 28px rgb(30 35 70 / .14);
+  --radius: 16px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --sicher-unten: env(safe-area-inset-bottom, 0px);
+  --sicher-oben: env(safe-area-inset-top, 0px);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115;
+    --flaeche: #181b23;
+    --flaeche-2: #212531;
+    --text: #eceef6;
+    --text-2: #9aa1b8;
+    --linie: #2a2f3d;
+    --primaer: #8478ff;
+    --primaer-text: #0f1115;
+    --akzent: #2cc7b6;
+    --fehler: #ff6b7a;
+    --ok: #4cd08a;
+    --schatten: 0 10px 30px rgb(0 0 0 / .5);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+.app { min-height: 100%; display: flex; flex-direction: column; }
+.huelle { flex: 1; display: flex; flex-direction: column; }
+.noscript { padding: 24px; text-align: center; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--primaer); outline-offset: 2px; border-radius: 8px; }
+
+/* ---------- Animationen ---------- */
+@keyframes einblenden { from { opacity: 0; } to { opacity: 1; } }
+@keyframes aufsteigen { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes poppen { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes drehen { to { transform: rotate(1turn); } }
+@keyframes schweben { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+.ansicht { animation: aufsteigen .42s var(--ease) both; }
+
+/* Wer weniger Bewegung will, bekommt praktisch keine. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Knöpfe ---------- */
+.btn {
+  appearance: none; border: 0; cursor: pointer; font: inherit; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 48px; padding: 0 22px; border-radius: 14px;
+  background: var(--flaeche-2); color: var(--text);
+  transition: transform .15s var(--ease-spring), filter .15s, background .2s, opacity .2s;
+}
+.btn:hover { filter: brightness(1.05); }
+.btn:active { transform: scale(.96); }
+.btn[disabled] { opacity: .55; pointer-events: none; }
+.btn--primaer { background: var(--primaer); color: var(--primaer-text); }
+.btn--gefahr { background: transparent; color: var(--fehler); box-shadow: inset 0 0 0 1.5px currentColor; }
+.btn--voll { width: 100%; }
+.btn--gross { min-height: 54px; font-size: 1.05rem; }
+
+/* ---------- Anmelde-Ansicht ---------- */
+.login {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: calc(24px + var(--sicher-oben)) 20px calc(24px + var(--sicher-unten));
+  gap: 22px;
+  background:
+    radial-gradient(60rem 30rem at 50% -10%, color-mix(in srgb, var(--primaer) 22%, transparent), transparent 70%),
+    var(--bg);
+}
+.karte {
+  width: min(100%, 420px); background: var(--flaeche); border-radius: 24px;
+  box-shadow: var(--schatten); padding: 32px 26px 26px;
+  display: flex; flex-direction: column; gap: 18px; text-align: center;
+  animation: poppen .5s var(--ease-spring) both;
+}
+.logo { width: 84px; height: 84px; margin: 0 auto; border-radius: 22px; animation: schweben 5s ease-in-out infinite; box-shadow: 0 10px 24px rgb(91 77 224 / .35); }
+.titel { margin: 0; font-size: 1.7rem; letter-spacing: -.02em; }
+.untertitel { margin: 0; color: var(--text-2); }
+.hinweis { margin: 0; font-size: .86rem; color: var(--text-2); }
+.meldung { padding: 12px 14px; border-radius: 12px; font-size: .94rem; text-align: left; animation: einblenden .3s both; }
+.meldung--fehler { background: color-mix(in srgb, var(--fehler) 14%, transparent); color: var(--fehler); }
+.meldung--info { background: var(--flaeche-2); color: var(--text-2); }
+.fuss { font-size: .82rem; color: var(--text-2); display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+.fuss a { color: inherit; }
+
+.laden { flex: 1; display: grid; place-items: center; gap: 14px; align-content: center; color: var(--text-2); }
+.kringel { width: 38px; height: 38px; border-radius: 50%; border: 4px solid var(--flaeche-2); border-top-color: var(--primaer); animation: drehen .8s linear infinite; }
+
+/* ---------- Haupt-Ansicht ---------- */
+.leiste {
+  display: flex; align-items: center; gap: 12px; padding: calc(10px + var(--sicher-oben)) 16px 10px;
+  background: var(--flaeche); border-bottom: 1px solid var(--linie); position: sticky; top: 0; z-index: 5;
+}
+.leiste__titel { flex: 1; margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: -.01em; }
+.avatar {
+  --farbe: var(--primaer);
+  width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; font: inherit; font-weight: 700;
+  color: #fff; background: var(--farbe); display: grid; place-items: center;
+  transition: transform .15s var(--ease-spring);
+}
+.avatar:active { transform: scale(.9); }
+.leer { flex: 1; display: grid; place-items: center; text-align: center; padding: 32px; color: var(--text-2); }
+.leer h2 { color: var(--text); margin: 0 0 6px; }
+
+/* ---------- Dialog / Bottom-Sheet ---------- */
+.schleier { position: fixed; inset: 0; background: rgb(8 10 20 / .5); display: flex; align-items: flex-end; justify-content: center; z-index: 20; animation: einblenden .2s both; }
+.blatt {
+  width: min(100%, 520px); background: var(--flaeche); border-radius: 24px 24px 0 0;
+  padding: 10px 20px calc(20px + var(--sicher-unten)); display: flex; flex-direction: column; gap: 12px;
+  animation: aufsteigen .32s var(--ease) both; box-shadow: var(--schatten);
+}
+.blatt__griff { width: 42px; height: 5px; border-radius: 3px; background: var(--linie); margin: 0 auto 6px; }
+.blatt h2 { margin: 0; font-size: 1.2rem; }
+.blatt p { margin: 0; color: var(--text-2); }
+.blatt__wer { display: flex; align-items: center; gap: 12px; padding: 6px 0 4px; }
+.blatt__wer strong { display: block; }
+.blatt__wer small { color: var(--text-2); }
+.feld { width: 100%; min-height: 48px; padding: 0 14px; font: inherit; color: var(--text); background: var(--flaeche-2); border: 1.5px solid transparent; border-radius: 12px; transition: border-color .2s; }
+.feld:focus { outline: none; border-color: var(--primaer); }
+@media (min-width: 600px) { .schleier { align-items: center; } .blatt { border-radius: 24px; } }
+
+/* ---------- Toasts ---------- */
+.toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + var(--sicher-unten)); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 40; pointer-events: none; padding: 0 16px; }
+.toast { background: var(--text); color: var(--bg); padding: 12px 18px; border-radius: 14px; box-shadow: var(--schatten); max-width: 440px; animation: aufsteigen .3s var(--ease-spring) both; transition: opacity .25s, transform .25s; }
+.toast--fehler { background: var(--fehler); color: #fff; }
+.toast--ok { background: var(--ok); color: #fff; }
+.toast--weg { opacity: 0; transform: translateY(8px); }
