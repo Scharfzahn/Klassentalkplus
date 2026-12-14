@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
 import { beobachten as beobachtenStatus, statusText, statusVon } from './status.js';
+import { icon, kanalIcon, kanalTon } from './icons.js';
 import { bestaetigen, blatt } from './ui.js';
 import { avatarMitStatus, punkteAktualisieren } from './ui-status.js';
 import { el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
@@ -19,7 +20,6 @@ function zeitText(wert) {
     : `${d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}, ${hm} Uhr`;
 }
 const stummBis = (p) => (p.muted_until && new Date(p.muted_until) > new Date() ? p.muted_until : null);
-const kanalSymbol = (k) => (k.is_announcement ? '📢' : '#');
 
 /** Öffnet die Verwaltung. Gibt die Funktion zum Schließen zurück. */
 export function verwaltungOeffnen() {
@@ -65,7 +65,7 @@ export function verwaltungOeffnen() {
   }
 
   const zurueck = (text, ziel) => el('button', { class: 'verw-zurueck', type: 'button', onclick: () => { haptik('tipp'); gehe(ziel); } }, [
-    el('span', { 'aria-hidden': 'true', text: '‹' }), text,
+    icon('zurueck'), text,
   ]);
   const kopfzeile = (text) => el('h3', { class: 'verw__titel', tabindex: '-1', 'data-fokus': '', text });
 
@@ -87,7 +87,7 @@ export function verwaltungOeffnen() {
             el('strong', { text: p.display_name + (ich ? ' (du)' : '') }),
             el('small', { text: stumm ? `${ROLLEN_NAME[p.role]} · stumm bis ${zeitText(stumm)}` : ROLLEN_NAME[p.role] }),
           ]),
-          !ich && el('span', { class: 'verw-zeile__pfeil', 'aria-hidden': 'true', text: '›' }),
+          !ich && el('span', { class: 'verw-zeile__pfeil', 'aria-hidden': 'true' }, [icon('weiter')]),
         ]);
         return knopf;
       }),
@@ -162,18 +162,18 @@ export function verwaltungOeffnen() {
           class: 'verw-zeile__haupt', type: 'button', 'aria-label': `Kanal ${k.name} bearbeiten`,
           onclick: () => { haptik('tipp'); gehe({ art: 'kanal', id: k.id }); },
         }, [
-          el('span', { class: 'kanal__symbol', 'aria-hidden': 'true', text: kanalSymbol(k) }),
+          el('span', { class: 'kanal__symbol', 'aria-hidden': 'true', style: { '--ton': kanalTon(k) } }, [kanalIcon(k)]),
           el('span', { class: 'verw-zeile__text' }, [
             el('strong', { text: k.name }),
             el('small', { text: `Sehen: ${ROLLEN_NAME[k.min_read_role]} · Schreiben: ${ROLLEN_NAME[k.min_write_role]}` }),
           ]),
         ]),
         el('div', { class: 'verw-pfeile' }, [
-          el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `${k.name} nach oben`, disabled: i === 0, text: '▲', onclick: () => verschieben(k, -1) }),
-          el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `${k.name} nach unten`, disabled: i === ks.length - 1, text: '▼', onclick: () => verschieben(k, 1) }),
+          el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `${k.name} nach oben`, disabled: i === 0, onclick: () => verschieben(k, -1) }, [icon('hoch')]),
+          el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `${k.name} nach unten`, disabled: i === ks.length - 1, onclick: () => verschieben(k, 1) }, [icon('runter')]),
         ]),
       ])),
-      el('button', { class: 'btn btn--primaer btn--voll', type: 'button', text: '＋ Neuer Kanal', onclick: () => { haptik('tipp'); gehe({ art: 'kanal', id: null }); } }),
+      el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: () => { haptik('tipp'); gehe({ art: 'kanal', id: null }); } }, [icon('plus'), 'Neuer Kanal']),
     ]);
   }
 

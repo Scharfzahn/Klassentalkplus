@@ -33,14 +33,14 @@ export function blatt(inhalt, { beiSchliessen, klasse = '' } = {}) {
   return zu;
 }
 
-/** Aktionsliste (z. B. unter einer Nachricht). aktionen: [{ text, symbol, gefahr, tu }] */
+/** Aktionsliste (z. B. unter einer Nachricht). aktionen: [{ text, symbol (Icon-Element), ton (Farbe), gefahr, tu }] */
 export function aktionsBlatt(titel, aktionen) {
   const zu = blatt([
     titel && el('h2', { text: titel }),
     ...aktionen.map((a) => el('button', {
       class: `btn btn--voll btn--links${a.gefahr ? ' btn--gefahr' : ''}`, type: 'button',
       onclick: () => { zu(); a.tu(); },
-    }, [a.symbol && el('span', { 'aria-hidden': 'true', text: a.symbol }), a.text])),
+    }, [a.symbol && el('span', { class: 'kachel', 'aria-hidden': 'true', style: a.ton ? { '--ton': a.ton } : {} }, [a.symbol]), a.text])),
     el('button', { class: 'btn btn--voll', type: 'button', text: 'Abbrechen', onclick: () => zu() }),
   ].filter(Boolean));
   return zu;

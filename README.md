@@ -19,6 +19,13 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 | 6. Sprachnachrichten (aufnehmen, abspielen, löschen) | ✅ Code + Tests fertig |
 | 7. Sticker, Bots, Push | geplant |
 
+## Bedienung
+
+* **Wischen statt Gedrückthalten:** Eine Nachricht mit dem Finger **von rechts nach links** ziehen → „Gelesen von …“,
+  **von links nach rechts** ziehen → darauf antworten. Beides geht auch per Antippen (Aktionsblatt) und Tastatur.
+* **Icons** sind selbst gezeichnete SVGs (`app/js/icons.js`, per DOM gebaut) – keine Emojis. Farben und Verläufe
+  kommen aus den Variablen am Anfang von `app/css/style.css` (hell und dunkel).
+
 ## Aufbau
 
 ```

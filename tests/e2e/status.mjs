@@ -48,7 +48,7 @@ try {
     await mitglied(page, 'Lena, Offline').waitFor();
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({ state: 'detached' });
-    assert.equal((await knopfWer(page).innerText()).trim().replace(/\s+/g, ' '), '👥 2', 'Zähler am Knopf: Noah + Emanuel');
+    assert.equal((await knopfWer(page).innerText()).trim().replace(/\s+/g, ' '), '2', 'Zähler am Knopf: Noah + Emanuel');
     // Punkt im Verlauf folgt der Presence ohne Neuzeichnen
     const lenaPunkt = v.locator(`.statuspunkt[data-status-id="${LENA.id}"]`).first();
     b.fremdOnline(LENA.id);

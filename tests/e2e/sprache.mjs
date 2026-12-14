@@ -309,7 +309,7 @@ try {
     await ctx.close();
   }
 
-  // 7) Zitat und Antwort-Banner zeigen "🎤 Sprachnachricht (0:04)"
+  // 7) Zitat und Antwort-Banner zeigen "Sprachnachricht (0:04)"
   {
     const b = daten();
     b.sprachnachricht({ von: LENA, dauerMs: 4000, minuten: 6 });
@@ -319,14 +319,14 @@ try {
     await verlauf(page).locator('.blase', { has: page.locator('.sprache') }).locator('time').click();
     await blatt(page).getByRole('button', { name: /Antworten/ }).click();
     await page.getByText('Antwort an Lena').waitFor();
-    await page.locator('.eingabe__banner').getByText('🎤 Sprachnachricht (0:04)').waitFor();
+    await page.locator('.eingabe__banner').getByText('Sprachnachricht (0:04)').waitFor();
     await page.getByLabel('Nachricht schreiben').fill('Danke für die Info');
     await senden(page).click();
     await verlauf(page).getByText('Danke für die Info').waitFor();
     const z = verlauf(page).locator('.zitat', { hasText: 'Sprachnachricht' });
-    assert.match(await z.innerText(), /Lena\s+🎤 Sprachnachricht \(0:04\)/);
+    assert.match(await z.innerText(), /Lena\s+Sprachnachricht \(0:04\)/);
     await warteBis(() => page.locator('.eingabe__banner').isHidden(), 'Banner weg nach dem Senden');
-    ok('Zitat und Antwort-Banner: "🎤 Sprachnachricht (0:04)"');
+    ok('Zitat und Antwort-Banner: "Sprachnachricht (0:04)"');
 
     // Antwort mit eigener Sprachnachricht: reply_to wird mitgeschickt
     await verlauf(page).locator('.blase', { has: page.locator('.sprache') }).locator('time').click();
@@ -363,7 +363,7 @@ try {
     await leiste(page).waitFor();
     assert.equal(await mikroOffen(page), true);
     await page.getByRole('link', { name: /hausaufgaben/ }).click();
-    await page.getByRole('heading', { name: '# hausaufgaben' }).waitFor();
+    await page.getByRole('heading', { name: 'hausaufgaben' }).waitFor();
     await warteBis(() => mikroFrei(page), 'Kanalwechsel gibt das Mikrofon frei');
     assert.deepEqual([b.aufrufe.upload.length, b.aufrufe.eingefuegt.length], [0, 0]);
     await mikro(page).waitFor();

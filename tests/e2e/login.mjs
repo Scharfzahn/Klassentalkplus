@@ -80,7 +80,7 @@ try {
     await page.getByRole('button', { name: /Mit Schulplaner anmelden/ }).waitFor();
     await page.waitForTimeout(700);
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    assert.equal(bg, 'rgb(15, 17, 21)');
+    assert.equal(bg, 'rgb(17, 15, 29)');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/login-dunkel.png` });
     ok('Dunkelmodus folgt dem System');
     await ctx.close();

@@ -4,9 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
 import * as sprache from './sprache.js';
+import { icon } from './icons.js';
 import { el, haptik, leeren, toast } from './util.js';
 
-export const sprachText = (m) => `🎤 Sprachnachricht (${sprache.mmss(Math.round((m.duration_ms ?? 0) / 1000) * 1000)})`;
+export const sprachText = (m) => `Sprachnachricht (${sprache.mmss(Math.round((m.duration_ms ?? 0) / 1000) * 1000)})`;
 
 // ================================================================ Aufnahme
 const PEGEL_BALKEN = 28;
@@ -24,7 +25,7 @@ export function spracheEingabe({ kanal, feld, sendeKnopf, fuss, antwortId, modus
   let tot = false;            // Chat wurde geschlossen
   let refs = {};
 
-  const mikro = el('button', { class: 'sende sende--mikro', type: 'button', 'aria-label': 'Sprachnachricht aufnehmen', text: '🎤', onclick: () => starten() });
+  const mikro = el('button', { class: 'sende sende--mikro', type: 'button', 'aria-label': 'Sprachnachricht aufnehmen', onclick: () => starten() }, [icon('mikro')]);
   const leiste = el('div', { class: 'aufnahme', role: 'group', 'aria-label': 'Sprachaufnahme', hidden: true });
   const hinweis = el('div', { class: 'nur-vorlesen', role: 'status', 'aria-live': 'polite' });
   leiste.append(hinweis);
@@ -42,7 +43,7 @@ export function spracheEingabe({ kanal, feld, sendeKnopf, fuss, antwortId, modus
   }
 
   function knopf(klasse, symbol, label, fn, extra = {}) {
-    return el('button', { class: `aufnahme__knopf ${klasse}`, type: 'button', 'aria-label': label, title: label, text: symbol, onclick: fn, ...extra });
+    return el('button', { class: `aufnahme__knopf ${klasse}`, type: 'button', 'aria-label': label, title: label, onclick: fn, ...extra }, [icon(symbol)]);
   }
 
   function zeichne() {
@@ -58,7 +59,7 @@ export function spracheEingabe({ kanal, feld, sendeKnopf, fuss, antwortId, modus
       const zeitEl = el('span', { class: 'aufnahme__zeit', text: sprache.mmss(a?.zeit() ?? ergebnis?.dauerMs ?? 0) });
       refs.zeit = zeitEl;
       leiste.append(
-        knopf('aufnahme__knopf--weg', '🗑️', 'Aufnahme verwerfen', verwerfen),
+        knopf('aufnahme__knopf--weg', 'loeschen', 'Aufnahme verwerfen', verwerfen),
         el('div', { class: 'aufnahme__mitte' }, [
           el('span', { class: 'aufnahme__punkt', 'aria-hidden': 'true' }),
           zeitEl,
@@ -66,8 +67,8 @@ export function spracheEingabe({ kanal, feld, sendeKnopf, fuss, antwortId, modus
             ? (refs.pegel = el('div', { class: 'pegel', 'aria-hidden': 'true' }, Array.from({ length: PEGEL_BALKEN }, () => el('span', { class: 'pegel__balken' }))))
             : el('span', { class: 'aufnahme__text', text: 'Zeitlimit erreicht' }),
         ]),
-        zustand === 'aufnahme' && (refs.pause = knopf('aufnahme__knopf--pause', '⏸', 'Pausieren', pausenUmschalten)),
-        knopf('aufnahme__knopf--senden', '➤', 'Aufnahme senden', senden),
+        zustand === 'aufnahme' && (refs.pause = knopf('aufnahme__knopf--pause', 'pause', 'Pausieren', pausenUmschalten)),
+        knopf('aufnahme__knopf--senden', 'senden', 'Aufnahme senden', senden),
       );
       if (refs.pause) leiste.classList.toggle('aufnahme--pause', !!a?.pausiert());
     } else if (zustand === 'sendet') {
@@ -130,7 +131,7 @@ export function spracheEingabe({ kanal, feld, sendeKnopf, fuss, antwortId, modus
     if (a.pausiert()) { a.weiter(); hinweis.textContent = 'Aufnahme läuft weiter.'; } else { a.pause(); hinweis.textContent = 'Aufnahme pausiert.'; }
     const p = a.pausiert();
     leiste.classList.toggle('aufnahme--pause', p);
-    refs.pause.textContent = p ? '⏺' : '⏸';
+    leeren(refs.pause).append(icon(p ? 'aufnahme' : 'pause'));
     refs.pause.setAttribute('aria-label', p ? 'Aufnahme fortsetzen' : 'Pausieren');
     refs.pause.title = p ? 'Aufnahme fortsetzen' : 'Pausieren';
   }
@@ -258,7 +259,12 @@ function zeichneSpieler(z, erstes = false) {
   }
   const label = z.laedt ? 'Lädt …' : z.spielt ? 'Pausieren' : 'Abspielen';
   v.knopf.setAttribute('aria-label', label);
-  v.knopf.textContent = z.laedt ? '' : z.spielt ? '⏸' : '▶';
+  const knopfIcon = z.laedt ? '' : z.spielt ? 'pause' : 'play';
+  if (v.knopfIcon !== knopfIcon) { // nur bei Wechsel neu zeichnen (läuft sonst bei jedem Bild)
+    v.knopfIcon = knopfIcon;
+    leeren(v.knopf);
+    if (knopfIcon) v.knopf.append(icon(knopfIcon));
+  }
   v.knopf.classList.toggle('sprache__knopf--laedt', z.laedt);
   v.knopf.setAttribute('aria-busy', String(z.laedt));
   v.zeit.textContent = z.fehler ? z.fehler : (pos > 0 || z.spielt) ? `−${sprache.mmss(Math.ceil((z.dauer - pos) / 1000) * 1000)}` : sprache.mmss(Math.round(z.dauer / 1000) * 1000);

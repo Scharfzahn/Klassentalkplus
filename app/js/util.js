@@ -63,5 +63,5 @@ export function farbeFuer(id) {
   for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
   // Endmischung (Murmur3), damit auch fast gleiche Kennungen weit auseinanderliegende Farbtöne ergeben
   h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16;
-  return `hsl(${(h >>> 0) % 360} 55% 42%)`;
+  return `hsl(${(h >>> 0) % 360} 68% 44%)`;
 }

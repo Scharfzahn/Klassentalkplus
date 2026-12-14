@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
 import * as status from './status.js';
+import { icon } from './icons.js';
 import { blatt } from './ui.js';
 import { el, farbeFuer, haptik, initiale, leeren, toast } from './util.js';
 
@@ -40,7 +41,7 @@ export function mitgliederKnopf() {
   return el('button', {
     class: 'knopf-pille', type: 'button', 'aria-label': 'Wer ist da?', title: 'Wer ist da?',
     onclick: () => { haptik('tipp'); mitgliederBlatt(); },
-  }, [el('span', { 'aria-hidden': 'true', text: '👥' }), el('span', { class: 'knopf-pille__zahl', 'data-da-zahl': '', text: String(da) })]);
+  }, [icon('personen'), el('span', { class: 'knopf-pille__zahl', 'data-da-zahl': '', text: String(da) })]);
 }
 
 export function mitgliederBlatt() {

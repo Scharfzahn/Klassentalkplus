@@ -10,6 +10,7 @@ import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
 import { lesenSchalter } from './ui-lesen.js';
 import { statusAbschnitt } from './ui-status.js';
+import { icon } from './icons.js';
 import { blatt } from './ui.js';
 
 const app = document.getElementById('app');
@@ -28,7 +29,7 @@ function loginAnsicht(fehler = '', info = '') {
   const knopf = el('button', {
     class: 'btn btn--primaer btn--gross btn--voll', type: 'button',
     onclick: () => { haptik('tipp'); knopf.disabled = true; anmeldungStarten(); },
-  }, ['🎒 Mit Schulplaner anmelden']);
+  }, [icon('rucksack'), 'Mit Schulplaner anmelden']);
   zeige(el('main', { class: 'login ansicht' }, [
     el('section', { class: 'karte' }, [
       el('img', { class: 'logo', src: 'img/icon.svg', alt: '', width: 84, height: 84 }),
@@ -84,11 +85,11 @@ function kontoBlatt(profil) {
     ]),
     statusAbschnitt(),
     lesenSchalter(),
-    el('button', { class: 'btn btn--voll', type: 'button', text: '⬇️ Meine Daten herunterladen', onclick: async (e) => {
+    el('button', { class: 'btn btn--voll', type: 'button', onclick: async (e) => {
       e.currentTarget.disabled = true;
       try { await datenExportieren(); toast('Deine Daten wurden heruntergeladen.', 'ok'); } catch (err) { toast(err.message, 'fehler'); }
       e.currentTarget.disabled = false;
-    } }),
+    } }, [icon('download'), 'Meine Daten herunterladen']),
     el('button', { class: 'btn btn--voll', type: 'button', text: 'Abmelden', onclick: async () => { zu(); await abmelden(); } }),
     el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', text: 'Konto löschen …', onclick: () => { zu(); loeschenDialog(); } }),
   ], { klasse: 'blatt--hoch' });

@@ -1,11 +1,12 @@
 // Lesebestätigungen in der Oberfläche:
-//  * eigene Nachrichten in normalen Kanälen: ✓ gesendet, ✓✓ gelesen (farbig, wenn alle teilenden gelesen haben)
+//  * eigene Nachrichten in normalen Kanälen: ein Haken = gesendet, zwei Haken = gelesen (farbig, wenn alle teilenden gelesen haben)
 //  * Ankündigungskanäle: "12 von 25 gelesen" unter jeder Nachricht; Namen nur für Autor und Moderation
 //  * Schalter "Lesebestätigung teilen" im Konto-Blatt
 // Haken und Zähler werden direkt am Element nachgeführt (kein Neuzeichnen des Verlaufs).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
 import * as lesen from './lesen.js';
+import { icon } from './icons.js';
 import { avatarMitStatus } from './ui-status.js';
 import { blatt } from './ui.js';
 import { el, haptik, leeren, toast } from './util.js';
@@ -24,7 +25,8 @@ function hakenFuellen(n, msg, kanal) {
   const s = lesen.hakenStand(msg, kanal);
   const insgesamt = s.gelesen.length + s.offen.length;
   const text = s.alle ? 'Von allen gelesen' : s.stufe === 2 ? `Von ${s.gelesen.length} von ${insgesamt} gelesen` : 'Gesendet';
-  n.textContent = s.stufe === 2 ? '✓✓' : '✓';
+  leeren(n).append(icon(s.stufe === 2 ? 'haken2' : 'haken'));
+  n.dataset.stufe = String(s.stufe);
   n.classList.toggle('haken--zwei', s.stufe === 2);
   n.classList.toggle('haken--alle', s.alle);
   n.setAttribute('aria-label', text);
@@ -65,9 +67,9 @@ export function zaehlerKnoten(msg, kanal) {
 export function lesenAktion(msg, kanal) {
   if (msg.deleted_at) return null;
   if (kanal.is_announcement) {
-    return lesen.darfNamenSehen(msg) ? { text: 'Wer hat gelesen?', symbol: '👁️', tu: () => lesenBlatt(msg, kanal) } : null;
+    return lesen.darfNamenSehen(msg) ? { text: 'Wer hat gelesen?', symbol: icon('auge'), ton: 'var(--violett)', tu: () => lesenBlatt(msg, kanal) } : null;
   }
-  return { text: 'Gelesen von …', symbol: '✓✓', tu: () => lesenBlatt(msg, kanal) };
+  return { text: 'Gelesen von …', symbol: icon('haken2'), ton: 'var(--violett)', tu: () => lesenBlatt(msg, kanal) };
 }
 
 /** Haken und Zähler unter `wurzel` auf den aktuellen Stand bringen. */
@@ -215,7 +217,7 @@ export function lesenSchalter() {
     el('label', { class: 'schalter-zeile', for: 'konto-lesen' }, [
       el('span', { class: 'verw-zeile__text' }, [
         el('strong', { text: 'Lesebestätigung teilen' }),
-        el('small', { text: 'Andere sehen ✓✓, wenn du gelesen hast. Wenn du es ausschaltest, siehst du es auch bei anderen nicht. Ankündigungen sind ausgenommen: Dort zählt immer „gelesen“.' }),
+        el('small', { text: 'Andere sehen zwei Haken, wenn du gelesen hast. Wenn du es ausschaltest, siehst du es auch bei anderen nicht. Ankündigungen sind ausgenommen: Dort zählt immer „gelesen“.' }),
       ]),
       box,
     ]),

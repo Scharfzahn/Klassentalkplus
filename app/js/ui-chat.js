@@ -8,7 +8,8 @@ import { verwaltungOeffnen } from './ui-admin.js';
 import * as status from './status.js';
 import { mitgliederKnopf, punkteAktualisieren, statusPunkt } from './ui-status.js';
 import { hakenKnoten, lesenAktion, lesenStart, letzteSichtbare, zaehlerKnoten } from './ui-lesen.js';
-import { wischenZumLesen } from './ui-wischen.js';
+import { wischen } from './ui-wischen.js';
+import { icon, kanalIcon, kanalTon } from './icons.js';
 import { alleStoppen, spielerAbgleichen, spracheEingabe, sprachPlayer, sprachText } from './ui-sprache.js';
 import { el, farbeFuer, haptik, initiale, leeren, reduziert, toast } from './util.js';
 
@@ -50,13 +51,12 @@ function textKnoten(text) {
   return teile;
 }
 
-const kanalSymbol = (k) => (k.is_announcement ? '📢' : '#');
 const botName = (slug) => ({ wuerfel: 'Würfel', umfrage: 'Umfrage', hilfe: 'Hilfe' })[slug] ?? slug;
-const autorName = (m) => (m.bot_slug ? `🤖 ${botName(m.bot_slug)}` : (chat.person(m.author_id)?.display_name ?? 'Unbekannt'));
+const autorName = (m) => (m.bot_slug ? botName(m.bot_slug) : (chat.person(m.author_id)?.display_name ?? 'Unbekannt'));
 
-function avatar(id, name, klasse = '') {
-  return el('div', { class: `avatar avatar--klein ${klasse}`, style: { '--farbe': farbeFuer(id ?? name) }, 'aria-hidden': 'true', text: initiale(name) },
-    [id && chat.person(id) && statusPunkt(id)]);
+function avatar(id, name, klasse = '', bot = false) {
+  return el('div', { class: `avatar avatar--klein ${klasse}`, style: { '--farbe': farbeFuer(id ?? name) }, 'aria-hidden': 'true' },
+    [bot ? icon('roboter') : initiale(name), id && chat.person(id) && statusPunkt(id)]);
 }
 
 // ---------------------------------------------------------------- Hauptteil
@@ -74,9 +74,9 @@ export function chatStarten(wurzel, { beiKonto }) {
   const listeEl = el('nav', { class: 'kanalliste', 'aria-label': 'Kanäle' });
   const bannerEl = el('div', { class: 'verbindung', role: 'status', hidden: true, text: 'Keine Verbindung – ich versuche es weiter …' });
   const verwaltungKnopf = el('button', {
-    class: 'knopf-rund', type: 'button', 'aria-label': 'Verwaltung', text: '⚙️', hidden: true,
+    class: 'knopf-rund', type: 'button', 'aria-label': 'Verwaltung', hidden: true,
     onclick: () => { haptik('tipp'); verwaltungOeffnen(); },
-  });
+  }, [icon('schild')]);
   const zeichneVerwaltungsknopf = () => { verwaltungKnopf.hidden = !chat.istModeration(); };
   const seite = el('aside', { class: 'seite' }, [
     el('header', { class: 'leiste' }, [
@@ -107,7 +107,7 @@ export function chatStarten(wurzel, { beiKonto }) {
         'aria-current': kanal?.id === k.id ? 'page' : null,
         onclick: () => haptik('tipp'),
       }, [
-        el('span', { class: 'kanal__symbol', 'aria-hidden': 'true', text: kanalSymbol(k) }),
+        el('span', { class: 'kanal__symbol', 'aria-hidden': 'true', style: { '--ton': kanalTon(k) } }, [kanalIcon(k)]),
         el('span', { class: 'kanal__text' }, [
           el('span', { class: 'kanal__name', text: k.name }),
           k.topic && el('span', { class: 'kanal__thema', text: k.topic }),
@@ -163,7 +163,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     const pille = el('button', { class: 'neu-pille', type: 'button', hidden: true, onclick: () => { scrollUnten(true); } });
     const titel = el('div', { class: 'chat-kopf__text' });
     const kopf = el('header', { class: 'leiste leiste--chat' }, [
-      el('a', { class: 'zurueck', href: '#/', 'aria-label': 'Zurück zu den Kanälen', onclick: () => haptik('tipp'), text: '‹' }),
+      el('a', { class: 'zurueck', href: '#/', 'aria-label': 'Zurück zu den Kanälen', onclick: () => haptik('tipp') }, [icon('zurueck')]),
       titel,
       mitgliederKnopf(),
     ]);
@@ -174,7 +174,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       class: 'eingabe__feld', rows: 1, maxlength: chat.MAX_LAENGE, enterkeyhint: 'send',
       'aria-label': 'Nachricht schreiben', autocomplete: 'off',
     });
-    const sendeKnopf = el('button', { class: 'sende', type: 'button', 'aria-label': 'Senden', text: '➤' });
+    const sendeKnopf = el('button', { class: 'sende', type: 'button', 'aria-label': 'Senden' }, [icon('senden')]);
     const form = el('div', { class: 'eingabe__zeile' }, [feld, sendeKnopf]);
     const gesperrt = el('p', { class: 'eingabe__gesperrt', hidden: true });
     const fuss = el('footer', { class: 'eingabe' }, [banner, form, gesperrt]);
@@ -232,7 +232,7 @@ export function chatStarten(wurzel, { beiKonto }) {
   function zeichneKopf() {
     if (!ansicht) return;
     leeren(ansicht.titel).append(
-      el('h2', { class: 'chat-kopf__name', text: `${kanalSymbol(kanal)} ${kanal.name}` }),
+      el('h2', { class: 'chat-kopf__name' }, [kanalIcon(kanal), kanal.name]),
       kanal.topic && el('p', { class: 'chat-kopf__thema', text: kanal.topic }),
     );
   }
@@ -250,7 +250,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       if (bis) { clearTimeout(ansicht.timer); ansicht.timer = setTimeout(zeichneEingabe, bis - Date.now() + 500); }
       if (ansicht.modus.art !== 'neu') setzeModus({ art: 'neu' });
     }
-    ansicht.feld.placeholder = `Nachricht an ${kanalSymbol(kanal)}${kanal.name}`;
+    ansicht.feld.placeholder = `Nachricht an ${kanal.is_announcement ? '' : '#'}${kanal.name}`;
   }
 
   function setzeModus(modus) {
@@ -265,7 +265,7 @@ export function chatStarten(wurzel, { beiKonto }) {
           el('strong', { text: modus.art === 'antwort' ? `Antwort an ${autorName(m)}` : 'Nachricht bearbeiten' }),
           el('span', { text: vorschau(m, 100) }),
         ]),
-        el('button', { class: 'knopf-klein', type: 'button', 'aria-label': 'Abbrechen', text: '✕', onclick: () => { setzeModus({ art: 'neu' }); if (modus.art === 'bearbeiten') { ansicht.feld.value = ''; ansicht.autosize(); } } }),
+        el('button', { class: 'knopf-klein', type: 'button', 'aria-label': 'Abbrechen', onclick: () => { setzeModus({ art: 'neu' }); if (modus.art === 'bearbeiten') { ansicht.feld.value = ''; ansicht.autosize(); } } }, [icon('schliessen')]),
       );
       if (modus.art === 'bearbeiten') { ansicht.feld.value = m.body; ansicht.autosize(); }
       ansicht.feld.focus();
@@ -313,7 +313,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     const name = autorName(msg);
     const geloescht = !!msg.deleted_at;
     const inhalt = [];
-    if (!eigen && !gruppiert) inhalt.push(el('div', { class: 'blase__name', style: { '--farbe': farbeFuer(msg.author_id ?? msg.bot_slug) }, text: name }));
+    if (!eigen && !gruppiert) inhalt.push(el('div', { class: 'blase__name', style: { '--farbe': farbeFuer(msg.author_id ?? msg.bot_slug) } }, [msg.bot_slug && icon('roboter'), name]));
     if (msg.reply_to && !geloescht) inhalt.push(zitat(msg.reply_to));
     inhalt.push(geloescht
       ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
@@ -327,7 +327,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     ]));
     const aktionen = !geloescht && aktionenFuer(msg).length > 0;
     const blase = el('div', {
-      class: `blase${aktionen ? ' blase--aktiv' : ''}`, tabindex: aktionen ? '0' : null, role: aktionen ? 'button' : null,
+      class: `blase${aktionen ? ' blase--aktiv' : ''}`, style: eigen ? {} : { '--ton': farbeFuer(msg.author_id ?? msg.bot_slug ?? name) }, tabindex: aktionen ? '0' : null, role: aktionen ? 'button' : null,
       'aria-label': aktionen ? `Nachricht von ${name}, Aktionen öffnen` : null,
       onclick: aktionen ? () => oeffneAktionen(msg) : null,
       onkeydown: aktionen ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); oeffneAktionen(msg); } } : null,
@@ -335,12 +335,18 @@ export function chatStarten(wurzel, { beiKonto }) {
     const zeile = el('article', {
       class: `nachricht${eigen ? ' nachricht--eigen' : ''}${gruppiert ? ' nachricht--gleich' : ''}${neu ? ' nachricht--neu' : ''}${msg.bot_slug ? ' nachricht--bot' : ''}`,
       'data-id': msg.id,
-    }, [eigen ? null : (gruppiert ? el('div', { class: 'avatar-platz' }) : avatar(msg.author_id, name)), blase]);
-    // Wischen nach links: wer hat gelesen? (dieselbe Aktion steht auch im Aktionsblatt)
+    }, [eigen ? null : (gruppiert ? el('div', { class: 'avatar-platz' }) : avatar(msg.author_id, name, '', !!msg.bot_slug)), blase]);
+    // Wischen (ohne Gedrückthalten): nach links → wer hat gelesen? · nach rechts → antworten.
+    // Beides steht auch im Aktionsblatt (Tastatur und Screenreader).
     const lesenA = !geloescht && lesenAktion(msg, kanal);
-    if (lesenA) {
-      zeile.append(el('div', { class: 'wisch-hinweis', 'aria-hidden': 'true' }, [el('span', { text: '👁️' }), el('small', { text: 'Gelesen von' })]));
-      wischenZumLesen(blase, zeile, () => { haptik('tipp'); lesenA.tu(); });
+    const antwortenA = !geloescht && chat.darfSchreiben(kanal);
+    if (lesenA) zeile.append(el('div', { class: 'wisch-hinweis wisch-hinweis--links', 'aria-hidden': 'true' }, [icon('auge'), el('small', { text: 'Gelesen von' })]));
+    if (antwortenA) zeile.append(el('div', { class: 'wisch-hinweis wisch-hinweis--rechts', 'aria-hidden': 'true' }, [icon('antworten'), el('small', { text: 'Antworten' })]));
+    if (lesenA || antwortenA) {
+      wischen(blase, zeile, {
+        beiLinks: lesenA ? () => { haptik('tipp'); lesenA.tu(); } : null,
+        beiRechts: antwortenA ? () => { if (!ansicht || !chat.darfSchreiben(kanal)) return; haptik('tipp'); setzeModus({ art: 'antwort', msg }); } : null,
+      });
     }
     return zeile;
   }
@@ -377,7 +383,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     const frag = document.createDocumentFragment();
     if (!mehrAlt) {
       frag.append(el('div', { class: 'anfang' }, [
-        el('div', { class: 'anfang__symbol', 'aria-hidden': 'true', text: kanalSymbol(kanal) }),
+        el('div', { class: 'anfang__symbol', 'aria-hidden': 'true', style: { '--ton': kanalTon(kanal) } }, [kanalIcon(kanal)]),
         el('strong', { text: `Hier beginnt ${kanal.name}` }),
         kanal.topic && el('span', { text: kanal.topic }),
       ]));
@@ -385,7 +391,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       frag.append(el('div', { class: 'laden-klein' }, [el('div', { class: 'kringel' })]));
     }
     if (!liste.length) {
-      frag.append(el('p', { class: 'leer-hinweis', text: chat.darfSchreiben(kanal) ? 'Noch keine Nachrichten. Schreib die erste! 👋' : 'Noch keine Nachrichten.' }));
+      frag.append(el('p', { class: 'leer-hinweis', text: chat.darfSchreiben(kanal) ? 'Noch keine Nachrichten. Schreib die erste!' : 'Noch keine Nachrichten.' }));
     }
     let vorg = null;
     for (const msg of liste) {
@@ -421,16 +427,16 @@ export function chatStarten(wurzel, { beiKonto }) {
   function aktionenFuer(msg) {
     const a = [];
     const schreiben = chat.darfSchreiben(kanal);
-    if (schreiben) a.push({ text: 'Antworten', symbol: '↩️', tu: () => setzeModus({ art: 'antwort', msg }) });
+    if (schreiben) a.push({ text: 'Antworten', symbol: icon('antworten'), ton: 'var(--blau)', tu: () => setzeModus({ art: 'antwort', msg }) });
     if (msg.body) {
-      a.push({ text: 'Text kopieren', symbol: '📋', tu: () => navigator.clipboard?.writeText(msg.body).then(() => toast('Kopiert.', 'ok'), () => toast('Kopieren nicht möglich.', 'fehler')) });
+      a.push({ text: 'Text kopieren', symbol: icon('kopieren'), ton: 'var(--akzent)', tu: () => navigator.clipboard?.writeText(msg.body).then(() => toast('Kopiert.', 'ok'), () => toast('Kopieren nicht möglich.', 'fehler')) });
     }
-    if (schreiben && chat.darfBearbeiten(msg)) a.push({ text: 'Bearbeiten', symbol: '✏️', tu: () => setzeModus({ art: 'bearbeiten', msg }) });
+    if (schreiben && chat.darfBearbeiten(msg)) a.push({ text: 'Bearbeiten', symbol: icon('bearbeiten'), ton: 'var(--orange)', tu: () => setzeModus({ art: 'bearbeiten', msg }) });
     const lesenA = lesenAktion(msg, kanal);
     if (lesenA) a.push(lesenA);
     if (chat.darfLoeschen(msg)) {
       a.push({
-        text: 'Löschen', symbol: '🗑️', gefahr: true,
+        text: 'Löschen', symbol: icon('loeschen'), ton: 'var(--fehler)', gefahr: true,
         tu: () => bestaetigen('Nachricht löschen?', 'Die Nachricht wird für alle gelöscht.', 'Löschen', async () => {
           try { await chat.loeschen(msg.id); haptik('erfolg'); } catch (e) { toast(e.message, 'fehler'); haptik('fehler'); throw e; }
         }),
@@ -467,7 +473,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       zeichneVerlauf({ unten: d.eigen && d.neu });
       if (d.neu && !d.eigen && !d.nachgeholt) {
         if (warUnten && document.visibilityState === 'visible') gelesenMelden();
-        else { ansicht.neuZaehler += 1; ansicht.pille.textContent = `↓ ${ansicht.neuZaehler} neue Nachricht${ansicht.neuZaehler > 1 ? 'en' : ''}`; ansicht.pille.hidden = false; }
+        else { ansicht.neuZaehler += 1; leeren(ansicht.pille).append(icon('pfeilRunter'), `${ansicht.neuZaehler} neue Nachricht${ansicht.neuZaehler > 1 ? 'en' : ''}`); ansicht.pille.hidden = false; }
       }
     }
   }));
@@ -493,7 +499,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (kanal) { schliesseChat(); zeichneListe(); }
     huelle.classList.remove('huelle-chat--chat');
     if (!kanal) leeren(haupt).append(el('div', { class: 'leer' }, [el('div', {}, [
-      el('div', { class: 'leer__symbol', 'aria-hidden': 'true', text: '💬' }),
+      el('div', { class: 'leer__symbol', 'aria-hidden': 'true' }, [icon('chat')]),
       el('h2', { text: 'Wähle einen Kanal' }),
       el('p', { text: 'Links findest du alle Kanäle der Klasse.' }),
     ])]));
