@@ -14,7 +14,7 @@ import { wischen } from './ui-wischen.js';
 import { icon, kanalIcon } from './icons.js';
 import { alleStoppen, spielerAbgleichen, spracheEingabe, sprachPlayer, sprachText } from './ui-sprache.js';
 import { stickerBlatt, stickerKnoten, stickerText } from './ui-sticker.js';
-import { befehlAntwort, umfrageKnoten } from './ui-bots.js';
+import { umfrageKnoten, vorschlagsliste } from './ui-bots.js';
 import { el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -55,8 +55,9 @@ function textKnoten(text) {
   return teile;
 }
 
-const botName = (slug) => ({ wuerfel: 'Würfel', umfrage: 'Umfrage', hilfe: 'Hilfe', mute: 'Stumm', sticker: 'Sticker' })[slug] ?? slug;
-const autorName = (m) => (m.bot_slug ? botName(m.bot_slug) : (chat.person(m.author_id)?.display_name ?? 'Unbekannt'));
+// Alle Bot-Nachrichten kommen von einem einzigen Bot.
+const autorName = (m) => (m.bot_slug ? chat.BOT_NAME : (chat.person(m.author_id)?.display_name ?? 'Unbekannt'));
+const farbQuelle = (m) => m?.author_id ?? (m?.bot_slug ? 'klasse8tbot' : null);
 
 function avatar(id, name, klasse = '', bot = false) {
   const mitPunkt = id && !bot && chat.person(id);
@@ -188,10 +189,11 @@ export function chatStarten(wurzel, { beiKonto }) {
     }, [icon('sticker')]);
     const form = el('div', { class: 'eingabe__zeile' }, [stickerKnopf, feld, sendeKnopf]);
     const gesperrt = el('p', { class: 'eingabe__gesperrt', hidden: true });
-    const fuss = el('footer', { class: 'eingabe' }, [banner, form, gesperrt]);
+    const vorschlaege = vorschlagsliste(feld, () => ansicht?.modus.art !== 'bearbeiten');
+    const fuss = el('footer', { class: 'eingabe' }, [vorschlaege.liste, banner, form, gesperrt]);
 
     leeren(haupt).append(el('div', { class: 'chat ansicht' }, [kopf, verlaufEl, pille, fuss]));
-    ansicht = { verlauf: verlaufEl, pille, titel, feld, sendeKnopf, stickerKnopf, banner, form, gesperrt, gerendert: new Set(), neuZaehler: 0, modus: { art: 'neu' }, laeuft: false, laedtAlt: false, geladen: false, timer: null, faden: new Set(), entwuerfe: new Map() };
+    ansicht = { verlauf: verlaufEl, pille, titel, feld, sendeKnopf, stickerKnopf, banner, form, gesperrt, gerendert: new Set(), neuZaehler: 0, modus: { art: 'neu' }, laeuft: false, laedtAlt: false, geladen: false, timer: null, faden: new Set(), entwuerfe: new Map(), vorschlaege };
     zeichneKopf();
     zeichneEingabe();
 
@@ -207,7 +209,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     ansicht.sprache = sprache;
     abbau.push(() => { sprache.beenden(); alleStoppen(); });
 
-    const autosize = () => { feld.style.height = 'auto'; feld.style.height = `${Math.min(feld.scrollHeight, 150)}px`; sprache.aktualisieren(); };
+    const autosize = () => { feld.style.height = 'auto'; feld.style.height = `${Math.min(feld.scrollHeight, 150)}px`; sprache.aktualisieren(); vorschlaege.aktualisieren(); };
     feld.addEventListener('input', autosize);
     feld.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer: coarse)').matches) {
@@ -316,7 +318,7 @@ export function chatStarten(wurzel, { beiKonto }) {
         ansicht.autosize();
         setzeModus({ art: 'neu' });
         haptik('erfolg');
-        if (antwort) befehlAntwort(antwort);
+        if (antwort) chat.lokalerBot(kanal.id, antwort);
         return;
       }
       if (modus.art === 'bearbeiten') await chat.bearbeiten(modus.msg.id, text);
@@ -327,8 +329,9 @@ export function chatStarten(wurzel, { beiKonto }) {
       setzeModus({ art: 'neu' });
       haptik('tipp');
     } catch (e) {
-      toast(e.message, 'fehler');
       haptik('fehler');
+      if (e.vomServer) chat.lokalerBot(kanal.id, e.message); // „Den Befehl gibt es nicht …“: Antwort vom Bot, nur für mich; der Text bleibt zum Korrigieren stehen
+      else toast(e.message, 'fehler');
     } finally {
       if (ansicht) { ansicht.laeuft = false; ansicht.sendeKnopf.disabled = false; ansicht.feld.focus(); }
     }
@@ -346,7 +349,7 @@ export function chatStarten(wurzel, { beiKonto }) {
 
   function nachrichtEl(msg, vorg, neu, antworten = []) {
     const eigen = msg.author_id === chat.state.meId;
-    const gruppiert = vorg && vorg.author_id === msg.author_id && vorg.bot_slug === msg.bot_slug
+    const gruppiert = vorg && vorg.author_id === msg.author_id && !!vorg.bot_slug === !!msg.bot_slug && !!vorg.lokal === !!msg.lokal
       && tagSchluessel(vorg.created_at) === tagSchluessel(msg.created_at)
       && new Date(msg.created_at) - new Date(vorg.created_at) < 5 * 60_000;
     const name = autorName(msg);
@@ -355,7 +358,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     // Kopfzeile wie in Discord: Name und Uhrzeit; bei Folgenachrichten derselben Person steht die Uhrzeit unten rechts.
     if (!gruppiert) {
       inhalt.push(el('div', { class: 'blase__kopf' }, [
-        el('span', { class: 'blase__name', style: { '--farbe': farbeFuer(msg.author_id ?? msg.bot_slug) } }, [name]),
+        el('span', { class: 'blase__name', style: { '--farbe': farbeFuer(farbQuelle(msg)) } }, [name]),
         msg.bot_slug && el('span', { class: 'blase__marke', text: 'BOT' }),
         el('time', { class: 'blase__zeit', datetime: msg.created_at, text: hm(msg.created_at) }),
       ]));
@@ -367,14 +370,23 @@ export function chatStarten(wurzel, { beiKonto }) {
         : msg.kind === 'sticker' ? stickerKnoten(msg)
         : msg.kind === 'poll' ? umfrageKnoten(msg)
         : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
-    inhalt.push(zaehlerKnoten(msg, kanal));
+    if (!msg.lokal) inhalt.push(zaehlerKnoten(msg, kanal));
+    if (msg.lokal) {
+      inhalt.push(el('div', { class: 'lokal-hinweis' }, [
+        icon('auge'), el('span', { text: 'Nur du siehst diese Nachricht.' }),
+        el('button', {
+          class: 'lokal-hinweis__weg', type: 'button', 'aria-label': 'Nachricht von Klasse8TBot löschen',
+          onclick: () => { haptik('tipp'); chat.lokalEntfernen(msg); },
+        }, [icon('loeschen'), 'Löschen']),
+      ]));
+    }
     const metaTeile = [
       msg.edited_at && !geloescht && el('span', { text: 'bearbeitet' }),
       gruppiert && el('time', { datetime: msg.created_at, text: hm(msg.created_at) }),
-      hakenKnoten(msg, kanal),
+      !msg.lokal && hakenKnoten(msg, kanal),
     ].filter(Boolean);
     if (metaTeile.length) inhalt.push(el('div', { class: 'blase__meta' }, metaTeile));
-    if (kanal.is_announcement && !geloescht) inhalt.push(fadenEl(msg, antworten));
+    if (kanal.is_announcement && !geloescht && !msg.lokal) inhalt.push(fadenEl(msg, antworten));
     const aktionen = !geloescht && aktionenFuer(msg).length > 0;
     const blase = el('div', {
       class: `blase${aktionen ? ' blase--aktiv' : ''}`, tabindex: aktionen ? '0' : null, role: aktionen ? 'button' : null,
@@ -383,13 +395,13 @@ export function chatStarten(wurzel, { beiKonto }) {
       onkeydown: aktionen ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === blase) { e.preventDefault(); oeffneAktionen(msg); } } : null,
     }, inhalt.filter(Boolean));
     const zeile = el('article', {
-      class: `nachricht${eigen ? ' nachricht--eigen' : ''}${gruppiert ? ' nachricht--gleich' : ''}${neu ? ' nachricht--neu' : ''}${msg.bot_slug ? ' nachricht--bot' : ''}`,
+      class: `nachricht${eigen ? ' nachricht--eigen' : ''}${gruppiert ? ' nachricht--gleich' : ''}${neu ? ' nachricht--neu' : ''}${msg.bot_slug ? ' nachricht--bot' : ''}${msg.lokal ? ' nachricht--lokal' : ''}`,
       'data-id': msg.id,
     }, [gruppiert ? el('div', { class: 'avatar-platz' }) : avatar(msg.author_id, name, '', !!msg.bot_slug), blase]);
     // Wischen (ohne Gedrückthalten): nach links → wer hat gelesen? · nach rechts → antworten.
     // Beides steht auch im Aktionsblatt (Tastatur und Screenreader).
-    const lesenA = !geloescht && lesenAktion(msg, kanal);
-    const antwortenA = !geloescht && kannAntwortenAuf(msg);
+    const lesenA = !geloescht && !msg.lokal && lesenAktion(msg, kanal);
+    const antwortenA = !geloescht && !msg.lokal && kannAntwortenAuf(msg);
     if (lesenA) zeile.append(el('div', { class: 'wisch-hinweis wisch-hinweis--links', 'aria-hidden': 'true' }, [icon('auge'), el('small', { text: 'Gelesen von' })]));
     if (antwortenA) zeile.append(el('div', { class: 'wisch-hinweis wisch-hinweis--rechts', 'aria-hidden': 'true' }, [icon('antworten'), el('small', { text: 'Antworten' })]));
     if (lesenA || antwortenA) {
@@ -421,7 +433,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       avatar(m.author_id, name, 'avatar--faden'),
       el('div', { class: 'antwort__inhalt' }, [
         el('div', { class: 'antwort__kopf' }, [
-          el('strong', { class: 'blase__name', style: { '--farbe': farbeFuer(m.author_id ?? m.bot_slug) }, text: name }),
+          el('strong', { class: 'blase__name', style: { '--farbe': farbeFuer(farbQuelle(m)) }, text: name }),
           el('time', { class: 'blase__zeit', datetime: m.created_at, text: hm(m.created_at) }),
           m.edited_at && !geloescht && el('span', { class: 'blase__zeit', text: 'bearbeitet' }),
         ]),
@@ -522,7 +534,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       class: 'zitat', type: 'button', onclick: (e) => { e.stopPropagation(); springeZu(id); },
       'aria-label': `Antwort auf ${q ? autorName(q) : 'unbekannt'}: ${inhalt}`,
     }, [
-      el('span', { class: 'zitat__name', style: { '--farbe': farbeFuer(q?.author_id ?? q?.bot_slug ?? id) }, text: q ? autorName(q) : '…' }),
+      el('span', { class: 'zitat__name', style: { '--farbe': farbeFuer(farbQuelle(q) ?? id) }, text: q ? autorName(q) : '…' }),
       el('span', { class: 'zitat__text', text: inhalt }),
     ]);
   }
@@ -604,6 +616,7 @@ export function chatStarten(wurzel, { beiKonto }) {
   // ---- Aktionen an Nachrichten
   function aktionenFuer(msg) {
     const a = [];
+    if (msg.lokal) return a; // nur für mich sichtbar: eigener Löschen-Knopf in der Nachricht
     const schreiben = chat.darfSchreiben(kanal);
     if (kannAntwortenAuf(msg)) a.push({ text: 'Antworten', symbol: icon('antworten'), ton: 'var(--blau)', tu: () => antwortStarten(msg) });
     const sticker = msg.kind === 'sticker' && !msg.deleted_at ? chat.stickerNachId(msg.sticker_id) : null;

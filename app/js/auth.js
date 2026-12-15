@@ -65,7 +65,7 @@ async function funktion(name, body, token) {
     throw new Error('Keine Verbindung. Bitte Internet prüfen und nochmal versuchen.');
   }
   const daten = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(daten.fehler || 'Das hat nicht geklappt.');
+  if (!r.ok) throw Object.assign(new Error(daten.fehler || 'Das hat nicht geklappt.'), { vomServer: !!daten.fehler });
   return daten;
 }
 

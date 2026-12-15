@@ -9,6 +9,13 @@ export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, r
 export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehler = null }) {
   const b = {
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [] },
+    bots: [                // Tabelle bots (Migrationen 0001 und 0009)
+      { slug: 'wuerfel', command: 'würfel', aliases: ['wuerfel'], description: 'Würfelt eine Zahl (Standard: 1–6).', usage: '/würfel [Seiten]', min_role: 'member', enabled: true },
+      { slug: 'umfrage', command: 'umfrage', aliases: [], description: 'Startet eine Umfrage mit bis zu 6 Antworten.', usage: '/umfrage [anonym] Frage? | Antwort 1 | Antwort 2', min_role: 'member', enabled: true },
+      { slug: 'hilfe', command: 'hilfe', aliases: [], description: 'Zeigt alle Befehle.', usage: '/hilfe', min_role: 'member', enabled: true },
+      { slug: 'mute', command: 'mute', aliases: ['stumm'], description: 'Schaltet jemanden stumm.', usage: '/mute Name [Dauer]', min_role: 'moderator', enabled: true },
+      { slug: 'sticker', command: 'sticker', aliases: [], description: 'Stellt die Sticker-Pause ein.', usage: '/sticker [an | aus | 30]', min_role: 'admin', enabled: true },
+    ],
     sticker: [],           // Tabelle stickers: { id, name, path, uploaded_by, created_at }
     einstellungen: { sticker_pause_s: 60, sticker_upload_members: true }, // Tabelle app_settings (Migration 0008)
     /** Einstellung ändern (wie set_app_setting) und live melden */
@@ -201,6 +208,7 @@ export async function installieren(ctx, sbHost, b) {
       if (m?.[1] === 'hilfe') return json(200, { ok: true, antwort: '/würfel [Seiten] – Würfelt eine Zahl.\n/umfrage Frage? | A | B – Startet eine Umfrage.' });
       return json(404, { fehler: `Den Befehl /${m?.[1] ?? ''} gibt es nicht. /hilfe zeigt alle Befehle.` });
     }
+    if (u.pathname === '/rest/v1/bots' && req.method() === 'GET') return json(200, b.bots.map((z) => ({ ...z })));
     if (u.pathname === '/rest/v1/rpc/vote') {
       const { mid, opt } = req.postDataJSON();
       const msg = b.nachrichten.find((x) => x.id === mid && x.kind === 'poll');
@@ -213,7 +221,7 @@ export async function installieren(ctx, sbHost, b) {
       b.push('messages', 'UPDATE', msg);
       return json(200, null);
     }
-    if (u.pathname === '/rest/v1/poll_votes' && req.method() === 'GET') return antwort(filtern(b.stimmen ?? [], u.searchParams).map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/poll_votes' && req.method() === 'GET') return json(200, (b.stimmen ?? []).filter((z) => z.user_id === b.ich.id));
     if (u.pathname === '/auth/v1/verify') {
       b.aufrufe.verify = req.postDataJSON();
       const user = { id: b.ich.id, aud: 'authenticated', role: 'authenticated', email: 'x@klassentalk.invalid', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };

@@ -33,6 +33,11 @@ export function avatarKnoten(id, name, { klasse = '', bot = false, tag = 'div', 
     ...(p ? { 'data-avatar-id': id } : {}), ...eigen,
   }, [bot ? icon('roboter') : el('span', { class: 'avatar__buchstabe', text: initiale(name) }), ...kinder]);
   if (p?.avatar_path) bildEinsetzen(n, p.avatar_path);
+  if (bot) { // Klasse8TBot: festes Bild aus der App; fehlt es, bleibt das Roboter-Symbol stehen
+    const b = el('img', { class: 'avatar__bild', src: 'img/klasse8t-bot.jpg', alt: '', decoding: 'async', draggable: 'false' });
+    b.addEventListener('error', () => b.remove());
+    n.prepend(b);
+  }
   return n;
 }
 

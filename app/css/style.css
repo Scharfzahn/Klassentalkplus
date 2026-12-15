@@ -709,3 +709,17 @@ select.feld { appearance: auto; }
 .umfrage__zahl { font-variant-numeric: tabular-nums; color: var(--text-2); }
 .umfrage__meta { color: var(--text-2); }
 .bot-antwort { margin: 6px 0; white-space: pre-wrap; }
+
+/* ---- Bots: Vorschlagsliste und Nachrichten, die nur ich sehe ---- */
+.vorschlaege { list-style: none; margin: 0 0 6px; padding: 4px; display: grid; gap: 2px; max-height: 40vh; overflow-y: auto; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 12px; box-shadow: 0 6px 24px rgb(0 0 0 / .14); animation: aufsteigen .18s var(--ease); }
+.vorschlaege[hidden] { display: none; }
+.vorschlag { display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.vorschlag--an { background: color-mix(in srgb, var(--primaer) 14%, transparent); }
+@media (hover: hover) { .vorschlag:hover { background: color-mix(in srgb, var(--primaer) 14%, transparent); } }
+.vorschlag__befehl { flex: none; }
+.vorschlag__text { color: var(--text-2); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nachricht--bot .blase__text { white-space: pre-line; }
+.nachricht--lokal .blase { padding: 8px 12px; border-radius: 4px 12px 12px 4px; border-inline-start: 3px solid var(--primaer); background: color-mix(in srgb, var(--primaer) 7%, var(--flaeche)); }
+.lokal-hinweis { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; color: var(--text-2); font-size: .82rem; }
+.lokal-hinweis__weg { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; padding: 4px 10px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--fehler) 12%, transparent); color: var(--fehler); font: inherit; font-weight: 600; cursor: pointer; transition: transform .15s var(--ease-spring); }
+.lokal-hinweis__weg:active { transform: scale(.94); }

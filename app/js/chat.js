@@ -12,6 +12,7 @@ const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, 
 const PERSON_NEU = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
 let PERSON = PERSON_NEU;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
+export const BOT_NAME = 'Klasse8TBot';
 
 export const state = {
   meId: null,
@@ -22,6 +23,7 @@ export const state = {
   index: new Map(),        // Nachrichten-ID → Nachricht (alle Kanäle, für Antwort-Zitate)
   verbunden: true,
   sticker: [],             // Sticker-Katalog (Tabelle stickers)
+  bots: [],                // Befehle (Tabelle bots) für die Vorschlagsliste
   einstellungen: { sticker_pause_s: 0, sticker_upload_members: false }, // Tabelle app_settings (Migration 0008); ohne sie gelten diese vorsichtigen Standardwerte
 };
 
@@ -156,7 +158,7 @@ export async function stummSchalten(id, bis) {
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;
-  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen()]);
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots()]);
   echtzeitStarten();
 }
 
@@ -286,6 +288,38 @@ export const istBefehl = (text) => /^\s*\/[a-zäöüß0-9_-]{1,30}(\s|$)/i.test(
 export async function befehl(kanalId, text) {
   const r = await botAufrufen(kanalId, text.trim());
   return r.antwort ?? null;
+}
+
+export async function ladeBots() {
+  try {
+    const { data, error } = await sb.from('bots').select('slug, command, aliases, description, usage, min_role, enabled').order('command');
+    if (error) throw error;
+    state.bots = data;
+  } catch (e) { console.error('Befehle laden:', e.message ?? e); }
+}
+/** Befehle, die ich nutzen darf und die zu dem passen, was gerade im Feld steht („/“, „/wü“ …); sonst leer. */
+export function botVorschlaege(text) {
+  const m = /^\s*\/([a-zäöüß0-9_-]*)$/i.exec(text);
+  if (!m) return [];
+  const anfang = m[1].toLowerCase();
+  const rang = RANG[state.leute.get(state.meId)?.role] ?? 0;
+  return state.bots.filter((b) => b.enabled && rang >= RANG[b.min_role] && [b.command, ...(b.aliases ?? [])].some((c) => c.startsWith(anfang)));
+}
+
+/** Antwort von Klasse8TBot, die nur ich sehe (wie bei Discord): lebt nur im Browser, nichts wird gespeichert. */
+export function lokalerBot(kanalId, text) {
+  const msg = {
+    id: `lokal-${crypto.randomUUID()}`, channel_id: kanalId, author_id: null, bot_slug: 'klasse8tbot', kind: 'bot', body: text, reply_to: null,
+    created_at: new Date().toISOString(), edited_at: null, deleted_at: null, deleted_by: null, payload: null, tally: {}, lokal: true,
+  };
+  einsortieren(msg);
+  melden('nachricht', { msg, neu: true, eigen: true });
+}
+export function lokalEntfernen(msg) {
+  const v = verlaufVon(msg.channel_id);
+  v.liste = v.liste.filter((m) => m.id !== msg.id);
+  state.index.delete(msg.id);
+  melden('nachricht', { nachgeholt: msg.channel_id });
 }
 
 const stimmen = new Map(); // Umfrage-Nachricht-ID → meine gewählte Antwort

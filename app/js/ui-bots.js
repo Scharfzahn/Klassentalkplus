@@ -2,7 +2,6 @@
 // Die Befehle selbst führt die Edge Function "bot" aus (chat.befehl); Bot-Nachrichten kommen per Echtzeit.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
-import { blatt } from './ui.js';
 import { el, haptik, toast } from './util.js';
 
 /** Umfrage: Frage, Antworten als Knöpfe mit Balken (Anteil der Stimmen), eigene Wahl hervorgehoben. */
@@ -37,10 +36,75 @@ export function umfrageKnoten(msg) {
   ]);
 }
 
-/** Private Antwort auf einen Befehl (z. B. /hilfe): nur die Person selbst sieht sie. */
-export function befehlAntwort(text) {
-  blatt([
-    el('h2', { text: 'Antwort vom Bot' }),
-    ...text.split('\n').map((zeile) => el('p', { class: 'bot-antwort', text: zeile })),
-  ]);
+/**
+ * Vorschlagsliste beim Tippen von „/“ (Pfeiltasten, Enter/Tab übernehmen, Esc schließt; antippen geht auch).
+ * `aktiv()` sagt, ob gerade Vorschläge erlaubt sind (nicht beim Bearbeiten). `aktualisieren()` nach jeder Änderung am Feld rufen.
+ */
+let zaehler = 0;
+export function vorschlagsliste(feld, aktiv = () => true) {
+  const id = `vorschlaege-${++zaehler}`;
+  const liste = el('ul', { class: 'vorschlaege', role: 'listbox', id, 'aria-label': 'Befehle', hidden: true });
+  let eintraege = [];
+  let markiert = 0;
+  let geschlossen = false; // per Esc zugeklappt, bis sich der Text ändert
+  let letzterText = null;
+  // Das Feld bleibt ein Textfeld (Rolle „Textfeld“ für Screenreader); die Liste hängt per aria-controls/-activedescendant daran.
+  feld.setAttribute('aria-controls', id);
+  feld.setAttribute('aria-haspopup', 'listbox');
+
+  function zeichnen() {
+    liste.replaceChildren();
+    const offen = eintraege.length > 0 && !geschlossen;
+    liste.hidden = !offen;
+    if (!offen) { feld.removeAttribute('aria-activedescendant'); return; }
+    eintraege.forEach((b, i) => {
+      const o = el('li', {
+        class: `vorschlag${i === markiert ? ' vorschlag--an' : ''}`, role: 'option', id: `${id}-${i}`, 'aria-selected': String(i === markiert),
+        // pointerdown + preventDefault: das Feld behält den Fokus (die Tastatur bleibt offen)
+        onpointerdown: (e) => { e.preventDefault(); waehlen(b); },
+      }, [
+        el('strong', { class: 'vorschlag__befehl', text: `/${b.command}` }),
+        el('span', { class: 'vorschlag__text', text: b.usage && b.usage !== `/${b.command}` ? b.usage.replace(/^\/\S+\s*/, '') || b.description : b.description }),
+      ]);
+      liste.append(o);
+    });
+    feld.setAttribute('aria-activedescendant', `${id}-${markiert}`);
+  }
+
+  function waehlen(b) {
+    haptik('tipp');
+    feld.value = `/${b.command} `;
+    feld.dispatchEvent(new Event('input'));
+    feld.focus();
+    feld.setSelectionRange(feld.value.length, feld.value.length);
+  }
+
+  function aktualisieren() {
+    if (feld.value !== letzterText) { letzterText = feld.value; geschlossen = false; markiert = 0; }
+    eintraege = aktiv() ? chat.botVorschlaege(feld.value) : [];
+    if (markiert >= eintraege.length) markiert = 0;
+    zeichnen();
+  }
+
+  // Capture: läuft vor dem Enter-zum-Senden-Handler des Feldes
+  feld.addEventListener('keydown', (e) => {
+    if (liste.hidden || e.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      markiert = (markiert + (e.key === 'ArrowDown' ? 1 : eintraege.length - 1)) % eintraege.length;
+      zeichnen();
+    } else if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation(); geschlossen = true; zeichnen();
+    } else if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'Enter' && !e.shiftKey)) {
+      const getippt = feld.value.trim().slice(1).toLowerCase();
+      // Steht der Befehl schon komplett da, sendet Enter (Tab ergänzt trotzdem das Leerzeichen).
+      if (e.key === 'Enter' && eintraege.length === 1 && eintraege[0].command === getippt) return;
+      e.preventDefault(); e.stopPropagation();
+      waehlen(eintraege[markiert]);
+    }
+  }, true);
+  feld.addEventListener('blur', () => { geschlossen = true; zeichnen(); });
+  feld.addEventListener('focus', () => { geschlossen = false; aktualisieren(); });
+
+  return { liste, aktualisieren };
 }
