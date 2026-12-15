@@ -1,4 +1,4 @@
-// Kleiner, sicherer Markdown-Teil für die Bio: fett, kursiv, durchgestrichen, Code, Links, Listen, Zitate.
+// Kleiner, sicherer Markdown-Teil für die Bio: fett, kursiv, unterstrichen (__Text__ wie in Discord), durchgestrichen, Code, Links, Listen, Zitate.
 // Es entsteht nie HTML-Text: erst ein Baum (parse), daraus echte DOM-Knoten (rendern). Rohes HTML bleibt Text,
 // Bilder gibt es nicht, Links nur mit http/https.
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -19,6 +19,7 @@ const INLINE = [
   { art: 'code', re: /`([^`\n]+)`/ },
   { art: 'link', re: /\[([^\]\n]+)\]\(([^)\s]+)\)/ },
   { art: 'fett', re: /\*\*(?=\S)([^\n]+?)(?<=\S)\*\*/ },
+  { art: 'unter', re: /(?<![\w_])__(?=[^\s_])([^\n]+?)(?<=[^\s_])__(?![\w_])/ },
   { art: 'durch', re: /~~(?=\S)([^\n]+?)(?<=\S)~~/ },
   { art: 'kursiv', re: /(?<![\w*])\*(?=[^\s*])([^\n*]+?)(?<=[^\s*])\*(?![\w*])/ },
   { art: 'kursiv', re: /(?<![\w_])_(?=[^\s_])([^\n_]+?)(?<=[^\s_])_(?![\w_])/ },
@@ -96,6 +97,7 @@ function knoten(k) {
     case 'code': return el('code', { text: k.text });
     case 'fett': return el('strong', {}, kinder);
     case 'kursiv': return el('em', {}, kinder);
+    case 'unter': return el('u', {}, kinder);
     case 'durch': return el('s', {}, kinder);
     case 'link': return el('a', { href: k.href, target: '_blank', rel: 'noopener noreferrer nofollow' }, kinder);
     default: return kinder;

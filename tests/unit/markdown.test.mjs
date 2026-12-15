@@ -25,6 +25,14 @@ test('Inline: fett, kursiv, durchgestrichen, Code', () => {
   assert.deepEqual(inline('**offen'), ['**offen']);
 });
 
+test('Inline: unterstrichen mit __Text__', () => {
+  assert.deepEqual(inline('a __b__ c'), ['a ', { art: 'unter', kinder: ['b'] }, ' c']);
+  assert.deepEqual(inline('__**beides**__'), [{ art: 'unter', kinder: [{ art: 'fett', kinder: ['beides'] }] }]);
+  assert.deepEqual(inline('_kursiv_ bleibt'), [{ art: 'kursiv', kinder: ['kursiv'] }, ' bleibt']);
+  assert.deepEqual(inline('snake__case__name'), ['snake__case__name'], 'Doppel-Unterstriche im Wort bleiben');
+  assert.deepEqual(inline('__offen'), ['__offen']);
+});
+
 test('Inline: Links', () => {
   assert.deepEqual(inline('[Seite](https://example.org)'), [{ art: 'link', href: 'https://example.org/', kinder: ['Seite'] }]);
   const boese = inline('[böse](javascript:alert(1))');
