@@ -94,6 +94,16 @@ try {
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => navigator.clipboard.readText().then((t) => t === 'zeile 1\nzeile 2'));
     ok('Code antippen kopiert (Inline und Block, auch per Tastatur)');
+    // Enter bleibt sichtbar: einfaches Enter = neue Zeile, leere Zeile = freie Zeile
+    await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).click();
+    await dlg(page).getByLabel('Meine Bio bearbeiten').fill('eins\nzwei\n\ndrei');
+    await dlg(page).getByRole('button', { name: 'Bio speichern' }).click();
+    await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).waitFor();
+    assert.equal(await dlg(page).locator('.bio .markdown br').count(), 1, 'einfaches Enter = Zeilenumbruch');
+    assert.equal(await dlg(page).locator('.bio .markdown__leer').count(), 1, 'leere Zeile = freie Zeile');
+    const hoehe = await dlg(page).locator('.bio .markdown__leer').evaluate((n) => n.getBoundingClientRect().height);
+    assert.ok(hoehe > 15, `freie Zeile hat Höhe (${hoehe})`);
+    ok('Enter: neue Zeile und freie Zeile bleiben sichtbar');
     await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).click();
     await dlg(page).getByLabel('Meine Bio bearbeiten').fill('Hallo **Welt**');
     await dlg(page).getByRole('button', { name: 'Bio speichern' }).click();

@@ -55,11 +55,12 @@ test('Rohes HTML und Bilder bleiben Text', () => {
 
 test('Blöcke: Absatz, Liste, Zitat, Code', () => {
   const b = parse('Hallo\nWelt\n\n- eins\n- zwei\n\n1. a\n2. b\n\n> zitat\n\n```\ncode **roh**\n```');
-  assert.deepEqual(b.map((x) => x.art), ['absatz', 'liste', 'liste', 'zitat', 'code']);
-  assert.equal(b[1].geordnet, false);
-  assert.equal(b[2].geordnet, true);
-  assert.equal(b[1].punkte.length, 2);
-  assert.equal(b[4].text, 'code **roh**');
+  const echt = b.filter((x) => x.art !== 'leer');
+  assert.deepEqual(echt.map((x) => x.art), ['absatz', 'liste', 'liste', 'zitat', 'code']);
+  assert.equal(echt[1].geordnet, false);
+  assert.equal(echt[2].geordnet, true);
+  assert.equal(echt[1].punkte.length, 2);
+  assert.equal(echt[4].text, 'code **roh**');
   assert.deepEqual(parse(''), []);
   assert.deepEqual(parse(null), []);
 });
@@ -73,4 +74,14 @@ test('Geschachtelte Betonung hat eine Tiefengrenze', () => {
   assert.ok(inline(`**${tief}**`).length > 0);
   const s = '**' + '_a_ '.repeat(50) + '**';
   assert.ok(JSON.stringify(inline(s)).length < 20_000);
+});
+
+test('Leere Zeilen bleiben als freie Zeilen erhalten', () => {
+  assert.deepEqual(parse('a\n\nb').map((x) => x.art), ['absatz', 'leer', 'absatz']);
+  assert.equal(parse('a\n\nb')[1].n, 1);
+  assert.equal(parse('a\n\n\nb')[1].n, 2, 'zwei leere Zeilen = zwei freie Zeilen');
+  assert.equal(parse('a' + '\n'.repeat(20) + 'b')[1].n, 5, 'höchstens 5');
+  assert.deepEqual(parse('\n\na').map((x) => x.art), ['absatz'], 'am Anfang nichts');
+  assert.deepEqual(parse('a\n\n\n').map((x) => x.art), ['absatz'], 'am Ende nichts');
+  assert.deepEqual(parse('a\nb')[0].kinder, ['a\nb'], 'einfaches Enter bleibt im Absatz (wird ein Zeilenumbruch)');
 });

@@ -52,14 +52,20 @@ export function inline(text, tiefe = 0) {
   return aus;
 }
 
-/** Text → Blöcke: { art: 'absatz'|'zitat'|'liste'|'code', ... }. */
+/** Text → Blöcke: { art: 'absatz'|'zitat'|'liste'|'code'|'leer' (n freie Zeilen), ... }. */
 export function parse(text) {
   const zeilen = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
   const bloecke = [];
   let i = 0;
   while (i < zeilen.length) {
     const z = zeilen[i];
-    if (!z.trim()) { i++; continue; }
+    if (!z.trim()) { // jede leere Zeile bleibt als freie Zeile sichtbar (nicht am Anfang, höchstens 5 hintereinander)
+      const letzter = bloecke.at(-1);
+      if (letzter?.art === 'leer') letzter.n = Math.min(5, letzter.n + 1);
+      else if (letzter) bloecke.push({ art: 'leer', n: 1 });
+      i++;
+      continue;
+    }
     if (/^```/.test(z)) {
       const code = [];
       i++;
@@ -83,6 +89,7 @@ export function parse(text) {
       bloecke.push({ art: 'absatz', kinder: inline(a.join('\n')) });
     }
   }
+  if (bloecke.at(-1)?.art === 'leer') bloecke.pop(); // am Ende nichts freihalten
   return bloecke;
 }
 
@@ -129,7 +136,8 @@ function knoten(k) {
 export function rendern(text) {
   const wurzel = el('div', { class: 'markdown' });
   for (const b of parse(text)) {
-    if (b.art === 'absatz') wurzel.append(el('p', {}, b.kinder.flatMap(knoten)));
+    if (b.art === 'leer') wurzel.append(el('div', { class: 'markdown__leer', 'aria-hidden': 'true', style: { '--n': String(b.n) } }));
+    else if (b.art === 'absatz') wurzel.append(el('p', {}, b.kinder.flatMap(knoten)));
     else if (b.art === 'zitat') wurzel.append(el('blockquote', {}, b.kinder.flatMap(knoten)));
     else if (b.art === 'code') wurzel.append(el('pre', {}, [codeKnoten(b.text)]));
     else wurzel.append(el(b.geordnet ? 'ol' : 'ul', {}, b.punkte.map((p) => el('li', {}, p.flatMap(knoten)))));

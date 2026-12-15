@@ -778,7 +778,8 @@ select.feld { appearance: auto; }
 .profil-ansicht { display: flex; flex-direction: column; gap: 10px; }
 .profil__spiel .ico { width: 1.1em; height: 1.1em; margin-right: 4px; vertical-align: -.2em; }
 .markdown { overflow-wrap: anywhere; line-height: 1.4; }
-.markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre { margin: 0 0 6px; }
+.markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre { margin: 0; }
+.markdown__leer { height: calc(1.4em * var(--n, 1)); }
 .markdown > :last-child { margin-bottom: 0; }
 .markdown ul, .markdown ol { padding-left: 22px; }
 .markdown blockquote { padding-left: 10px; border-left: 3px solid var(--linie); color: var(--text-2); }
