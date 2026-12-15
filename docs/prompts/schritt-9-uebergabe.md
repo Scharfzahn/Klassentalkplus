@@ -26,7 +26,7 @@ Chat, Rollen/Rechte (RLS), Status und Lesebestätigung, Sprachnachrichten, Stick
 Noah hat bestätigt: `/event` **funktioniert jetzt** (das Secret war mit dem falschen Konto angelegt).
 
 ## Schritt 9 (gemeinsamer Auftrag von Noah: „das ganze Zeugs, plus Bilder, Videos und Dateien“, dazu Profile mit Badges und Bio)
-**9e ist fertig** (Profile, Bio, Badges, Rollenfarben; Migration `0012` liegt im Repo, aber noch **nicht** in Supabase – Noah fragen und erst nach „Ja“ einspielen). Reihenfolge laut Noah: als Nächstes 9c, dann 9b; danach 9a und 9d. Setze offene Teile nacheinander um, jeden Teil einzeln mit Noah abstimmen, committen und berichten (README-Stand-Tabelle um „9“ ergänzen).
+**9e ist fertig** (Profile, Bio, Badges, Rollenfarben; Migration `0012` ist am 15.12.2026 in Supabase eingespielt). Reihenfolge laut Noah: als Nächstes 9c, dann 9b; danach 9a und 9d. Setze offene Teile nacheinander um, jeden Teil einzeln mit Noah abstimmen, committen und berichten (README-Stand-Tabelle um „9“ ergänzen).
 
 ### 9a: Gedrückt halten statt Tippen für das Aktionsblatt (angefragt, noch nicht umgesetzt)
 Heute öffnet ein einfaches Tippen auf eine Nachricht das Aktionsblatt (Löschen usw.) – bei Karten wie dem Termin stört das.
@@ -68,9 +68,10 @@ Vorbild ist der Schulplaner (`Scharfzahn/Schulplaner-`: web-push, Service-Worker
 
 ### 9e: Profile, Badges, Bio und Rollenfarben – **fertig**
 Umgesetzt in `app/js/ui-profil-ansicht.js`, `app/js/markdown.js`, Migration `0012_profil_bio_badges.sql`; Tests `tests/e2e/profil-ansicht.mjs`, `tests/unit/markdown.test.mjs`, RLS-Tests „Bio und Badges“.
-Offen: Migration 0012 einspielen (mit „Ja“), Badge-Liste mit Noah abstimmen (Start: Klassensprecher, Helfer, Event-Held, Neu dabei).
+Offen: Badge-Liste mit Noah abstimmen (Start: Klassensprecher, Helfer, Event-Held, Neu dabei).
 
 ### Danach (Ideen, vorher mit Noah wählen)
+Ende-zu-Ende-Verschlüsselung (wie WhatsApp) gibt es **nicht**; KlassenTalk+ arbeitet wie Discord (Klartext auf dem Server, dafür Bots, Erwähnungen, Moderation). Mögliche Variante: nur einzelne private Kanäle oder Direktnachrichten verschlüsseln, dort ohne Bots, mit Schlüsselverwaltung pro Gerät (neue Geräte sehen den alten Verlauf nicht). Eigener, großer Schritt – nur auf Noahs Wunsch.
 Zähler „Erwähnungen“ am Kanal, „Für andere eintragen“ als Admin bei Terminen, neue Bot-Befehle (zuerst als Liste vorschlagen),
 Befehlsgeber darf eigene Bot-Nachrichten löschen, Handy-Test der letzten Fixes (Sprachnachricht erster Abspielversuch, Ausrichtung) von Noah bestätigen lassen.
 
