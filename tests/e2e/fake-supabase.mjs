@@ -195,6 +195,12 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.login = req.postDataJSON();
       return b.loginFehler ? json(401, { fehler: b.loginFehler }) : json(200, { token_hash: 'HASH', type: 'magiclink', name: b.ich.display_name });
     }
+    // ---- Link-Vorschau (Edge Function "linkvorschau"): b.vorschauen = { Adresse: { titel, beschreibung, seite } }
+    if (u.pathname === '/functions/v1/linkvorschau') {
+      const { url } = req.postDataJSON();
+      b.aufrufe.vorschau = [...(b.aufrufe.vorschau ?? []), url];
+      return json(200, { vorschau: (b.vorschauen ?? {})[url] ?? null });
+    }
     // ---- Bots (Edge Function "bot"): nur das Nötigste nachgebaut – die echte Logik prüfen die Node-Tests (bot.test.ts)
     if (u.pathname === '/functions/v1/bot') {
       const { kanal_id, text } = req.postDataJSON();

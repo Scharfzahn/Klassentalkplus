@@ -139,6 +139,34 @@ try {
     ok('Weiterleiten: nur beschreibbare Kanäle, Text mit Hinweis auf die Herkunft');
     await ctx.close();
   }
+
+  // 6) Link-Vorschau: Karte mit Titel/Beschreibung, nur 1× abgefragt, keine Karte ohne Ergebnis oder ohne Link
+  {
+    const b = daten();
+    const nachricht = (id, body, min) => ({ id, channel_id: 'c-allgemein', author_id: EMANUEL.id, bot_slug: null, kind: 'text', body, reply_to: null, created_at: new Date(Date.now() - min * 60_000).toISOString(), edited_at: null, deleted_at: null, deleted_by: null });
+    b.vorschauen = { 'https://example.org/lernen': { titel: 'Mathe lernen', beschreibung: 'Aufgaben und Lösungen für die 8. Klasse.', seite: 'Beispiel' } };
+    b.nachrichten.push(nachricht('m-v1', 'Schaut mal: https://example.org/lernen, gute Seite.', 5), nachricht('m-v2', 'Und das hier https://example.org/leer', 4), nachricht('m-v3', 'Gar kein Link', 3));
+    const { ctx, page, probleme } = await oeffnen(b);
+    await kanal(page);
+    const karte = verlauf(page).locator('.vorschau__karte');
+    await karte.waitFor();
+    assert.equal(await karte.count(), 1, 'nur eine Karte: ohne Ergebnis (leer, Lenas Link) keine Karte');
+    assert.equal(await karte.locator('.vorschau__titel').textContent(), 'Mathe lernen');
+    assert.match(await karte.textContent(), /Aufgaben und Lösungen/);
+    assert.equal(await karte.getAttribute('href'), 'https://example.org/lernen');
+    assert.match(await karte.getAttribute('rel'), /noopener/);
+    await foto(page, 'werkzeuge-vorschau');
+    await warteBis(() => (b.aufrufe.vorschau ?? []).length === 3, 'drei verschiedene Adressen abgefragt');
+    // Neuzeichnen (neue Nachricht) fragt nicht nochmal
+    b.push('messages', 'INSERT', nachricht('m-v4', 'Noch eine Nachricht', 1));
+    await verlauf(page).getByText('Noch eine Nachricht').waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(b.aufrufe.vorschau.length, 3, 'beim Neuzeichnen keine neue Abfrage');
+    assert.equal(await karte.count(), 1);
+    assert.deepEqual(csp(probleme), []);
+    ok('Link-Vorschau: Karte mit Titel und Beschreibung, nur ein Abruf je Adresse, keine Karte ohne Ergebnis');
+    await ctx.close();
+  }
 } catch (e) {
   fehler = 1;
   console.error(e);

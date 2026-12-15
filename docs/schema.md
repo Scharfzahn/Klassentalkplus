@@ -145,3 +145,6 @@ Online/offline und das aktuell gespielte Spiel laufen über Realtime Presence �
 
 ## Angepinnte Nachrichten (Migration 0015)
 Tabelle `pins (message_id, channel_id, pinned_by, pinned_at)`: lesen darf, wer den Kanal lesen darf; schreiben nur über `set_pin(msg, pin)` (Moderation/Admins, höchstens 10 je Kanal). Die Nachricht selbst bleibt unverändert. Realtime ist eingeschaltet.
+
+## Link-Vorschau (Edge Function `linkvorschau`)
+`{ url }` → `{ vorschau: { titel, beschreibung, seite } | null }`. Der Server ruft die Seite ab (nicht das Gerät der Mitglieder). Schutz: nur http/https auf Standardports, nur öffentliche Adressen (DNS-Prüfung vor jedem Abruf und jeder Weiterleitung, `_shared/vorschau.ts`), höchstens 3 Weiterleitungen, 5 s, 256 KB, nur HTML, 30 Abfragen je Person und Minute. Bilder werden bewusst nicht geladen (Datenschutz, CSP). Der Browser merkt sich das Ergebnis je Adresse und fragt nur einmal. Fehlt die DNS-Auflösung in der Laufzeit, gibt es einfach keine Vorschau (fällt sicher aus).

@@ -123,3 +123,36 @@ export function weiterleitenBlatt(msg) {
     el('button', { class: 'btn btn--voll', type: 'button', text: 'Abbrechen', onclick: () => zu() }),
   ].filter(Boolean));
 }
+
+// ---- Link-Vorschau: Karte unter dem Text mit Titel und Beschreibung (die Seite ruft die Funktion „linkvorschau“ ab, nicht dein Gerät)
+/** Erste Webadresse im Text (ohne Satzzeichen am Ende) oder null. */
+export function ersterLink(text) {
+  const m = /https?:\/\/[^\s<>"]+/i.exec(text ?? '');
+  if (!m) return null;
+  const url = m[0].replace(/[.,;:!?)\]]+$/, '');
+  try { return new URL(url).href; } catch { return null; }
+}
+export function vorschauKarte(text) {
+  const url = ersterLink(text);
+  if (!url) return null;
+  const z = chat.linkVorschau(url);
+  const halter = el('div', { class: 'vorschau', hidden: true });
+  const fuellen = () => {
+    const d = z.daten;
+    if (!d) return;
+    const v = halter.closest('.verlauf');
+    const warUnten = v ? v.scrollHeight - v.scrollTop - v.clientHeight < 80 : false;
+    let host = '';
+    try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { /* bleibt leer */ }
+    halter.append(el('a', { class: 'vorschau__karte', href: url, target: '_blank', rel: 'noopener noreferrer nofollow', onclick: (e) => e.stopPropagation() }, [
+      el('small', { class: 'vorschau__seite', text: d.seite || host }),
+      d.titel && el('strong', { class: 'vorschau__titel', text: d.titel }),
+      d.beschreibung && el('span', { class: 'vorschau__text', text: d.beschreibung }),
+    ].filter(Boolean)));
+    halter.hidden = false;
+    if (warUnten && v) v.scrollTop = v.scrollHeight;
+  };
+  if (z.fertig) fuellen(); else z.warten.then(() => { if (halter.isConnected) fuellen(); });
+  if (z.fertig && z.daten) halter.hidden = false;
+  return halter;
+}

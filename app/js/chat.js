@@ -2,7 +2,7 @@
 // Die Oberfläche (ui-chat.js) hört nur auf beobachten() und ruft diese Funktionen auf.
 // Zugriff regelt die Datenbank (RLS) – hier wird nichts "erlaubt", nur Rückfragen vermieden.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { botAufrufen, eventAufrufen, sb } from './auth.js';
+import { botAufrufen, eventAufrufen, sb, vorschauAufrufen } from './auth.js';
 
 export const SEITE = 50;
 export const MAX_LAENGE = 4000;
@@ -193,6 +193,20 @@ export async function ladeBadges() {
   for (const z of t.data) m.set(z.profile_id, [...(m.get(z.profile_id) ?? []), z.badge_key]);
   state.traeger = m;
   melden('badges');
+}
+
+// ---------------------------------------------------------------- Link-Vorschau
+const vorschauen = new Map(); // Adresse → { fertig: bool, daten: { titel, beschreibung, seite } | null, versprechen }
+/** Vorschau zu einer Adresse (nur 1× je Adresse abgefragt, auch beim Neuzeichnen). Liefert { fertig, daten } sofort und `warten` zum Abwarten. */
+export function linkVorschau(url) {
+  let z = vorschauen.get(url);
+  if (!z) {
+    if (vorschauen.size > 300) vorschauen.clear();
+    z = { fertig: false, daten: null };
+    z.warten = vorschauAufrufen(url).then((r) => { z.daten = r.vorschau ?? null; }, () => { z.daten = null; }).then(() => { z.fertig = true; });
+    vorschauen.set(url, z);
+  }
+  return z;
 }
 
 // ---------------------------------------------------------------- Anpinnen, Suchen, Weiterleiten
@@ -826,6 +840,7 @@ export function stoppen() {
   clearTimeout(markierTimer);
   ausstehend = null;
   aktiv = null;
+  vorschauen.clear();
   Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();

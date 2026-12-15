@@ -76,6 +76,13 @@ export async function eventAufrufen(body) {
   return funktion('event', body, data.session.access_token);
 }
 
+/** Link-Vorschau: { url } → { vorschau: { titel, beschreibung, seite } | null } (holt die Funktion „linkvorschau“, nicht dein Gerät). */
+export async function vorschauAufrufen(url) {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) throw new Error('Nicht angemeldet.');
+  return funktion('linkvorschau', { url }, data.session.access_token);
+}
+
 /** Slash-Befehl an die Bot-Funktion schicken → { ok, antwort? } (Fehler als Error mit lesbarer Meldung). */
 export async function botAufrufen(kanalId, text) {
   const { data } = await sb.auth.getSession();

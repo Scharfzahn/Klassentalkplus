@@ -18,7 +18,7 @@ import { eventKnoten, umfrageKnoten, vorschlagsliste } from './ui-bots.js';
 import { badgeSymbole, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { anhangEingabe, anhangKnoten } from './ui-dateien.js';
 import { anhangText } from './dateien.js';
-import { angepinntBlatt, halten, klickIstTouch, suchBlatt, weiterleitenBlatt } from './ui-werkzeuge.js';
+import { angepinntBlatt, halten, klickIstTouch, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
 import { el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -434,6 +434,7 @@ export function chatStarten(wurzel, { beiKonto }) {
         : msg.kind === 'sticker' ? stickerKnoten(msg)
         : msg.kind === 'poll' ? (msg.payload?.event ? eventKnoten(msg) : umfrageKnoten(msg))
         : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
+    if (msg.kind === 'text' && !msg.lokal && !geloescht && !msg.bot_slug && msg.body) inhalt.push(vorschauKarte(msg.body));
     if (!msg.lokal) inhalt.push(zaehlerKnoten(msg, kanal));
     if (msg.lokal) {
       inhalt.push(el('div', { class: 'lokal-hinweis' }, [

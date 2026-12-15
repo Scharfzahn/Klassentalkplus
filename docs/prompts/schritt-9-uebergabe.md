@@ -32,7 +32,7 @@ Noah hat bestätigt: `/event` **funktioniert jetzt** (das Secret war mit dem fal
 ## Schritt 9 (gemeinsamer Auftrag von Noah: „das ganze Zeugs, plus Bilder, Videos und Dateien“, dazu Profile mit Badges und Bio)
 **9e ist fertig** (Profile, Bio, Badges, Rollenfarben; Migrationen `0012` und `0013` (Bio bis 600 Zeichen) sind am 15.12.2026 in Supabase eingespielt). Reihenfolge laut Noah: als Nächstes 9c, dann 9b; danach 9a und 9d. Setze offene Teile nacheinander um, jeden Teil einzeln mit Noah abstimmen, committen und berichten (README-Stand-Tabelle um „9“ ergänzen).
 
-### 9a: Gedrückt halten statt Tippen für das Aktionsblatt – **fertig** (`app/js/ui-werkzeuge.js`, `halten()`; Test `tests/e2e/werkzeuge.mjs`). Dort auch: Anpinnen (Migration `0015`, am 15.12.2026 eingespielt), Suche im Kanal, Weiterleiten. Link-Vorschau steht noch aus (braucht eine Edge Function).
+### 9a: Gedrückt halten statt Tippen für das Aktionsblatt – **fertig** (`app/js/ui-werkzeuge.js`, `halten()`; Test `tests/e2e/werkzeuge.mjs`). Dort auch: Anpinnen (Migration `0015`, am 15.12.2026 eingespielt), Suche im Kanal, Weiterleiten. Link-Vorschau ist fertig (Edge Function `linkvorschau` v1, am 15.12.2026 bereitgestellt).
 (alte Beschreibung:)
 Heute öffnet ein einfaches Tippen auf eine Nachricht das Aktionsblatt (Löschen usw.) – bei Karten wie dem Termin stört das.
 * `app/js/ui-chat.js`: `blase` (Zeile ~405, `onclick` → `oeffneAktionen(msg)`) und `antwortEl` (~440).
