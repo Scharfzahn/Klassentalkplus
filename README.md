@@ -18,7 +18,9 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 | 5. Status (Presence) und Lesebestätigung | ✅ Code + Tests fertig |
 | 6. Sprachnachrichten (aufnehmen, abspielen, löschen) | ✅ Code + Tests fertig |
 | 7. Profilbild, Spiel-Anzeige (Desktop-App vorbereitet), Antworten unter Ankündigungen, flaches Design, Farb-Themes, mehr Animationen | ✅ Code + Tests fertig (Migrationen 0006, 0007) |
-| 8. Sticker, Bots, Push | geplant |
+| 8a. Sticker (Auswahl, Senden, Admin-Upload), Sticker-Pause, Einstellungen, Sticker von Mitgliedern, WhatsApp-Import (.webp, .wastickers) | ✅ Code + Tests fertig (Migration 0008, noch nicht live) |
+| 8b. Bots (/würfel, /umfrage, /mute, /sticker) | in Arbeit |
+| 8c. Push-Benachrichtigungen | geplant |
 
 ## Bedienung
 

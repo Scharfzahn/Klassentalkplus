@@ -331,7 +331,7 @@ try {
     assert.equal(await dlg.count(), 1, 'Blatt bleibt offen');
     // Admin schaltet die Pause aus → Hinweis verschwindet, senden geht
     b.einstellungSetzen('sticker_pause_s', 0);
-    await dlg.getByText(/Sticker-Pause/).waitFor({ state: 'detached' });
+    await dlg.getByText(/Sticker-Pause/).waitFor({ state: 'hidden' });
     await dlg.getByRole('button', { name: 'Pause senden' }).click();
     await warteBis(() => b.aufrufe.eingefuegt.filter((m) => m.kind === 'sticker').length === 2, 'zweiter Sticker nach Pause aus');
     // Die Datenbank bleibt die Instanz: wieder an, Anzeige veraltet → Serverfehler wird freundlich gezeigt

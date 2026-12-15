@@ -20,7 +20,7 @@ const MAX_QUELLE = 15 * 1024 * 1024;
 export async function stickerVorbereiten(datei) {
   if (!datei || !/^image\//.test(datei.type)) throw new Error('Das ist kein Bild.');
   if (datei.size > MAX_QUELLE) throw new Error('Das Bild ist zu groß (höchstens 15 MB).');
-  if ((datei.type === 'image/webp' || datei.type === 'image/gif') && datei.size <= chat.STICKER_MAX_BYTES) return { blob: datei, endung };
+  if ((datei.type === 'image/webp' || datei.type === 'image/gif') && datei.size <= chat.STICKER_MAX_BYTES) return { blob: datei, endung: datei.type === 'image/gif' ? 'gif' : 'webp' };
   if (datei.type === 'image/gif') throw new Error('Das GIF ist zu groß (höchstens 512 KB).');
   let bmp;
   try { bmp = await createImageBitmap(datei, { imageOrientation: 'from-image' }); } catch { throw new Error('Dieses Bild kann ich nicht lesen.'); }
