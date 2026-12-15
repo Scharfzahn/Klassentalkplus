@@ -12,7 +12,7 @@ const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, 
 const PERSON_MITTE = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
 const PERSON_NEU = `${PERSON_MITTE}, bio`; // Migration 0012: Bio
 let PERSON = PERSON_NEU;
-export const BIO_MAX = 300;
+export const BIO_MAX = 600;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 export const BOT_NAME = 'Klasse8TBot';
 

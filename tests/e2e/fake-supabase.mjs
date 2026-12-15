@@ -344,7 +344,7 @@ export async function installieren(ctx, sbHost, b) {
       if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
       // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
       if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
-      if (typeof aenderung.bio === 'string' && aenderung.bio.length > 300) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });
+      if (typeof aenderung.bio === 'string' && aenderung.bio.length > 600) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });
       const ziele = filtern(b.leute, u.searchParams).filter((p) => p.id === b.ich.id);
       for (const z of ziele) { Object.assign(z, aenderung); b.push('profiles', 'UPDATE', z); }
       return route.fulfill({ status: 204, headers: cors });

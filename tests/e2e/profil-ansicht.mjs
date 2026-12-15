@@ -69,8 +69,8 @@ try {
     const feld = dlg(page).getByLabel('Meine Bio bearbeiten');
     await feld.fill('Hallo **Welt**');
     assert.equal(await dlg(page).locator('.bio__vorschau strong').textContent(), 'Welt');
-    assert.match(await dlg(page).locator('.bio__zaehler').textContent(), /^14 \/ 300$/);
-    assert.equal(await feld.getAttribute('maxlength'), '300');
+    assert.match(await dlg(page).locator('.bio__zaehler').textContent(), /^14 \/ 600$/);
+    assert.equal(await feld.getAttribute('maxlength'), '600');
     await dlg(page).getByRole('button', { name: 'Bio speichern' }).click();
     await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Bio gespeichert'));
     assert.equal(b.leute.find((p) => p.id === NOAH.id).bio, 'Hallo **Welt**');

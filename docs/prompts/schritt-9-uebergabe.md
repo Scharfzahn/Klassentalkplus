@@ -47,8 +47,8 @@ Kartenvariante in `app/js/ui-bots.js`, Vorschläge in `chat.js`. Das Schema von 
 Im Schema ist vieles vorbereitet: `message_kind` kennt `image` und `file`, `messages.attachment_path`, privater Bucket `chat-files`
 (10 MB; Bilder, Audio, PDF, Text, Office; Pfad `<autor-id>/<kanal-id>/<uuid>.<endung>`, signierte Links), Upload-Muster in `app/js/sprache.js`
 (wie Sprachnachrichten). **Videos fehlen noch**: `message_kind` hat kein `video` und der Bucket erlaubt keine `video/*`-Typen.
-Dafür neue Migration `0013_videos.sql` (`alter type … add value 'video'`, Bucket-Typen `video/mp4`, `video/webm`, `video/quicktime`, Größe z. B. 25 MB,
-Check-Constraints/RLS prüfen) – **erst nach Rückfrage mit konkretem „Ja“ einspielen**. Die Push-Migration (9d) wird dann `0014`. Die Oberfläche kann es noch **nicht**. Vorschlag:
+Dafür neue Migration `0014_videos.sql` (`alter type … add value 'video'`, Bucket-Typen `video/mp4`, `video/webm`, `video/quicktime`, Größe z. B. 25 MB,
+Check-Constraints/RLS prüfen) – **erst nach Rückfrage mit konkretem „Ja“ einspielen**. Die Push-Migration (9d) wird dann `0015`. Die Oberfläche kann es noch **nicht**. Vorschlag:
 * Büroklammer-Knopf (SVG-Icon, kein Emoji) in der Eingabe: Bild, Video oder Datei wählen, auch Einfügen per Zwischenablage und Ziehen (breit).
 * Bilder vor dem Hochladen verkleinern (max. ca. 1600 px, JPEG/WebP), EXIF/GPS **entfernen** (Datenschutz); Fortschritt/Abbruch; Größen- und Typprüfung vor dem Senden.
 * Videos: im Browser nicht umkodieren; Größe/Typ prüfen, zu große mit klarer Meldung ablehnen; Vorschaubild aus dem ersten Frame (Canvas) vor dem Hochladen
@@ -61,7 +61,7 @@ Check-Constraints/RLS prüfen) – **erst nach Rückfrage mit konkretem „Ja“
 ### 9d: Push-Benachrichtigungen (8c; Noah: „das Push machen wir danach“)
 Vorbild ist der Schulplaner (`Scharfzahn/Schulplaner-`: web-push, Service-Worker-Events `push`/`notificationclick`, Abos pro Gerät, Einstellungen je Konto).
 * Service-Worker `push` + `notificationclick`, Abo-Oberfläche in den Einstellungen (Schalter, pro Kanal/Erwähnungen), Tabelle für Abos und Einstellungen
-  (nächste freie Migration nach 9c: `0014`), Edge Function zum Senden.
+  (nächste freie Migration nach 9c: `0015`), Edge Function zum Senden.
 * **VAPID-Schlüssel erzeugt der Server beim ersten Aufruf selbst** und legt sie in einer nur serverseitig lesbaren Tabelle ab – Noah muss nichts eingeben.
 * Auslöser: @-Erwähnung, neue Nachricht in Kanälen mit eingeschaltetem Push, optional Termin-Erinnerung. iPhone: nur als Home-Bildschirm-App (iOS ≥ 16.4) – in der Oberfläche erklären.
 * Datenschutz: keine Geräte-Kennungen über das Nötige hinaus, Abos beim Abmelden löschen. Nachrichtentext in der Push nur kurz oder neutral („Neue Nachricht in #Kanal“).

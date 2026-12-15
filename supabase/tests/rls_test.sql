@@ -623,10 +623,10 @@ begin
   update public.profiles set bio = 'Ich mag **Mathe**.' where id = auth.uid();
   perform t.eq('Eigene Bio setzen', (select bio from public.profiles where id = auth.uid()), 'Ich mag **Mathe**.');
   perform t.eq('Bio ist für andere sichtbar', (select bio from public.profiles where id = berta::uuid), 'Ich mag **Mathe**.');
-  perform t.fails('Bio über 300 Zeichen abgelehnt',
-    'update public.profiles set bio = repeat(''x'', 301) where id = auth.uid()', 'bio_check');
-  update public.profiles set bio = repeat('x', 300) where id = auth.uid();
-  perform t.eq('Bio mit genau 300 Zeichen erlaubt', (select char_length(bio) from public.profiles where id = auth.uid()), 300);
+  perform t.fails('Bio über 600 Zeichen abgelehnt',
+    'update public.profiles set bio = repeat(''x'', 601) where id = auth.uid()', 'bio_check');
+  update public.profiles set bio = repeat('x', 600) where id = auth.uid();
+  perform t.eq('Bio mit genau 600 Zeichen erlaubt', (select char_length(bio) from public.profiles where id = auth.uid()), 600);
   update public.profiles set bio = null where id = auth.uid();
   perform t.eq('Bio leeren', (select bio from public.profiles where id = auth.uid()), null::text);
   update public.profiles set bio = 'Hallo' where id = carla::uuid;
