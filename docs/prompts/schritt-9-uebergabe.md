@@ -1,4 +1,4 @@
-# Übergabe für den nächsten Chat (Stand: App-Version `kf-v22`, 9e fertig)
+# Übergabe für den nächsten Chat (Stand: App-Version `kf-v29`, 9c und 9e fertig)
 
 Kopiere alles unter dem Strich als erste Nachricht in den neuen Chat.
 
@@ -10,6 +10,10 @@ und sag nach jedem Schritt kurz: was fertig ist und was Noah selbst tun muss. No
 immer direkt im Chat als Codeblock geben. Er will schnelle Ergebnisse, möglichst wenige Tests; sag kurz, was gerade läuft.
 
 ## Harte Regeln
+* **Dauerhafte Erlaubnis von Noah (15.12.2026: „Beides ja. Das kannst du dir merken.“):** Nicht-destruktive Migrationen (neue Spalten/Tabellen/Funktionen, gelockerte Regeln, Bucket-Einstellungen)
+  dürfen nach grünen Tests ohne Rückfrage in die Live-Supabase eingespielt werden, und der Haupt-Branch darf (nur Fast-Forward, getrennter Push) ohne Rückfrage gepusht werden.
+  **Weiter fragen:** alles Zerstörende (Daten löschen, Spalten/Tabellen entfernen, Rechte verschärfen, die Anmeldung ändern), Edge Functions und Secrets.
+  Danach immer berichten, was eingespielt wurde, und Noah an den Pages-Lauf erinnern.
 * Keine PRs, kein Force-Push. **Nichts an der Live-Supabase** (Migrationen, Edge Functions, Secrets) ohne vorherige Rückfrage mit konkretem „Ja“.
 * Arbeitsbranch `claude/sharp-pascal-df67hx`, Haupt-Branch `claude/practical-davinci-y48eqc` (nur Fast-Forward). Auf den Haupt-Branch nur nach Noahs Ansage pushen,
   und Arbeits- und Haupt-Branch **in getrennten Befehlen** pushen.
@@ -43,10 +47,10 @@ Braucht: neue WerMachtWas-SQL `docs/wermachtwas/update-22-…sql` (z. B. `bridge
 WerMachtWas-SQL-Editor ein – als Codeblock im Chat geben), Parser (`_shared/befehle.ts`: Aufgaben optional), Edge Function `event` erweitern,
 Kartenvariante in `app/js/ui-bots.js`, Vorschläge in `chat.js`. Das Schema von WerMachtWas liegt lesbar unter `Scharfzahn/WerMachtWas` (per `add_repo` anhängen).
 
-### 9c: Bilder, Videos und Dateien – **fertig** (Videos warten auf Migration 0014)
+### 9c: Bilder, Videos und Dateien – **fertig**
 Umgesetzt in `app/js/dateien.js` (prüfen, Bilder auf 1600 px verkleinern ohne EXIF/GPS, hochladen, Links, Download), `app/js/ui-dateien.js`
 (Büroklammer, Vorschau, Einfügen/Ziehen, Bild/Video/Datei in der Blase, Großansicht), `chat.sendeAnhang`; Test `tests/e2e/dateien.mjs`.
-Videos sind Nachrichten der Art `file` mit Typ `video/*` (keine neue Enum-Art nötig). Offen: **Migration `0014_videos.sql`** (Bucket erlaubt video/mp4, webm, quicktime, 25 MB) nach „Ja“ einspielen.
+Videos sind Nachrichten der Art `file` mit Typ `video/*` (keine neue Enum-Art nötig). Migration `0014_videos.sql` (Bucket erlaubt video/mp4, webm, quicktime, 25 MB) ist am 15.12.2026 eingespielt.
 Ideen: Vorschaubild für Videos, echter Fortschrittsbalken, mehrere Dateien auf einmal.
 
 ### 9d: Push-Benachrichtigungen (8c; Noah: „das Push machen wir danach“)
