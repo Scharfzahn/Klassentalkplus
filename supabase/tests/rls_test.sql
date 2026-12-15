@@ -357,7 +357,7 @@ do $$ begin
       'a0000000-0000-0000-0000-000000000003/' || t.ch_ank() || '/x.png'), 'row-level security');
   perform t.fails('Müll-Pfad verboten',
     'insert into storage.objects (bucket_id, name) values (''chat-files'', ''x/y/z.png'')', 'row-level security');
-  perform t.fails('Sticker-Upload nur für Admins',
+  perform t.fails('Sticker-Upload nicht in fremden Ordner / auf Wurzelebene',
     'insert into storage.objects (bucket_id, name) values (''stickers'', ''s.png'')', 'row-level security');
   perform t.login('a0000000-0000-0000-0000-000000000004');
   perform t.eq('Mitglied liest Datei im sichtbaren Kanal', (select count(*) from storage.objects), 1::bigint);
@@ -369,7 +369,7 @@ do $$ begin
   perform t.root();
   perform t.eq('Moderation darf Dateien löschen', (select count(*) from storage.objects), 0::bigint);
   perform t.login('a0000000-0000-0000-0000-000000000001');
-  insert into storage.objects (bucket_id, name) values ('stickers', 's.png');
+  insert into storage.objects (bucket_id, name) values ('stickers', 'a0000000-0000-0000-0000-000000000001/s.png');
   perform t.eq('Admin lädt Sticker hoch', (select count(*) from storage.objects), 1::bigint);
   perform t.root();
 end $$;
@@ -478,6 +478,129 @@ begin
   perform t.fails('16. Nachricht in 10 s wird gebremst',
     format('insert into public.messages (channel_id, body) values (%L, ''spam'')', t.ch_mods()), 'Zu schnell');
   perform t.root();
+end $$;
+
+
+\echo === Sticker: Einstellungen, Pause, Sticker von Mitgliedern ===
+do $$
+declare
+  admin constant text := 'a0000000-0000-0000-0000-000000000001';
+  mod   constant text := 'a0000000-0000-0000-0000-000000000002';
+  berta constant text := 'a0000000-0000-0000-0000-000000000003';
+  carlo constant text := 'a0000000-0000-0000-0000-000000000004';
+  sid uuid;
+begin
+  perform t.login(berta::uuid);
+  perform t.eq('Standard: Pause 60 s', private.setting_int('sticker_pause_s', 0), 60);
+  perform t.eq('Mitglied liest Einstellungen', (select count(*) from public.app_settings), 2::bigint);
+  perform t.fails('Mitglied darf Einstellungen nicht ändern', 'select public.set_app_setting(''sticker_pause_s'', ''0'')', 'Nur Admins');
+  perform t.fails('Direkt schreiben verboten', 'update public.app_settings set value = ''0''', 'permission denied');
+  perform t.login(mod::uuid);
+  perform t.fails('Moderation darf Einstellungen nicht ändern', 'select public.set_app_setting(''sticker_pause_s'', ''0'')', 'Nur Admins');
+  perform t.login(admin::uuid);
+  perform t.fails('Unbekannter Schlüssel', 'select public.set_app_setting(''foo'', ''1'')', 'Unbekannte Einstellung');
+  perform t.fails('Pause negativ', 'select public.set_app_setting(''sticker_pause_s'', ''-5'')', 'Pause');
+  perform t.fails('Pause zu lang', 'select public.set_app_setting(''sticker_pause_s'', ''99999'')', 'Pause');
+  perform t.fails('Pause keine Zahl', 'select public.set_app_setting(''sticker_pause_s'', ''"x"'')', 'Pause');
+  perform t.fails('Pause nicht ganzzahlig', 'select public.set_app_setting(''sticker_pause_s'', ''1.5'')', 'Pause');
+  perform t.fails('Upload-Schalter nur ja/nein', 'select public.set_app_setting(''sticker_upload_members'', ''1'')', 'Ungültiger Wert');
+
+  -- Sticker von Mitgliedern
+  perform t.login(berta::uuid);
+  insert into public.stickers (name, path, uploaded_by) values ('Bertas', berta || '/b1.webp', berta::uuid) returning id into sid;
+  perform t.eq('Mitglied legt eigenen Sticker an', (select count(*) from public.stickers where uploaded_by = berta::uuid), 1::bigint);
+  perform t.fails('Nicht im Namen anderer', format('insert into public.stickers (name, path, uploaded_by) values (''x'', %L, %L)', carlo || '/x.webp', carlo), 'row-level security');
+  perform t.fails('Pfad muss im eigenen Ordner liegen', format('insert into public.stickers (name, path, uploaded_by) values (''x'', %L, %L)', 'x.webp', berta), 'row-level security');
+  perform t.fails('Name nicht leer', format('insert into public.stickers (name, path, uploaded_by) values ('''', %L, %L)', berta || '/leer.webp', berta), 'check');
+  perform t.login(carlo::uuid);
+  perform t.eq('Alle sehen den Sticker', (select count(*) from public.stickers), 1::bigint);
+  delete from public.stickers where id = sid;
+  perform t.root();
+  perform t.eq('Fremder Sticker lässt sich nicht löschen', (select count(*) from public.stickers), 1::bigint);
+  perform t.login(mod::uuid);
+  delete from public.stickers where id = sid;
+  perform t.root();
+  perform t.eq('Moderation darf Sticker löschen', (select count(*) from public.stickers), 0::bigint);
+  perform t.login(berta::uuid);
+  insert into public.stickers (name, path, uploaded_by) values ('Wieder', berta || '/b2.webp', berta::uuid) returning id into sid;
+  update public.stickers set name = 'x' where id = sid;
+  perform t.eq('Mitglied darf Sticker nicht umbenennen', (select name from public.stickers where id = sid), 'Wieder');
+  delete from public.stickers where id = sid;
+  perform t.eq('Eigenen Sticker darf man löschen', (select count(*) from public.stickers), 0::bigint);
+
+  -- Grenze: 40 pro Mitglied, Admins ohne Grenze
+  for i in 1..40 loop insert into public.stickers (name, path, uploaded_by) values ('s' || i, berta || '/m' || i || '.webp', berta::uuid); end loop;
+  perform t.fails('41. Sticker eines Mitglieds', format('insert into public.stickers (name, path, uploaded_by) values (''zu viel'', %L, %L)', berta || '/m41.webp', berta), '40 Sticker');
+  perform t.login(admin::uuid);
+  for i in 1..41 loop insert into public.stickers (name, path, uploaded_by) values ('a' || i, admin || '/a' || i || '.webp', admin::uuid); end loop;
+  perform t.eq('Admin ohne Grenze', (select count(*) from public.stickers where uploaded_by = admin::uuid), 41::bigint);
+  perform t.root();
+  delete from public.stickers where uploaded_by in (berta::uuid, admin::uuid);
+
+  -- Storage: nur der eigene Ordner
+  perform t.login(berta::uuid);
+  insert into storage.objects (bucket_id, name) values ('stickers', berta || '/f.webp');
+  perform t.fails('Sticker-Datei nicht in fremden Ordner', format('insert into storage.objects (bucket_id, name) values (''stickers'', %L)', carlo || '/f.webp'), 'row-level security');
+  perform t.login(carlo::uuid);
+  delete from storage.objects where bucket_id = 'stickers' and name like berta || '/%';
+  perform t.root();
+  perform t.eq('Fremde Sticker-Datei lässt sich nicht löschen', (select count(*) from storage.objects where bucket_id = 'stickers' and name like berta || '/%'), 1::bigint);
+  perform t.login(berta::uuid);
+  delete from storage.objects where bucket_id = 'stickers' and name like berta || '/%';
+  perform t.root();
+  perform t.eq('Eigene Sticker-Datei löschen', (select count(*) from storage.objects where bucket_id = 'stickers' and name like berta || '/%'), 0::bigint);
+
+  -- Upload für Mitglieder ausschalten
+  perform t.login(admin::uuid);
+  perform public.set_app_setting('sticker_upload_members', 'false');
+  perform t.login(berta::uuid);
+  perform t.fails('Upload aus: Mitglied kann keinen Sticker anlegen', format('insert into public.stickers (name, path, uploaded_by) values (''x'', %L, %L)', berta || '/z.webp', berta), 'row-level security');
+  perform t.fails('Upload aus: Mitglied kann keine Datei hochladen', format('insert into storage.objects (bucket_id, name) values (''stickers'', %L)', berta || '/z.webp'), 'row-level security');
+  perform t.login(admin::uuid);
+  insert into public.stickers (name, path, uploaded_by) values ('Admin darf', admin || '/ok.webp', admin::uuid);
+  perform t.eq('Upload aus: Admin darf weiterhin', (select count(*) from public.stickers), 1::bigint);
+  perform public.set_app_setting('sticker_upload_members', 'true');
+  perform t.root();
+  delete from public.stickers;
+
+  -- Sticker-Pause (Nachrichten)
+  perform t.login(berta::uuid);
+  perform t.eq('Setting-Update vermerkt', (select count(*) from public.app_settings where updated_by is not null), 1::bigint);
+  insert into public.stickers (name, path, uploaded_by) values ('P', berta || '/p.webp', berta::uuid) returning id into sid;
+  insert into public.messages (channel_id, kind, sticker_id) values (t.ch_all(), 'sticker', sid);
+  perform t.fails('2. Sticker sofort: Pause',
+    format('insert into public.messages (channel_id, kind, sticker_id) values (%L, ''sticker'', %L)', t.ch_all(), sid), 'Sticker-Pause');
+  perform t.fails('Pause meldet die Restzeit',
+    format('insert into public.messages (channel_id, kind, sticker_id) values (%L, ''sticker'', %L)', t.ch_all(), sid), 'Sekunden');
+  insert into public.messages (channel_id, body) values (t.ch_all(), 'Text geht trotzdem');
+  perform t.eq('Text ist von der Pause nicht betroffen', (select count(*) from public.messages where body = 'Text geht trotzdem'), 1::bigint);
+  perform t.login(carlo::uuid);
+  insert into public.messages (channel_id, kind, sticker_id) values (t.ch_all(), 'sticker', sid);
+  perform t.eq('Pause gilt pro Person', (select count(*) from public.messages where kind = 'sticker'), 2::bigint);
+  perform t.login(berta::uuid);
+  -- Löschen umgeht die Pause nicht
+  perform public.delete_message((select id from public.messages where kind = 'sticker' and author_id = berta::uuid));
+  perform t.fails('Gelöschter Sticker zählt für die Pause weiter',
+    format('insert into public.messages (channel_id, kind, sticker_id) values (%L, ''sticker'', %L)', t.ch_all(), sid), 'Sticker-Pause');
+  -- Pause aus
+  perform t.login(admin::uuid);
+  perform public.set_app_setting('sticker_pause_s', '0');
+  perform t.login(berta::uuid);
+  insert into public.messages (channel_id, kind, sticker_id) values (t.ch_all(), 'sticker', sid);
+  insert into public.messages (channel_id, kind, sticker_id) values (t.ch_all(), 'sticker', sid);
+  perform t.eq('Pause aus: Sticker hintereinander', (select count(*) from public.messages where kind = 'sticker' and author_id = berta::uuid), 3::bigint);
+  perform t.root();
+  -- Pause für Bots/Service-Rolle gilt nicht
+  perform t.login(admin::uuid);
+  perform public.set_app_setting('sticker_pause_s', '3600');
+  perform t.service();
+  insert into public.messages (channel_id, kind, bot_slug, author_id, sticker_id) values (t.ch_all(), 'sticker', 'wuerfel', null, sid);
+  insert into public.messages (channel_id, kind, bot_slug, author_id, sticker_id) values (t.ch_all(), 'sticker', 'wuerfel', null, sid);
+  perform t.eq('Bots (Service-Rolle) sind von der Pause ausgenommen', (select count(*) from public.messages where bot_slug = 'wuerfel'), 2::bigint);
+  perform t.login(admin::uuid);
+  perform public.set_app_setting('sticker_pause_s', '60');
+  perform t.root();
+  delete from public.stickers;
 end $$;
 
 \echo === Datenschutz: Export und Löschen ===

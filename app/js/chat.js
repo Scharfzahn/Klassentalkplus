@@ -22,6 +22,7 @@ export const state = {
   index: new Map(),        // Nachrichten-ID → Nachricht (alle Kanäle, für Antwort-Zitate)
   verbunden: true,
   sticker: [],             // Sticker-Katalog (Tabelle stickers)
+  einstellungen: { sticker_pause_s: 0, sticker_upload_members: false }, // Tabelle app_settings (Migration 0008); ohne sie gelten diese vorsichtigen Standardwerte
 };
 
 const lauscher = new Set();
@@ -37,8 +38,8 @@ let aktiv = null;
 export function setzeAktiv(kanalId) { aktiv = kanalId; }
 
 const sortiere = (a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : (a.id < b.id ? -1 : 1));
-const fehlerText = (e, fallback) => (e && /Zu schnell|row-level security|permission denied/i.test(e.message)
-  ? (/Zu schnell/i.test(e.message) ? 'Zu schnell – bitte kurz warten.' : 'Das darfst du hier nicht.') : fallback);
+const fehlerText = (e, fallback) => (e && /Zu schnell|Sticker-Pause|row-level security|permission denied/i.test(e.message)
+  ? (/Sticker-Pause/i.test(e.message) ? e.message : /Zu schnell/i.test(e.message) ? 'Zu schnell – bitte kurz warten.' : 'Das darfst du hier nicht.') : fallback);
 
 // ---------------------------------------------------------------- Personen und Rechte
 export const ich = () => state.leute.get(state.meId) ?? null;
@@ -155,7 +156,7 @@ export async function stummSchalten(id, bis) {
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;
-  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker()]);
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen()]);
   echtzeitStarten();
 }
 
@@ -262,18 +263,52 @@ export async function sendeSprache(kanalId, { pfad, mime, groesse, dauerMs, well
   return data;
 }
 
+// ---------------------------------------------------------------- Einstellungen (Admins ändern sie mit /sticker)
+export async function ladeEinstellungen() {
+  try {
+    const { data, error } = await sb.from('app_settings').select('key, value');
+    if (error) throw error;
+    const e = { sticker_pause_s: 0, sticker_upload_members: false };
+    for (const z of data) if (z.key in e) e[z.key] = z.value;
+    state.einstellungen = e;
+    melden('einstellungen');
+  } catch (err) {
+    console.error('Einstellungen laden:', err.message ?? err); // Migration 0008 fehlt noch → Standardwerte
+  }
+}
+
 // ---------------------------------------------------------------- Sticker
-const STICKER = 'id, name, path, created_at';
+const STICKER = 'id, name, path, uploaded_by, created_at';
 export const STICKER_MAX_BYTES = 524288;
+export const STICKER_MAX_PRO_PERSON = 40;
 export const stickerNachId = (id) => state.sticker.find((s) => s.id === id) ?? null;
 /** Öffentliche Adresse der Sticker-Datei (Bucket "stickers"). */
 export const stickerUrl = (pfad) => sb.storage.from('stickers').getPublicUrl(pfad).data.publicUrl;
+/** Eigene Sticker im Katalog. */
+export const meineSticker = () => state.sticker.filter((s) => s.uploaded_by === state.meId);
+/** Darf ich Sticker hinzufügen? Admins immer, sonst nur solange die Admins es erlauben. */
+export const darfStickerHinzufuegen = () => istAdmin() || !!state.einstellungen.sticker_upload_members;
+/** Wie viele eigene Sticker passen noch? (Admins: unbegrenzt) */
+export const stickerPlatz = () => (istAdmin() ? Infinity : Math.max(0, STICKER_MAX_PRO_PERSON - meineSticker().length));
+export const darfStickerLoeschen = (s) => istModeration() || s.uploaded_by === state.meId;
+
+/** Sekunden bis zum nächsten erlaubten Sticker (0 = jetzt). Die Datenbank entscheidet; das hier ist nur die Anzeige. */
+export function stickerPauseRest() {
+  const pause = state.einstellungen.sticker_pause_s;
+  if (!pause) return 0;
+  let letzte = 0;
+  for (const m of state.index.values()) {
+    if (m.author_id === state.meId && m.kind === 'sticker') letzte = Math.max(letzte, new Date(m.created_at).getTime());
+  }
+  return Math.max(0, Math.ceil((letzte + pause * 1000 - Date.now()) / 1000));
+}
 
 export async function ladeSticker() {
   try {
-    const { data, error } = await sb.from('stickers').select(STICKER).order('created_at').order('id');
+    let { data, error } = await sb.from('stickers').select(STICKER).order('created_at').order('id');
+    if (error?.code === '42703') ({ data, error } = await sb.from('stickers').select('id, name, path, created_at').order('created_at').order('id'));
     if (error) throw error;
-    state.sticker = data;
+    state.sticker = data.map((s) => ({ uploaded_by: null, ...s }));
     melden('sticker');
   } catch (e) {
     console.error('Sticker laden:', e.message ?? e);
@@ -291,17 +326,17 @@ export async function sendeSticker(kanalId, stickerId, antwortAuf = null) {
   return data;
 }
 
-/** Neuen Sticker anlegen (nur Admins; die Datenbank prüft das): erst die Datei, dann die Zeile – scheitert Letzteres, wird die Datei entfernt. */
+/** Neuen Sticker anlegen: erst die Datei (<meine-id>/<uuid>.<endung>), dann die Zeile – scheitert Letzteres, wird die Datei entfernt. */
 export async function stickerHinzufuegen({ name, blob, endung }) {
-  const pfad = `${crypto.randomUUID()}.${endung}`;
+  const pfad = `${state.meId}/${crypto.randomUUID()}.${endung}`;
   const { error } = await sb.storage.from('stickers').upload(pfad, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
-  if (error) throw new Error(/row-level|Unauthorized/i.test(error.message) ? 'Das dürfen nur Admins.' : 'Das Bild konnte nicht hochgeladen werden.');
+  if (error) throw new Error(/row-level|Unauthorized/i.test(error.message) ? 'Sticker hinzufügen ist gerade nur für Admins erlaubt.' : 'Das Bild konnte nicht hochgeladen werden.');
   const { error: e2 } = await sb.from('stickers').insert({ name, path: pfad, uploaded_by: state.meId });
   if (e2) {
     await sb.storage.from('stickers').remove([pfad]).catch(() => {});
-    throw new Error(e2.code === '42501' ? 'Das dürfen nur Admins.' : 'Der Sticker konnte nicht gespeichert werden.');
+    throw new Error(e2.code === '42501' ? 'Sticker hinzufügen ist gerade nur für Admins erlaubt.'
+      : /40 Sticker/.test(e2.message) ? e2.message : 'Der Sticker konnte nicht gespeichert werden.');
   }
-  await ladeSticker();
 }
 
 export async function stickerLoeschen(sticker) {
@@ -388,6 +423,7 @@ function echtzeitStarten() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, () => { ladeKanaele(); ladeUngelesen(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (p) => personEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'stickers' }, () => ladeSticker())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => ladeEinstellungen())
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         state.verbunden = true;
@@ -415,7 +451,7 @@ export function stoppen() {
   clearTimeout(markierTimer);
   ausstehend = null;
   aktiv = null;
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [] });
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
 }
 
 function nachrichtEreignis(p) {

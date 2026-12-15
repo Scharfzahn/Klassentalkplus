@@ -10,6 +10,12 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
   const b = {
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [] },
     sticker: [],           // Tabelle stickers: { id, name, path, uploaded_by, created_at }
+    einstellungen: { sticker_pause_s: 60, sticker_upload_members: true }, // Tabelle app_settings (Migration 0008)
+    /** Einstellung ändern (wie set_app_setting) und live melden */
+    einstellungSetzen(key, value) {
+      b.einstellungen[key] = value;
+      b.push('app_settings', 'UPDATE', { key, value });
+    },
     loginFehler, sockets: new Set(), ungelesen: {},
     lesezeiger: [],        // channel_reads: { channel_id, user_id, last_read_at }
     nachrichtGelesen: [],  // message_reads: { message_id, user_id, read_at }
@@ -248,7 +254,7 @@ export async function installieren(ctx, sbHost, b) {
         const { daten, mime } = multipartDatei(req.postDataBuffer() ?? Buffer.alloc(0), req.headers()['content-type']);
         b.aufrufe.stickerUpload.push({ pfad, mime, size: daten.length });
         if (b.uploadFehler) return storageFehler(b.uploadFehler, 'Test: Upload abgelehnt');
-        if (b.ich.role !== 'admin') return storageFehler(403, 'new row violates row-level security policy');
+        if (pfad.split('/')[0] !== b.ich.id || pfad.split('/').length !== 2 || (b.ich.role !== 'admin' && !b.einstellungen.sticker_upload_members)) return storageFehler(403, 'new row violates row-level security policy');
         if (!['image/png', 'image/webp', 'image/gif'].includes(String(mime).split(';')[0])) return json(400, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type not supported' });
         if (daten.length > 524288) return storageFehler(413, 'The object exceeded the maximum allowed size');
         b.speicher.set(`stickers:${pfad}`, { daten, mime });
@@ -257,8 +263,9 @@ export async function installieren(ctx, sbHost, b) {
       if (req.method() === 'DELETE' && rest === 'stickers') {
         const { prefixes } = req.postDataJSON();
         b.aufrufe.stickerEntfernt.push(...prefixes);
-        if (b.ich.role === 'admin') for (const pfad of prefixes) b.speicher.delete(`stickers:${pfad}`);
-        return json(200, b.ich.role === 'admin' ? prefixes.map((name) => ({ name })) : []);
+        const erlaubt = prefixes.filter((pfad) => pfad.split('/')[0] === b.ich.id || b.ich.role !== 'member');
+        for (const pfad of erlaubt) b.speicher.delete(`stickers:${pfad}`);
+        return json(200, erlaubt.map((name) => ({ name })));
       }
       if (req.method() === 'POST' && rest === 'list/avatars') {
         const { prefix } = req.postDataJSON();
@@ -297,26 +304,35 @@ export async function installieren(ctx, sbHost, b) {
       for (const z of ziele) { Object.assign(z, aenderung); b.push('profiles', 'UPDATE', z); }
       return route.fulfill({ status: 204, headers: cors });
     }
+    if (u.pathname === '/rest/v1/app_settings') {
+      return req.method() === 'GET' ? json(200, Object.entries(b.einstellungen).map(([key, value]) => ({ key, value }))) : json(403, { code: '42501', message: 'permission denied for table app_settings' });
+    }
     if (u.pathname === '/rest/v1/stickers') {
       if (req.method() === 'GET') return antwort(filtern(b.sticker, u.searchParams).map((z) => spalten(z, auswahl)));
-      if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'new row violates row-level security policy for table "stickers"' });
+      const rang = { member: 1, moderator: 2, admin: 3 };
       if (req.method() === 'POST') {
         const neu = req.postDataJSON();
+        const darf = neu.uploaded_by === b.ich.id && String(neu.path).startsWith(`${b.ich.id}/`) && (b.ich.role === 'admin' || b.einstellungen.sticker_upload_members);
+        if (!darf) return json(403, { code: '42501', message: 'new row violates row-level security policy for table "stickers"' });
         if (typeof neu.name !== 'string' || neu.name.length < 1 || neu.name.length > 30) return json(400, { code: '23514', message: 'new row for relation "stickers" violates check constraint' });
         if (b.sticker.some((x) => x.path === neu.path)) return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "stickers_path_key"' });
+        if (b.ich.role !== 'admin' && b.sticker.filter((x) => x.uploaded_by === b.ich.id).length >= 40) return json(400, { code: 'P0001', message: 'Du hast schon 40 Sticker. Lösche erst einen.' });
         const satz = { id: randomUUID(), created_at: new Date().toISOString(), ...neu };
         b.sticker.push(satz);
+        b.aufrufe.stickerNeu = [...(b.aufrufe.stickerNeu ?? []), satz];
         b.push('stickers', 'INSERT', satz);
         return route.fulfill({ status: 201, headers: cors });
       }
       if (req.method() === 'DELETE') {
         for (const z of filtern(b.sticker, u.searchParams)) {
+          if (rang[b.ich.role] < rang.moderator && z.uploaded_by !== b.ich.id) continue; // RLS: wirkungslos
           b.sticker.splice(b.sticker.indexOf(z), 1);
           b.push('stickers', 'DELETE', { id: z.id }, { id: z.id });
           for (const m of b.nachrichten.filter((x) => x.sticker_id === z.id)) { m.sticker_id = null; b.push('messages', 'UPDATE', m); }
         }
         return route.fulfill({ status: 204, headers: cors });
       }
+      return json(403, { code: '42501', message: 'permission denied for table stickers' });
     }
     if (u.pathname === '/rest/v1/channel_reads' && req.method() === 'GET') return antwort(filtern(b.sichtbarLesezeiger(), u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/channels' && req.method() === 'GET') return antwort(filtern(b.kanaele, u.searchParams).map((z) => spalten(z, auswahl)));
@@ -393,6 +409,11 @@ export async function installieren(ctx, sbHost, b) {
         const alsFaden = !!kanal && kanal.is_announcement && neu.kind === 'text' && !neu.attachment_path && !!oberste && !stumm && rang[b.ich.role] >= rang[kanal.min_read_role];
         if (!kanal || (rang[b.ich.role] < rang[kanal.min_write_role] && !alsFaden)) return json(403, { code: '42501', message: 'new row violates row-level security policy for table "messages"' });
         if (b.einfuegeFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
+        if (neu.kind === 'sticker' && b.einstellungen.sticker_pause_s > 0) {
+          const letzte = Math.max(0, ...b.nachrichten.filter((m) => m.author_id === b.ich.id && m.kind === 'sticker').map((m) => new Date(m.created_at).getTime()));
+          const rest = Math.ceil((letzte + b.einstellungen.sticker_pause_s * 1000 - Date.now()) / 1000);
+          if (rest > 0) return json(400, { code: 'P0001', message: `Sticker-Pause: bitte noch ${rest} Sekunden warten.` });
+        }
         if (neu.kind === 'sticker' && !b.sticker.some((x) => x.id === neu.sticker_id)) return json(409, { code: '23503', message: 'insert or update on table "messages" violates foreign key constraint "messages_sticker_id_fkey"' });
         if (neu.kind === 'voice') {
           if (!neu.attachment_path || !neu.duration_ms || neu.duration_ms < 1 || neu.duration_ms > 600000 || (neu.waveform?.length ?? 0) > 120) return json(400, { code: '23514', message: 'new row for relation "messages" violates check constraint' });

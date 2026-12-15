@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { EMANUEL, LENA, csp, daten, foto, ok, oeffnen, beenden, verlauf } from './umgebung.mjs';
+import { deflateRawSync, crc32 } from 'node:zlib';
+import { EMANUEL, LENA, NOAH, csp, daten, foto, ok, oeffnen, beenden, verlauf } from './umgebung.mjs';
 
 let fehler = 0;
 const warteBis = async (fn, text, ms = 8000) => {
@@ -33,10 +34,39 @@ const mitSticker = (b, name, extra = {}) => {
 };
 const pngDaten = async (page, farbe) => (await bild(page, farbe, 'image/png', 160)).buffer;
 
+
+/** Kleiner ZIP-Schreiber für den Test: Einträge [name, Buffer]; `deflate` = Indizes mit Kompression (sonst gespeichert). */
+function zipBauen(eintraege, deflate = []) {
+  const teile = [];
+  const zentral = [];
+  let pos = 0;
+  eintraege.forEach(([name, daten], i) => {
+    const nameB = Buffer.from(name);
+    const roh = deflate.includes(i) ? deflateRawSync(daten) : daten;
+    const methode = deflate.includes(i) ? 8 : 0;
+    const crc = crc32(daten) >>> 0;
+    const lokal = Buffer.alloc(30);
+    lokal.writeUInt32LE(0x04034b50, 0); lokal.writeUInt16LE(20, 4); lokal.writeUInt16LE(methode, 8);
+    lokal.writeUInt32LE(crc, 14); lokal.writeUInt32LE(roh.length, 18); lokal.writeUInt32LE(daten.length, 22); lokal.writeUInt16LE(nameB.length, 26);
+    teile.push(lokal, nameB, roh);
+    const z = Buffer.alloc(46);
+    z.writeUInt32LE(0x02014b50, 0); z.writeUInt16LE(20, 4); z.writeUInt16LE(20, 6); z.writeUInt16LE(methode, 10);
+    z.writeUInt32LE(crc, 16); z.writeUInt32LE(roh.length, 20); z.writeUInt32LE(daten.length, 24); z.writeUInt16LE(nameB.length, 28); z.writeUInt32LE(pos, 42);
+    zentral.push(z, nameB);
+    pos += 30 + nameB.length + roh.length;
+  });
+  const zentralB = Buffer.concat(zentral);
+  const ende = Buffer.alloc(22);
+  ende.writeUInt32LE(0x06054b50, 0); ende.writeUInt16LE(eintraege.length, 8); ende.writeUInt16LE(eintraege.length, 10);
+  ende.writeUInt32LE(zentralB.length, 12); ende.writeUInt32LE(pos, 16);
+  return Buffer.concat([...teile, zentralB, ende]);
+}
+
 try {
   // 1) Mitglied: Katalog sehen, Sticker senden, als Antwort senden, Anzeige; keine Verwaltung
   {
     const b = daten();
+    b.einstellungen.sticker_pause_s = 0; // diese Prüfung sendet zwei Sticker hintereinander
     const { ctx, page, probleme } = await oeffnen(b);
     const s1 = mitSticker(b, 'Daumen hoch');
     const s2 = mitSticker(b, 'Applaus');
@@ -49,8 +79,8 @@ try {
     const dlg = blatt(page);
     await dlg.getByRole('button', { name: 'Daumen hoch senden' }).waitFor();
     assert.equal(await dlg.getByRole('listitem').count(), 2);
-    assert.equal(await dlg.getByRole('button', { name: 'Sticker hinzufügen' }).count(), 0, 'Mitglieder können keine hinzufügen');
-    assert.equal(await dlg.getByRole('button', { name: 'Verwalten' }).count(), 0);
+    assert.equal(await dlg.getByRole('button', { name: 'Sticker hinzufügen' }).count(), 1, 'Mitglieder dürfen hinzufügen (Einstellung an)');
+    assert.equal(await dlg.getByRole('button', { name: 'Verwalten' }).count(), 0, 'nichts Eigenes, keine Moderation → nichts zu verwalten');
     await foto(page, 'sticker-auswahl');
     await dlg.getByRole('button', { name: 'Daumen hoch senden' }).click();
     await blatt(page).waitFor({ state: 'detached' });
@@ -134,13 +164,15 @@ try {
 
     // kein Bild
     await eingabe.setInputFiles({ name: 'x.png', mimeType: 'text/plain', buffer: Buffer.from('kein bild') });
-    await dlg.getByRole('alert').filter({ hasText: 'Das ist kein Bild.' }).waitFor();
+    await dlg.getByRole('alert').filter({ hasText: 'kein Sticker-Bild' }).waitFor();
     assert.equal(b.aufrufe.stickerUpload.length, 0);
 
     // 400 px PNG → wird auf höchstens 256 px verkleinert; Name ist Pflicht
     await eingabe.setInputFiles(await bild(page, '#d1292d', 'image/png', 400));
-    const name = dlg.getByRole('textbox', { name: 'Name des Stickers' });
+    const name = dlg.getByRole('textbox', { name: 'Name von Sticker 1' });
     await name.waitFor();
+    assert.equal(await name.inputValue(), 'Sticker', 'Allerweltsname (bild.png) → "Sticker" vorgeschlagen');
+    await name.fill('');
     assert.equal(await dlg.getByRole('button', { name: 'Hinzufügen' }).isDisabled(), true, 'ohne Namen kein Speichern');
     assert.equal(b.aufrufe.stickerUpload.length, 0, 'Vorschau lädt noch nichts hoch');
     await foto(page, 'sticker-neu');
@@ -149,7 +181,7 @@ try {
     await dlg.getByRole('button', { name: 'Roter Smiley senden' }).waitFor();
     assert.equal(b.aufrufe.stickerUpload.length, 1);
     const up = b.aufrufe.stickerUpload[0];
-    assert.match(up.pfad, /^[0-9a-f-]{36}\.(webp|png)$/);
+    assert.match(up.pfad, new RegExp(`^${EMANUEL.id}/[0-9a-f-]{36}\\.(webp|png)$`));
     assert.ok(up.size > 0 && up.size < 524288);
     assert.equal(b.sticker.length, 1);
     assert.equal(b.sticker[0].name, 'Roter Smiley');
@@ -183,6 +215,131 @@ try {
     await dlg.getByText(/Noch keine Sticker/).waitFor();
     assert.deepEqual(csp(probleme), []);
     ok('Admin: Verwalten → Löschen mit Rückfrage, Zeile und Datei sind weg');
+    await ctx.close();
+  }
+
+
+  // 5) Mitglied: mehrere WhatsApp-Sticker (.webp) importieren, Namen aus Dateinamen, nur eigene löschen
+  {
+    const b = daten();
+    b.einstellungen.sticker_pause_s = 0;
+    const { ctx, page, probleme } = await oeffnen(b);
+    const fremd = mitSticker(b, 'Von Emanuel');
+    await page.getByRole('link', { name: /allgemein/ }).click();
+    await verlauf(page).locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor();
+    await page.getByRole('button', { name: 'Sticker auswählen' }).click();
+    const dlg = blatt(page);
+    await dlg.getByRole('button', { name: 'Von Emanuel senden' }).waitFor();
+    const eingabe = dlg.locator('input[type=file]');
+
+    const wa = async (farbe, n = 512) => (await bild(page, farbe, 'image/webp', n));
+    const w1 = { ...(await wa('#25d366')), name: 'thumbs_up-2.webp' };
+    const w2 = { ...(await wa('#128c7e')), name: 'sticker_123456.webp' };
+    const text = { name: 'notiz.txt', mimeType: 'text/plain', buffer: Buffer.from('hallo') };
+    await eingabe.setInputFiles([w1, w2, w1, text]); // w1 doppelt gewählt, .txt wird übersprungen
+    const zeilen = dlg.getByRole('list', { name: 'Neue Sticker' }).getByRole('listitem');
+    await zeilen.first().waitFor();
+    assert.equal(await zeilen.count(), 2, 'doppelte Datei zählt einmal, Text wird übersprungen');
+    assert.equal(await dlg.getByRole('textbox', { name: 'Name von Sticker 1' }).inputValue(), 'thumbs up 2', 'Name aus dem Dateinamen');
+    assert.equal(await dlg.getByRole('textbox', { name: 'Name von Sticker 2' }).inputValue(), 'Sticker', 'Nummern-Dateiname → "Sticker"');
+    await dlg.getByRole('alert').filter({ hasText: 'übersprungen' }).waitFor();
+    assert.equal(b.aufrufe.stickerUpload.length, 0, 'bis zur Bestätigung wird nichts hochgeladen');
+    await dlg.getByRole('textbox', { name: 'Name von Sticker 2' }).fill('Grüner Kreis');
+    await foto(page, 'sticker-import');
+    await dlg.getByRole('button', { name: '2 Sticker hinzufügen' }).click();
+    await dlg.getByRole('button', { name: 'Grüner Kreis senden' }).waitFor();
+    await dlg.getByRole('button', { name: 'thumbs up 2 senden' }).waitFor();
+    assert.equal(b.aufrufe.stickerUpload.length, 2);
+    for (const u of b.aufrufe.stickerUpload) {
+      assert.match(u.pfad, new RegExp(`^${NOAH.id}/[0-9a-f-]{36}\\.webp$`), 'eigener Ordner');
+      assert.equal(u.mime, 'image/webp', 'WebP bleibt unverändert (Animation bleibt erhalten)');
+    }
+    assert.deepEqual(b.sticker.filter((x) => x.uploaded_by === NOAH.id).map((x) => x.name).sort(), ['Grüner Kreis', 'thumbs up 2']);
+    ok('WhatsApp-Import: mehrere .webp-Dateien, Namen aus Dateinamen, Doppelte/Fremdes übersprungen, erst nach Bestätigung hochgeladen');
+
+    // Verwalten: nur eigene löschbar, fremde ausgegraut
+    await dlg.getByRole('button', { name: 'Verwalten' }).click();
+    assert.equal(await dlg.getByRole('button', { name: 'Von Emanuel löschen' }).isDisabled(), true, 'fremder Sticker nicht löschbar');
+    await dlg.getByRole('button', { name: 'Grüner Kreis löschen' }).click();
+    await page.getByRole('dialog').filter({ hasText: 'Sticker löschen?' }).getByRole('button', { name: 'Löschen' }).click();
+    await warteBis(() => b.sticker.length === 2, 'eigener Sticker gelöscht');
+    assert.ok(b.sticker.some((x) => x.id === fremd.id), 'fremder blieb');
+    ok('Mitglied kann nur eigene Sticker löschen');
+
+    // Admin schaltet Upload für Mitglieder ab → Knopf verschwindet live
+    await dlg.getByRole('button', { name: 'Fertig' }).click();
+    await dlg.getByRole('button', { name: 'Sticker hinzufügen' }).waitFor();
+    b.einstellungSetzen('sticker_upload_members', false);
+    await dlg.getByRole('button', { name: 'Sticker hinzufügen' }).waitFor({ state: 'detached' });
+    await dlg.getByText(/Admins können welche hinzufügen|Noch keine/).count();
+    assert.deepEqual(csp(probleme), []);
+    ok('Upload für Mitglieder aus → "Sticker hinzufügen" verschwindet live');
+    await ctx.close();
+  }
+
+  // 6) .wastickers-Paket (ZIP): entpacken, Titelbild "tray" überspringen
+  {
+    const b = daten();
+    b.einstellungen.sticker_pause_s = 0;
+    const { ctx, page } = await oeffnen(b);
+    await page.getByRole('link', { name: /allgemein/ }).click();
+    await verlauf(page).locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor();
+    await page.getByRole('button', { name: 'Sticker auswählen' }).click();
+    const dlg = blatt(page);
+    const eintraege = [
+      ['author.txt', Buffer.from('Noah')],
+      ['tray.png', (await bild(page, '#000000', 'image/png', 96)).buffer],
+      ['1_Party.webp', (await bild(page, '#d1292d', 'image/webp', 512)).buffer],
+      ['2_Cool.webp', (await bild(page, '#2563eb', 'image/webp', 512)).buffer],
+    ];
+    const zip = zipBauen(eintraege, [0, 1, 2]); // Eintrag 3 ohne Kompression, die anderen mit deflate
+    await dlg.locator('input[type=file]').setInputFiles({ name: 'Mein Paket.wastickers', mimeType: 'application/octet-stream', buffer: zip });
+    const zeilen = dlg.getByRole('list', { name: 'Neue Sticker' }).getByRole('listitem');
+    await zeilen.first().waitFor();
+    assert.equal(await zeilen.count(), 2, 'tray.png und author.txt werden nicht als Sticker übernommen');
+    assert.equal(await dlg.getByRole('textbox', { name: 'Name von Sticker 1' }).inputValue(), '1 Party');
+    await dlg.getByRole('button', { name: '2 Sticker hinzufügen' }).click();
+    await dlg.getByRole('button', { name: '2 Cool senden' }).waitFor();
+    assert.equal(b.sticker.length, 2);
+    // kaputtes ZIP → freundliche Meldung
+    await dlg.locator('input[type=file]').setInputFiles({ name: 'kaputt.wastickers', mimeType: 'application/octet-stream', buffer: Buffer.from('das ist kein zip') });
+    await dlg.getByRole('alert').filter({ hasText: 'keine gültige ZIP-Datei' }).waitFor();
+    ok('.wastickers-Paket: entpackt, Titelbild übersprungen; kaputtes Paket → Meldung');
+    await ctx.close();
+  }
+
+  // 7) Sticker-Pause: Anzeige, Sperre, Serverfehler, live aus
+  {
+    const b = daten(); // Pause 60 s (Standard)
+    const { ctx, page } = await oeffnen(b);
+    const s = mitSticker(b, 'Pause');
+    b.speicher.set(`stickers:${s.pfad}`, { daten: await pngDaten(page, '#7c3aed'), mime: 'image/png' });
+    await page.getByRole('link', { name: /allgemein/ }).click();
+    await verlauf(page).locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor();
+    await page.getByRole('button', { name: 'Sticker auswählen' }).click();
+    await blatt(page).getByRole('button', { name: 'Pause senden' }).click();
+    await verlauf(page).locator('img.sticker').waitFor();
+    await warteBis(() => b.aufrufe.eingefuegt.at(-1)?.kind === 'sticker', 'erster Sticker raus');
+    await page.getByRole('button', { name: 'Sticker auswählen' }).click();
+    const dlg = blatt(page);
+    await dlg.getByText(/Sticker-Pause: noch \d+ Sekunden/).waitFor();
+    await foto(page, 'sticker-pause');
+    const vorher = b.aufrufe.eingefuegt.length;
+    await dlg.getByRole('button', { name: 'Pause senden' }).click();
+    await page.getByRole('status').filter({ hasText: /Sticker-Pause: noch \d+ Sekunden/ }).first().waitFor();
+    assert.equal(b.aufrufe.eingefuegt.length, vorher, 'in der Pause wird nichts gesendet');
+    assert.equal(await dlg.count(), 1, 'Blatt bleibt offen');
+    // Admin schaltet die Pause aus → Hinweis verschwindet, senden geht
+    b.einstellungSetzen('sticker_pause_s', 0);
+    await dlg.getByText(/Sticker-Pause/).waitFor({ state: 'detached' });
+    await dlg.getByRole('button', { name: 'Pause senden' }).click();
+    await warteBis(() => b.aufrufe.eingefuegt.filter((m) => m.kind === 'sticker').length === 2, 'zweiter Sticker nach Pause aus');
+    // Die Datenbank bleibt die Instanz: wieder an, Anzeige veraltet → Serverfehler wird freundlich gezeigt
+    b.einstellungen.sticker_pause_s = 60; // ohne Live-Meldung: die App weiß es nicht
+    await page.getByRole('button', { name: 'Sticker auswählen' }).click();
+    await blatt(page).getByRole('button', { name: 'Pause senden' }).click();
+    await page.getByRole('alert').filter({ hasText: /Sticker-Pause: bitte noch \d+ Sekunden warten/ }).waitFor();
+    ok('Sticker-Pause: Anzeige mit Sekunden, Sperre im Blatt, live aus, Serverfehler freundlich');
     await ctx.close();
   }
 
