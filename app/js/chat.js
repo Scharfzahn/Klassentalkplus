@@ -2,7 +2,7 @@
 // Die Oberfläche (ui-chat.js) hört nur auf beobachten() und ruft diese Funktionen auf.
 // Zugriff regelt die Datenbank (RLS) – hier wird nichts "erlaubt", nur Rückfragen vermieden.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { botAufrufen, sb } from './auth.js';
+import { botAufrufen, eventAufrufen, sb } from './auth.js';
 
 export const SEITE = 50;
 export const MAX_LAENGE = 4000;
@@ -403,34 +403,38 @@ export function lokalEntfernen(msg) {
 
 const stimmen = new Map(); // Umfrage-Nachricht-ID → meine gewählte Antwort
 export const meineStimme = (id) => stimmen.get(id) ?? null;
-// Termine (/event): wer hat welche Aufgabe übernommen – Nachricht-ID → Menge aus „Aufgabe:Person“
-const zusagen = new Map();
-export const zusagenVon = (id) => [...(zusagen.get(id) ?? [])].map((k) => { const i = k.indexOf(':'); return { option: Number(k.slice(0, i)), user: k.slice(i + 1) }; });
-const zusageSetzen = (r, da) => {
-  const set = zusagen.get(r.message_id) ?? new Set();
-  const k = `${r.option_index}:${r.user_id}`;
-  if (da) set.add(k); else set.delete(k);
-  zusagen.set(r.message_id, set);
-};
-function zusageEreignis(p) {
-  if (p.eventType === 'DELETE') zusageSetzen(p.old, false); else zusageSetzen(p.new, true);
-  melden('stimmen');
+// Termine (/event): Die Liste lebt in WerMachtWas; die Funktion „event“ liefert den Stand (Namen, ✓ = verifiziert).
+// Nachricht-ID → { geloescht, items: { Aufgaben-ID: [{ name, verified, ich }] } }
+const termine = new Map();
+export const terminStand = (id) => termine.get(id) ?? null;
+let terminTimer = 0;
+async function terminAbfragen(ids) {
+  if (!ids.length) return;
+  try {
+    const r = await eventAufrufen({ aktion: 'stand', ids: ids.slice(0, 20) });
+    for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
+    melden('stimmen');
+  } catch (e) { console.error('Termine laden:', e.message ?? e); }
 }
-/** Aufgabe eines Termins übernehmen bzw. nochmal tippen = abgeben. */
+const offeneTermine = () => [...state.index.values()].filter((m) => m.kind === 'poll' && m.payload?.event && !m.deleted_at)
+  .sort((a, b) => b.created_at.localeCompare(a.created_at)).map((m) => m.id);
+/** Stand der sichtbaren Termine regelmäßig nachladen, damit Eintragungen von der WerMachtWas-Seite erscheinen. */
+function terminSchleife() {
+  clearInterval(terminTimer);
+  terminTimer = setInterval(() => { if (document.visibilityState === 'visible' && state.meId) terminAbfragen(offeneTermine().slice(0, 10)); }, 20000);
+}
+/** Aufgabe eines Termins übernehmen bzw. nochmal tippen = abgeben (trägt in WerMachtWas ein bzw. aus). */
 export async function aufgabeUmschalten(msg, option) {
-  const { data, error } = await sb.rpc('event_toggle', { mid: msg.id, opt: option });
-  if (error) throw new Error(['P0002', '23514'].includes(error.code) ? error.message : 'Das hat nicht geklappt.');
-  zusageSetzen({ message_id: msg.id, option_index: option, user_id: state.meId }, data === true);
+  const itemId = msg.payload?.wmw?.items?.[option];
+  const jetzt = (termine.get(msg.id)?.items?.[itemId] ?? []).some((s) => s.ich);
+  const r = await eventAufrufen({ aktion: 'set', id: msg.id, option, join: !jetzt });
+  for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
   melden('stimmen');
 }
 async function ladeStimmen(msgs) {
   const poll = msgs.filter((m) => m.kind === 'poll' && !m.deleted_at);
-  const termine = poll.filter((m) => m.payload?.event).map((m) => m.id);
-  if (termine.length) {
-    const { data } = await sb.from('event_signups').select('message_id, option_index, user_id').in('message_id', termine);
-    for (const r of data ?? []) zusageSetzen(r, true);
-    melden('stimmen');
-  }
+  terminAbfragen(poll.filter((m) => m.payload?.event).map((m) => m.id));
+  terminSchleife();
   const ids = poll.filter((m) => !m.payload?.event).map((m) => m.id);
   if (!ids.length) return;
   const { data } = await sb.from('poll_votes').select('message_id, option_index').eq('user_id', state.meId).in('message_id', ids);
@@ -625,7 +629,6 @@ function echtzeitStarten() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => nachrichtEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, () => { ladeKanaele(); ladeUngelesen(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (p) => personEreignis(p))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'event_signups' }, (p) => zusageEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'stickers' }, () => ladeSticker())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => ladeEinstellungen())
     .subscribe((status) => {
@@ -658,7 +661,8 @@ export function stoppen() {
   Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();
-  zusagen.clear();
+  termine.clear();
+  clearInterval(terminTimer);
 }
 
 function nachrichtEreignis(p) {

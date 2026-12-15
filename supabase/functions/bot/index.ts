@@ -5,6 +5,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { BefehlFehler } from '../_shared/befehle.ts';
 import { BotFehler, ausfuehren, type BotDb, type PersonMitStumm } from '../_shared/bot.ts';
+import { WmwFehler, seitenLink, wmwConfig, wmwRpc } from '../_shared/wmw.ts';
 import { corsHeaders, herkunftOk, json, kleinesJson } from '../_shared/http.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,6 +38,11 @@ Deno.serve(async (req) => {
       const r = await admin.from('profiles').update({ muted_until: bis?.toISOString() ?? null, muted_by: bis ? vonId : null }).eq('id', zielId);
       if (r.error) throw r.error;
     },
+    termin: async (t) => {
+      const c = wmwConfig();
+      const r = await wmwRpc(c, 'bridge_event_create', { p_server: c.server, p_title: t.titel, p_date: t.datumIso, p_tasks: t.aufgaben.map((a) => ({ what: a.what, capacity: a.capacity })) });
+      return { list_id: r.list_id, items: r.items, url: seitenLink(c) };
+    },
     einstellung: async (key) => (await admin.from('app_settings').select('value').eq('key', key).maybeSingle()).data?.value ?? null,
     einstellungSetzen: async (key, value, vonId) => {
       const r = await admin.from('app_settings').upsert({ key, value, updated_by: vonId, updated_at: new Date().toISOString() });
@@ -49,6 +55,7 @@ Deno.serve(async (req) => {
     return json(req, 200, { ok: true, ...(ergebnis.antwort ? { antwort: ergebnis.antwort } : {}) });
   } catch (e) {
     if (e instanceof BotFehler) return json(req, e.status, { fehler: e.message });
+    if (e instanceof WmwFehler) return json(req, e.status, { fehler: e.message });
     if (e instanceof BefehlFehler) return json(req, 400, { fehler: e.message });
     console.error('bot:', (e as Error)?.message ?? e);
     return json(req, 500, { fehler: 'Das hat nicht geklappt.' });

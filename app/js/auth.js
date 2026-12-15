@@ -69,6 +69,13 @@ async function funktion(name, body, token) {
   return daten;
 }
 
+/** Termine (/event): { aktion: 'stand', ids } oder { aktion: 'set', id, option, join } → { stand } */
+export async function eventAufrufen(body) {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) throw new Error('Nicht angemeldet.');
+  return funktion('event', body, data.session.access_token);
+}
+
 /** Slash-Befehl an die Bot-Funktion schicken → { ok, antwort? } (Fehler als Error mit lesbarer Meldung). */
 export async function botAufrufen(kanalId, text) {
   const { data } = await sb.auth.getSession();

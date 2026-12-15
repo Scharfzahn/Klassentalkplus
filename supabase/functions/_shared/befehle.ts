@@ -93,6 +93,20 @@ export function eventParsen(rest: string): EventDaten {
   return { title, datum, options, max };
 }
 
+/** „12.3.“ / „12.03.2027“ → „2027-03-12“ (ohne Jahr: das nächste Mal, das noch nicht vorbei ist); sonst ''. Für die Liste in WerMachtWas. */
+export function datumIso(datum: string | null, jetzt: Date): string {
+  const m = datum ? /^(\d{1,2})\.\s?(\d{1,2})\.?(\d{2,4})?/.exec(datum) : null;
+  if (!m) return '';
+  const tag = Number(m[1]), monat = Number(m[2]);
+  let jahr = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : jetzt.getUTCFullYear();
+  const heute = Date.UTC(jetzt.getUTCFullYear(), jetzt.getUTCMonth(), jetzt.getUTCDate());
+  const bau = (j: number) => new Date(Date.UTC(j, monat - 1, tag));
+  let d = bau(jahr);
+  if (!m[3] && d.getTime() < heute) { jahr += 1; d = bau(jahr); }
+  if (d.getUTCMonth() !== monat - 1 || d.getUTCDate() !== tag) return '';
+  return d.toISOString().slice(0, 10);
+}
+
 // ---------------------------------------------------------------- /mute Name [Dauer]
 export const MUTE_USAGE = '/mute Name [Dauer], z. B. /mute Lena 10m · /mute Lena aus';
 const DAUER = /^(\d{1,4})\s*(m|min|h|d|t)?$/i;

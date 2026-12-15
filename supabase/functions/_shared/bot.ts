@@ -3,7 +3,7 @@
 // die Node-Tests reichen eine Attrappe hinein. Läuft unter Deno und Node.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BefehlFehler, RANG, bisText, eventParsen, botFinden, befehlLesen, muteParsen, sekundenText, stickerParsen, umfrageParsen, wuerfelParsen,
+  BefehlFehler, RANG, bisText, datumIso, eventParsen, botFinden, befehlLesen, muteParsen, sekundenText, stickerParsen, umfrageParsen, wuerfelParsen,
   type BotZeile, type Person, type Rolle,
 } from './befehle.ts';
 
@@ -34,6 +34,8 @@ export interface BotDb {
   nachrichtEinfuegen(m: BotNachricht): Promise<void>;
   stummSetzen(zielId: string, bis: Date | null, vonId: string): Promise<void>;
   einstellung(key: 'sticker_pause_s' | 'sticker_upload_members'): Promise<unknown>;
+  /** Termin in WerMachtWas anlegen (Mitmach-Liste); liefert die Kennungen für die Karte im Chat */
+  termin(t: { titel: string; datumIso: string; aufgaben: { what: string; capacity: number | null }[] }): Promise<{ list_id: string; items: string[]; url: string }>;
   einstellungSetzen(key: 'sticker_pause_s' | 'sticker_upload_members', value: number | boolean, vonId: string): Promise<void>;
 }
 
@@ -122,7 +124,8 @@ export async function ausfuehren(
 
     case 'event': {
       const e = eventParsen(gelesen.rest);
-      return posten({ kind: 'poll', body: e.title, payload: { question: e.title, options: e.options, max: e.max, datum: e.datum, event: true, anonymous: false } });
+      const t = await db.termin({ titel: e.title, datumIso: datumIso(e.datum, jetzt()), aufgaben: e.options.map((what, i) => ({ what, capacity: e.max[i] })) });
+      return posten({ kind: 'poll', body: e.title, payload: { question: e.title, options: e.options, max: e.max, datum: e.datum, event: true, wmw: { list_id: t.list_id, items: t.items, url: t.url }, anonymous: false } });
     }
 
     case 'mute': {

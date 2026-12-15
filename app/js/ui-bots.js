@@ -36,41 +36,50 @@ export function umfrageKnoten(msg) {
   ]);
 }
 
-/** Termin (/event): Titel, Datum und Aufgaben – wer macht was. „Ich mach das“ übernimmt, nochmal tippen gibt ab. */
+/** Termin (/event): Titel, Datum und Aufgaben – wer macht was. Die Liste lebt in WerMachtWas; „Ich mach das“ trägt dort ein. */
 export function eventKnoten(msg) {
   const p = msg.payload ?? {};
   const optionen = Array.isArray(p.options) ? p.options : [];
   const max = Array.isArray(p.max) ? p.max : [];
-  const alle = chat.zusagenVon(msg.id);
+  const stand = chat.terminStand(msg.id);
   const zeilen = optionen.map((text, i) => {
-    const leute = alle.filter((z) => z.option === i).map((z) => z.user);
-    const ich = leute.includes(chat.state.meId);
+    const leute = stand?.items?.[p.wmw?.items?.[i]] ?? [];
+    const ich = leute.some((s) => s.ich);
     const grenze = max[i] ?? null;
     const voll = grenze !== null && leute.length >= grenze;
-    const namen = leute.map((u) => chat.person(u)?.display_name ?? 'Unbekannt');
     const zahl = grenze !== null ? `${leute.length} von ${grenze}` : String(leute.length);
+    const namen = leute.length
+      ? leute.flatMap((s, k) => [k ? ', ' : '', el('span', { class: 'event__name' }, [s.name, s.verified ? el('span', { class: 'event__haken', title: 'Über den Schulplaner bestätigt', 'aria-label': 'bestätigt', text: ' ✓' }) : null])])
+      : ['noch niemand'];
     return el('li', { class: 'event__aufgabe' }, [
       el('div', { class: 'event__text' }, [
         el('strong', { text }),
-        el('small', { class: 'event__namen', text: namen.length ? `${zahl} · ${namen.join(', ')}` : `${zahl} · noch niemand` }),
+        el('small', { class: 'event__namen' }, [`${zahl} · `, ...namen]),
       ]),
       el('button', {
-        class: `event__knopf${ich ? ' event__knopf--ich' : ''}`, type: 'button', 'aria-pressed': String(ich), disabled: voll && !ich,
+        class: `event__knopf${ich ? ' event__knopf--ich' : ''}`, type: 'button', 'aria-pressed': String(ich), disabled: !stand || (voll && !ich),
         'aria-label': `${text}: ${ich ? 'abgeben' : voll ? 'schon voll' : 'ich mach das'}`,
         text: ich ? 'Abgeben' : voll ? 'Voll' : 'Ich mach das',
-        onclick: async () => {
+        onclick: async (e) => {
+          const knopf = e.currentTarget;
           haptik('tipp');
-          try { await chat.aufgabeUmschalten(msg, i); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+          knopf.disabled = true;
+          try { await chat.aufgabeUmschalten(msg, i); } catch (err) { haptik('fehler'); toast(err.message, 'fehler'); knopf.disabled = false; }
         },
       }),
     ]);
   });
   const von = chat.person(p.by)?.display_name;
+  const url = typeof p.wmw?.url === 'string' && /^https:\/\//.test(p.wmw.url) ? p.wmw.url : null;
   return el('div', { class: 'umfrage event' }, [
     el('small', { class: 'event__art', text: p.datum ? `Termin · ${p.datum}` : 'Termin' }),
     el('strong', { class: 'umfrage__frage', text: p.question ?? msg.body ?? 'Termin' }),
     el('ul', { class: 'event__liste', 'aria-label': 'Aufgaben' }, zeilen),
-    el('small', { class: 'umfrage__meta', text: `Wer macht was${von ? ` · von ${von}` : ''}` }),
+    el('small', { class: 'umfrage__meta' }, [
+      `Wer macht was${von ? ` · von ${von}` : ''}`,
+      url ? ' · ' : null,
+      url ? el('a', { class: 'link', href: url, target: '_blank', rel: 'noopener noreferrer', text: 'Zur Liste in WerMachtWas', onclick: (e) => e.stopPropagation() }) : null,
+    ]),
   ]);
 }
 

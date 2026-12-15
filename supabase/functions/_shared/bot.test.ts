@@ -121,3 +121,13 @@ test('Event: Titel, Datum, Aufgaben mit Höchstzahl, Fehler', async () => {
   assert.throws(() => eventParsen('Nur Titel'), BefehlFehler);
   assert.throws(() => eventParsen('A | x | x'), BefehlFehler);
 });
+
+test('Event: Datum für WerMachtWas', async () => {
+  const { datumIso } = await import('./befehle.ts');
+  const jetzt = new Date('2026-12-15T10:00:00Z');
+  assert.equal(datumIso('12.3.', jetzt), '2027-03-12'); // schon vorbei → nächstes Jahr
+  assert.equal(datumIso('20.12.', jetzt), '2026-12-20');
+  assert.equal(datumIso('1.3.2028 10:30 Uhr', jetzt), '2028-03-01');
+  assert.equal(datumIso('31.2.', jetzt), '');
+  assert.equal(datumIso(null, jetzt), '');
+});

@@ -143,6 +143,31 @@ try {
   assert.equal(await ev.locator('article.nachricht--erwaehnt').count(), 1, 'nur die Nachricht, in der ich erwähnt werde');
   await foto(z.page, 'bots-erwaehnung');
   ok('@-Erwähnungen: Liste an der Schreibmarke, Einfügen, Hervorhebung, Markierung der Nachricht an mich');
+
+  // Termin-Karte (Liste in WerMachtWas): Stand kommt von der Funktion „event“, Eintragen ruft sie auf
+  const stand = { geloescht: false, items: { 'it-1': [{ name: 'Lena', verified: true, ich: false }], 'it-2': [] } };
+  const eaufrufe = [];
+  await z.page.route('**/functions/v1/event', async (route) => {
+    const body = route.request().postDataJSON();
+    eaufrufe.push(body);
+    if (body.aktion === 'set') stand.items['it-2'] = body.join ? [{ name: 'Emanuel', verified: true, ich: true }] : [];
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify({ stand: { 'm-ev': stand } }) });
+  });
+  const ev1 = { id: 'm-ev', channel_id: 'c-allgemein', author_id: null, bot_slug: 'event', kind: 'poll', body: 'Frühstück', reply_to: null, payload: { by: '00000000-0000-0000-0000-000000000003', question: 'Frühstück', datum: '12.3.', options: ['Kuchen', 'Getränke'], max: [1, null], event: true, wmw: { list_id: 'l-1', items: ['it-1', 'it-2'], url: 'https://scharfzahn.github.io/WerMachtWas/klasse8t' } }, tally: {}, created_at: new Date().toISOString(), edited_at: null, deleted_at: null, deleted_by: null };
+  b2.nachrichten.push(ev1); b2.push('messages', 'INSERT', ev1);
+  const karte = ev.locator('.event', { hasText: 'Frühstück' });
+  await karte.waitFor();
+  await karte.getByText('Lena').waitFor();
+  await karte.locator('.event__haken').waitFor();
+  assert.equal(await karte.getByRole('button', { name: /Kuchen: schon voll/ }).isDisabled(), true, 'Kuchen ist voll');
+  await karte.getByRole('link', { name: /WerMachtWas/ }).waitFor();
+  await karte.getByRole('button', { name: /Getränke: ich mach das/ }).click();
+  await karte.getByRole('button', { name: /Getränke: abgeben/ }).waitFor();
+  assert.deepEqual(eaufrufe.at(-1), { aktion: 'set', id: 'm-ev', option: 1, join: true });
+  await karte.getByRole('button', { name: /Getränke: abgeben/ }).click();
+  await karte.getByRole('button', { name: /Getränke: ich mach das/ }).waitFor();
+  await foto(z.page, 'bots-event');
+  ok('Termin-Karte: Namen mit ✓ aus WerMachtWas, volle Aufgabe gesperrt, eintragen und abgeben, Link zur Liste');
   await z.ctx.close();
 } catch (e) {
   fehler = 1;

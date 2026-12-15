@@ -268,26 +268,6 @@ begin
   perform t.root();
 end $$;
 
-\echo === Termine (/event) ===
-do $$
-declare eid uuid;
-begin
-  perform t.service();
-  insert into public.messages (channel_id, author_id, bot_slug, kind, body, payload)
-    values (t.ch_all(), null, 'event', 'poll', 'Frühstück', '{"question":"Frühstück","options":["Kuchen","Getränke"],"max":[1,null],"event":true}') returning id into eid;
-  perform t.login('a0000000-0000-0000-0000-000000000003');
-  perform t.eq('Aufgabe übernehmen', public.event_toggle(eid, 0::smallint), true);
-  perform t.eq('Mehrere Aufgaben je Person', public.event_toggle(eid, 1::smallint), true);
-  perform t.login('a0000000-0000-0000-0000-000000000004');
-  perform t.fails('Höchstzahl gilt', format('select public.event_toggle(%L, 0::smallint)', eid), 'voll');
-  perform t.eq('Alle Kanal-Leser sehen die Namen', (select count(*) from public.event_signups where message_id = eid), 2::bigint);
-  perform t.fails('Direkt eintragen verboten',
-    format('insert into public.event_signups (message_id, option_index, user_id) values (%L, 1, auth.uid())', eid), 'permission denied');
-  perform t.login('a0000000-0000-0000-0000-000000000003');
-  perform t.eq('Nochmal tippen = abgeben', public.event_toggle(eid, 0::smallint), false);
-  perform t.root();
-end $$;
-
 \echo === Umfragen, Reaktionen, Unread ===
 do $$
 declare pid uuid; aid uuid; mid uuid;

@@ -710,6 +710,7 @@ select.feld { appearance: auto; }
 .event__aufgabe { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--primaer) 7%, var(--flaeche)); }
 .event__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .event__namen { color: var(--text-2); overflow-wrap: anywhere; }
+.event__haken { color: var(--ok); font-weight: 700; }
 .event__knopf { flex: none; min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; cursor: pointer; font: inherit; font-size: .85rem; font-weight: 700; color: #fff; background: var(--primaer); transition: transform .12s var(--ease); }
 .event__knopf:active { transform: scale(.94); }
 .event__knopf--ich { color: var(--text); background: var(--flaeche-2); }
