@@ -439,6 +439,11 @@ export function chatStarten(wurzel, { beiKonto }) {
         : msg.kind === 'poll' ? (msg.payload?.event ? eventKnoten(msg) : umfrageKnoten(msg))
         : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
     if (msg.kind === 'text' && !msg.lokal && !geloescht && !msg.bot_slug && msg.body) inhalt.push(vorschauKarte(msg.body));
+    const dank = !msg.lokal && !geloescht ? chat.auraAn(msg.id) : null;
+    if (dank) {
+      const ichGebe = dank.giver === chat.state.meId;
+      inhalt.push(el('div', { class: 'aura-hinweis' }, [icon('stern'), ichGebe ? ` Aura für ${chat.person(dank.receiver)?.display_name ?? 'jemanden'}` : ` +1 Aura von ${chat.person(dank.giver)?.display_name ?? 'jemandem'}`]));
+    }
     if (!msg.lokal) inhalt.push(zaehlerKnoten(msg, kanal));
     if (msg.lokal) {
       inhalt.push(el('div', { class: 'lokal-hinweis' }, [
@@ -792,6 +797,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (art === 'tippen' && ansicht && d?.kanalId === kanal?.id) tipptZeigen();
     if (art === 'pins' && ansicht) { pinsZeigen(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
     if ((art === 'stimmen') && ansicht?.geladen) zeichneVerlauf();
+    if (art === 'aura' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'badges' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'sticker' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'nachricht' && ansicht?.geladen) {

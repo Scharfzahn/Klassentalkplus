@@ -702,6 +702,7 @@ declare
   m_b uuid; m_b2 uuid; m_b3 uuid; m_c uuid; m_bot uuid;
 begin
   perform t.root();
+  delete from public.aura_gifts; -- Danke-Nachrichten aus früheren Testabschnitten haben schon automatisch Aura vergeben
   select id into m_b from public.messages where author_id = berta::uuid and deleted_at is null and channel_id in (select id from public.channels where min_read_role = 'member') order by id limit 1;
   select id into m_c from public.messages where author_id = carla::uuid and deleted_at is null and channel_id in (select id from public.channels where min_read_role = 'member') limit 1;
   select id into m_bot from public.messages where author_id is null and deleted_at is null limit 1;
@@ -758,6 +759,59 @@ begin
   delete from public.profile_badges;
 end $$;
 
+\echo === Aura automatisch (Danke-Erkennung) ===
+do $$
+declare
+  admin constant text := 'a0000000-0000-0000-0000-000000000001';
+  mod   constant text := 'a0000000-0000-0000-0000-000000000002';
+  berta constant text := 'a0000000-0000-0000-0000-000000000003';
+  carla constant text := 'a0000000-0000-0000-0000-000000000004';
+  k uuid; frage uuid; antw uuid; n0 bigint;
+begin
+  perform t.root();
+  delete from public.aura_gifts;
+  select id into k from public.channels where min_read_role = 'member' and min_write_role = 'member' order by position limit 1;
+  insert into public.messages (channel_id, author_id, kind, body) values (k, berta::uuid, 'text', 'Hier die Lösung: 42') returning id into frage;
+
+  perform t.login(carla::uuid);
+  insert into public.messages (channel_id, body, reply_to) values (k, 'Danke dir!', frage);
+  perform t.eq('Danke als Antwort gibt der beantworteten Person Aura', (select count(*) from public.aura_gifts where receiver_id = berta::uuid and giver_id = carla::uuid and message_id = frage), 1::bigint);
+  perform t.eq('Die Dankes-Nachricht ist vermerkt', (select count(*) from public.aura_gifts where thanks_id is not null), 1::bigint);
+  insert into public.messages (channel_id, body, reply_to) values (k, 'thx nochmal', frage);
+  perform t.eq('Nicht doppelt für dieselbe Nachricht', (select count(*) from public.aura_gifts), 1::bigint);
+
+  insert into public.messages (channel_id, body) values (k, 'Danke, das war gut');
+  perform t.eq('Danke ohne Antwort und ohne @ gibt nichts', (select count(*) from public.aura_gifts), 1::bigint);
+  insert into public.messages (channel_id, body) values (k, 'Ich bin dankbar, aber ohne Dank-Wort in der Antwort');
+  insert into public.messages (channel_id, body, reply_to) values (k, 'Das ist ein Hinweis zu deiner Antwort', frage);
+  perform t.eq('Normale Antworten geben nichts', (select count(*) from public.aura_gifts), 1::bigint);
+
+  perform t.root(); perform set_config('session_replication_role', 'replica', true);
+  update public.messages set created_at = now() - interval '1 hour' where author_id in ('a0000000-0000-0000-0000-000000000004'::uuid) and created_at >= now() - interval '1 minute';
+  perform set_config('session_replication_role', 'origin', true); perform t.login(carla::uuid);
+  insert into public.messages (channel_id, body) values (k, 'Danke @Berta, super!');
+  perform t.eq('Danke mit @Name gibt der erwähnten Person Aura', (select count(*) from public.aura_gifts where receiver_id = berta::uuid), 2::bigint);
+  insert into public.messages (channel_id, body) values (k, 'Danke @Carla');
+  perform t.eq('Nie an sich selbst', (select count(*) from public.aura_gifts where receiver_id = carla::uuid), 0::bigint);
+  perform t.root(); perform set_config('session_replication_role', 'replica', true);
+  update public.messages set created_at = now() - interval '1 hour' where author_id in ('a0000000-0000-0000-0000-000000000004'::uuid) and created_at >= now() - interval '1 minute';
+  perform set_config('session_replication_role', 'origin', true); perform t.login(carla::uuid);
+  insert into public.messages (channel_id, body) values (k, 'Danke @Berta noch einmal');
+  perform t.eq('Höchstens 2 je Person und Tag – die Nachricht geht trotzdem durch', (select count(*) from public.messages where body = 'Danke @Berta noch einmal'), 1::bigint);
+  perform t.eq('… ohne weitere Aura', (select count(*) from public.aura_gifts where receiver_id = berta::uuid), 2::bigint);
+  insert into public.messages (channel_id, body) values (k, 'Danke ' || repeat('x', 130) || ' @Berta');
+  perform t.eq('Lange Nachrichten zählen nicht als Danke', (select count(*) from public.aura_gifts where receiver_id = berta::uuid), 2::bigint);
+
+  perform t.root(); perform set_config('session_replication_role', 'replica', true);
+  update public.messages set created_at = now() - interval '1 hour' where author_id = mod::uuid and created_at >= now() - interval '1 minute';
+  perform set_config('session_replication_role', 'origin', true);
+  perform t.login(mod::uuid);
+  insert into public.messages (channel_id, body, reply_to) values (k, 'VIELEN DANK', frage);
+  perform t.eq('Groß-/Kleinschreibung egal, andere Person', (select count(*) from public.aura_gifts where giver_id = mod::uuid and receiver_id = berta::uuid), 1::bigint);
+  perform t.root();
+  delete from public.aura_gifts;
+end $$;
+
 \echo === Datenschutz: Export und Löschen ===
 do $$
 declare j jsonb; mid uuid;
@@ -776,6 +830,18 @@ begin
     (select count(*) from public.message_reads where user_id = 'a0000000-0000-0000-0000-000000000003')
     + (select count(*) from public.push_subscriptions where user_id = 'a0000000-0000-0000-0000-000000000003')
     + (select count(*) from public.channel_reads where user_id = 'a0000000-0000-0000-0000-000000000003'), 0::bigint);
+end $$;
+
+\echo == Badge-Farben (Migration 0018)
+do $$ begin
+  perform t.eq('Badges nur Magenta/Türkis',
+    (select count(*) from public.badges where color in ('magenta', 'tuerkis')), (select count(*) from public.badges));
+  begin
+    insert into public.badges (key, name, icon, color) values ('farbe_test', 'x', 'stern', 'neon');
+    raise exception 'ungültige Farbe wurde akzeptiert';
+  exception when check_violation then null; end;
+  insert into public.badges (key, name, icon, color) values ('farbe_test', 'x', 'stern', 'magenta');
+  delete from public.badges where key = 'farbe_test';
 end $$;
 
 \echo

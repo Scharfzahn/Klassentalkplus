@@ -273,6 +273,25 @@ try {
     ok('Aura: Danke sagen, nicht für eigene/doppelt, Summe im Profil');
     await ctx.close();
   }
+
+  // 10) Aura durch Danke-Erkennung (Datenbank-Trigger): Hinweis „Aura für …“ / „+1 Aura von …“ unter der Dankes-Nachricht, live nachgeführt
+  {
+    const b = daten();
+    const meine = b.nachrichten.find((m) => m.body === 'Ich auch, bin um 15 Uhr da.');
+    const seite = b.nachrichten.find((m) => m.body.startsWith('Seite 42'));
+    b.aura = [{ giver_id: EMANUEL.id, receiver_id: NOAH.id, message_id: 'm-6', thanks_id: seite.id }]; // Emanuel hat mir mit „Seite 42 …“ gedankt
+    const { ctx, page } = await oeffnen(b, { breit: true });
+    await kanal(page);
+    await blase(page, 'Seite 42, Aufgabe 3 bis 5').getByText('+1 Aura von Emanuel').waitFor();
+    assert.equal(await blase(page, 'Ich auch, bin um 15 Uhr da.').getByText(/Aura/).count(), 0, 'noch kein Hinweis an meiner Nachricht');
+    // jetzt schreibt ein Trigger Aura für meine Nachricht („Ich auch …“ dankt Lena): live per Echtzeit
+    b.aura.push({ giver_id: NOAH.id, receiver_id: LENA.id, message_id: 'm-2', thanks_id: meine.id });
+    b.push('aura_gifts', 'INSERT', b.aura.at(-1));
+    await blase(page, 'Ich auch, bin um 15 Uhr da.').getByText('Aura für Lena').waitFor();
+    await foto(page, 'werkzeuge-aura-erkannt');
+    ok('Aura-Erkennung: Hinweis unter der Dankes-Nachricht für Gebende und Empfangende, live');
+    await ctx.close();
+  }
 } catch (e) {
   fehler = 1;
   console.error(e);

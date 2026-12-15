@@ -31,6 +31,7 @@ export const state = {
   traeger: new Map(),       // Person-ID → Liste von Badge-Schlüsseln (Tabelle profile_badges)
   aura: new Map(),          // Personen-ID → Aura-Summe (Funktion aura_totals, Migration 0016)
   auraGegeben: new Set(),   // Nachrichten-IDs, für die ich mich schon bedankt habe
+  auraDanke: new Map(),     // Dankes-Nachricht-ID → { giver, receiver } (nur Geschenke, an denen ich beteiligt bin)
   pins: new Map(),          // Kanal-ID → [{ message_id, pinned_at }] angepinnte Nachrichten (Tabelle pins, Migration 0015)
 };
 
@@ -216,13 +217,17 @@ export function linkVorschau(url) {
 export async function ladeAura() {
   const [t, g] = await Promise.all([
     sb.rpc('aura_totals'),
-    sb.from('aura_gifts').select('message_id').eq('giver_id', state.meId ?? ''),
+    sb.from('aura_gifts').select('message_id, thanks_id, giver_id, receiver_id'), // die Datenbank liefert nur meine (gegeben oder bekommen)
   ]);
   state.aura = t.error ? new Map() : new Map(t.data.map((z) => [z.profile_id, Number(z.n)]));
-  state.auraGegeben = g.error ? new Set() : new Set(g.data.map((z) => z.message_id));
+  const rows = g.error ? [] : g.data;
+  state.auraGegeben = new Set(rows.filter((z) => z.giver_id === state.meId).map((z) => z.message_id));
+  state.auraDanke = new Map(rows.filter((z) => z.thanks_id).map((z) => [z.thanks_id, { giver: z.giver_id, receiver: z.receiver_id }]));
   melden('aura');
 }
 export const auraVon = (id) => state.aura.get(id) ?? 0;
+/** Hat diese Nachricht (als Dankes-Nachricht) Aura vergeben? → { giver, receiver } oder null (nur für Beteiligte sichtbar). */
+export const auraAn = (msgId) => state.auraDanke.get(msgId) ?? null;
 /** Darf ich mich für diese Nachricht bedanken? (nicht eigene, nicht vom Bot, nicht doppelt) */
 export const kannAuraGeben = (msg) => !!msg && !!msg.author_id && msg.author_id !== state.meId && !msg.deleted_at && !msg.lokal && !state.auraGegeben.has(msg.id);
 /** „Danke“: der Autorin/dem Autor der Nachricht +1 Aura (Regeln prüft die Datenbank). */
@@ -929,7 +934,7 @@ export function stoppen() {
   ausstehend = null;
   aktiv = null;
   vorschauen.clear();
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), auraDanke: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();
   termine.clear();

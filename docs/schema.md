@@ -155,3 +155,9 @@ Tabelle `pins (message_id, channel_id, pinned_by, pinned_at)`: lesen darf, wer d
 
 ## Aura (Migration 0016)
 Tabelle `aura_gifts (giver_id, receiver_id, message_id, created_at)`, nur über `give_aura(msg)` schreibbar. Sehen dürfen nur Geberin/Geber und Empfängerin/Empfänger; die Summen je Person liefert `aura_totals()` (keine Rangliste in der App). Regeln: nicht an sich selbst oder Bots, einmal je Nachricht, höchstens 5 je 24 h, höchstens 2 je Person und 24 h. Badges `aura_10` („Hilfsbereit“) und `aura_50` („Aura-Meister“) werden in `give_aura` automatisch vergeben. Bei gelöschten Konten oder Nachrichten verschwinden die Geschenke (on delete cascade), die Summe sinkt dann entsprechend.
+
+## Aura automatisch (Migration 0017)
+`aura_gifts.thanks_id` verweist auf die Dankes-Nachricht. Der Trigger `messages_aura_after_insert` (`private.aura_aus_text()`) erkennt „danke“, „thx“, „thanks“, „merci“ … in Textnachrichten bis 120 Zeichen: als Antwort auf eine Nachricht geht die Aura an deren Autor, sonst an die per `@Name` erwähnte Person. Dieselben Grenzen wie bei `give_aura` (nicht selbst/Bots, einmal je Quelle, höchstens 5 je 24 h, höchstens 2 je Person und 24 h) – bei Verstoß passiert still nichts, das Senden schlägt nie fehl. `give_aura` („Danke sagen“ im Aktionsblatt) bleibt daneben bestehen.
+
+## Badge-Farben (Migration 0018)
+`badges.color` kennt zusätzlich `magenta` und `tuerkis`; die festen Badges sind abwechselnd magenta/türkis. Die alten Farbwörter bleiben gültig.

@@ -1,5 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#5865f2"/>
-  <path d="M146 130h220a52 52 0 0 1 52 52v110a52 52 0 0 1-52 52H248l-72 62v-62h-30a52 52 0 0 1-52-52V182a52 52 0 0 1 52-52z" fill="#fff"/>
-  <path d="M256 190v104M204 242h104" stroke="#5865f2" stroke-width="30" stroke-linecap="round" fill="none"/>
+  <defs>
+    <linearGradient id="hg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14b8a6"/>
+      <stop offset=".5" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#312e81"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#hg)"/>
+  <!-- weiße Sprechblase hinten, Schwanz unten links -->
+  <path d="M170 122h132a46 46 0 0 1 46 46v100a46 46 0 0 1-46 46H236l-70 56 8-58a46 46 0 0 1-44-44V168a46 46 0 0 1 46-46z" fill="#fff"/>
+  <g fill="#14a0a0"><circle cx="190" cy="204" r="14"/><circle cx="236" cy="204" r="14"/><circle cx="282" cy="204" r="14"/></g>
+  <!-- Mint-Blase vorn mit Plus, Schwanz unten rechts -->
+  <path d="M264 262h108a46 46 0 0 1 46 46v28a46 46 0 0 1-46 46h-8l-4 2 44 46-86-34h-54a46 46 0 0 1-46-46v-42a46 46 0 0 1 46-46z" fill="#5eead4"/>
+  <path d="M318 296v62M287 327h62" stroke="#0b1730" stroke-width="18" stroke-linecap="round" fill="none"/>
 </svg>

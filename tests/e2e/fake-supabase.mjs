@@ -10,7 +10,7 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
   const b = {
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [], badge: [] },
     badges: [],            // Tabelle badges (Migration 0012); leer = Migration noch nicht eingespielt → die App läuft ohne Badges
-    aura: [],              // Tabelle aura_gifts (Migration 0016): { giver_id, receiver_id, message_id }
+    aura: [],              // Tabelle aura_gifts (Migrationen 0016/0017): { giver_id, receiver_id, message_id, thanks_id? }
     pins: [],              // Tabelle pins (Migration 0015): { message_id, channel_id, pinned_at }
     profilBadges: [],      // Tabelle profile_badges: { profile_id, badge_key }
     bots: [                // Tabelle bots (Migrationen 0001 und 0009)
