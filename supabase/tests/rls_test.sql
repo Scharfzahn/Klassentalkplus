@@ -692,6 +692,72 @@ begin
   perform t.root();
 end $$;
 
+\echo === Aura ===
+do $$
+declare
+  admin constant text := 'a0000000-0000-0000-0000-000000000001';
+  mod   constant text := 'a0000000-0000-0000-0000-000000000002';
+  berta constant text := 'a0000000-0000-0000-0000-000000000003';
+  carla constant text := 'a0000000-0000-0000-0000-000000000004';
+  m_b uuid; m_b2 uuid; m_b3 uuid; m_c uuid; m_bot uuid;
+begin
+  perform t.root();
+  select id into m_b from public.messages where author_id = berta::uuid and deleted_at is null and channel_id in (select id from public.channels where min_read_role = 'member') order by id limit 1;
+  select id into m_c from public.messages where author_id = carla::uuid and deleted_at is null and channel_id in (select id from public.channels where min_read_role = 'member') limit 1;
+  select id into m_bot from public.messages where author_id is null and deleted_at is null limit 1;
+  -- zusätzliche Nachrichten von Berta für die Limits
+  insert into public.messages (channel_id, author_id, kind, body) select channel_id, berta::uuid, 'text', 'Aura-Test 2' from public.messages where id = m_b returning id into m_b2;
+  insert into public.messages (channel_id, author_id, kind, body) select channel_id, berta::uuid, 'text', 'Aura-Test 3' from public.messages where id = m_b returning id into m_b3;
+
+  perform t.login(carla::uuid);
+  perform public.give_aura(m_b);
+  perform t.eq('Aura vergeben', (select count(*) from public.aura_gifts where receiver_id = berta::uuid), 1::bigint);
+  perform t.fails('Nicht zweimal für dieselbe Nachricht', format('select public.give_aura(%L)', m_b), 'schon bedankt');
+  perform t.fails('Nicht an sich selbst', format('select public.give_aura(%L)', m_c), 'selbst');
+  perform public.give_aura(m_b2);
+  perform t.fails('Höchstens 2 je Person und Tag', format('select public.give_aura(%L)', m_b3), 'zweimal');
+  perform t.fails('Unbekannte Nachricht abgelehnt', 'select public.give_aura(gen_random_uuid())', 'nicht gefunden');
+  if m_bot is not null then perform t.fails('Nicht an Bots/ohne Autor', format('select public.give_aura(%L)', m_bot), 'nicht gefunden'); end if;
+  perform t.fails('Direktes Einfügen verboten', format('insert into public.aura_gifts (giver_id, receiver_id, message_id) values (%L, %L, %L)', carla, berta, m_b3), 'permission denied');
+  perform t.eq('Geberin sieht ihre Geschenke', (select count(*) from public.aura_gifts), 2::bigint);
+
+  perform t.login(berta::uuid);
+  perform t.eq('Empfängerin sieht ihre Geschenke', (select count(*) from public.aura_gifts), 2::bigint);
+  perform t.eq('Summen für alle abfragbar', (select n from public.aura_totals() where profile_id = berta::uuid), 2::bigint);
+  perform t.login(mod::uuid);
+  perform t.eq('Unbeteiligte sehen keine Geschenke', (select count(*) from public.aura_gifts), 0::bigint);
+  perform t.eq('… aber die Summe', (select n from public.aura_totals() where profile_id = berta::uuid), 2::bigint);
+
+  -- Tageslimit: höchstens 5 je Geber in 24 h
+  perform t.root();
+  insert into public.messages (channel_id, author_id, kind, body)
+    select (select channel_id from public.messages where id = m_b), carla::uuid, 'text', 'Aura-Limit ' || g from generate_series(1, 6) g;
+  insert into public.aura_gifts (giver_id, receiver_id, message_id)
+    select admin::uuid, carla::uuid, id from public.messages where body like 'Aura-Limit %' and body <> 'Aura-Limit 6';
+  perform t.login(admin::uuid);
+  perform t.fails('Höchstens 5 Aura je Tag', format('select public.give_aura(%L)', (select id from public.messages where body = 'Aura-Limit 6')), 'schon 5 Aura');
+
+  -- Badge „Hilfsbereit“ ab 10 Aura (automatisch), 50 → „Aura-Meister“ später
+  perform t.root();
+  perform set_config('session_replication_role', 'replica', true); -- Tempolimit-Trigger für diese Testdaten überspringen
+  insert into public.messages (channel_id, author_id, kind, body)
+    select (select channel_id from public.messages where id = m_b), berta::uuid, 'text', 'Aura-Badge ' || g from generate_series(1, 8) g;
+  perform set_config('session_replication_role', 'origin', true);
+  insert into public.aura_gifts (giver_id, receiver_id, message_id, created_at)
+    select carla::uuid, berta::uuid, id, now() - interval '3 days' from public.messages where body like 'Aura-Badge %';
+  perform t.eq('Noch kein Badge unter 10 Aura', (select count(*) from public.profile_badges where profile_id = berta::uuid and badge_key = 'aura_10'), 0::bigint);
+  perform t.login(mod::uuid);
+  perform public.give_aura(m_b);
+  perform t.root();
+  perform t.eq('Badge „Hilfsbereit“ ab 10 Aura', (select count(*) from public.profile_badges where profile_id = berta::uuid and badge_key = 'aura_10'), 1::bigint);
+  perform t.eq('Kein „Aura-Meister“ unter 50', (select count(*) from public.profile_badges where profile_id = berta::uuid and badge_key = 'aura_50'), 0::bigint);
+  perform t.anon();
+  perform t.fails('Ohne Anmeldung keine Aura', 'select * from public.aura_totals()', 'permission denied');
+  perform t.root();
+  delete from public.aura_gifts;
+  delete from public.profile_badges;
+end $$;
+
 \echo === Datenschutz: Export und Löschen ===
 do $$
 declare j jsonb; mid uuid;

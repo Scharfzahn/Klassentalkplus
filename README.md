@@ -27,7 +27,7 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 ## Bedienung
 
 * **Wischen statt Gedrückthalten:** Eine Nachricht mit dem Finger **von rechts nach links** ziehen → „Gelesen von …“,
-  **von links nach rechts** ziehen → darauf antworten. Beides geht auch über das Aktionsblatt (Handy: Nachricht **gedrückt halten**; Maus: klicken; Tastatur: Enter). Dort stehen außerdem Weiterleiten, Anpinnen (Moderation/Admins) und Kopieren. Unter dem Eingabefeld steht „Lena schreibt …“, wenn andere tippen. Mit @alle (nur Moderation/Admins), @Moderation und @Admins meinst du ganze Gruppen. Oben im Kanal: Lupe = im Kanal suchen, Stecknadel = angepinnte Nachrichten.
+  **von links nach rechts** ziehen → darauf antworten. Beides geht auch über das Aktionsblatt (Handy: Nachricht **gedrückt halten**; Maus: klicken; Tastatur: Enter). Dort stehen außerdem Weiterleiten, Anpinnen (Moderation/Admins) und Kopieren. Unter dem Eingabefeld steht „Lena schreibt …“, wenn andere tippen. Mit @alle (nur Moderation/Admins), @Moderation und @Admins meinst du ganze Gruppen. **Aura:** Hat dir jemand geholfen, tippe (Handy: halte) die Nachricht und wähle „Danke sagen“. Die Person bekommt +1 Aura (Summe im Profil, ab 10 das Badge „Hilfsbereit“, ab 50 „Aura-Meister“). Grenzen: nicht an dich selbst, einmal je Nachricht, höchstens 5 am Tag, höchstens 2 je Person und Tag. Oben im Kanal: Lupe = im Kanal suchen, Stecknadel = angepinnte Nachrichten.
 * **Design:** flach, an Discord und WhatsApp angelehnt – graue Flächen, eine Akzentfarbe, keine Verläufe oder Leuchteffekte.
   Nachrichten sind Zeilen mit Avatar, Name und Uhrzeit; ab ca. 1180 px steht rechts eine Mitgliederspalte.
   Farben stehen als Variablen am Anfang von `app/css/style.css` (hell und dunkel).

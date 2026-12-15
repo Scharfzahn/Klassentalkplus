@@ -735,6 +735,12 @@ export function chatStarten(wurzel, { beiKonto }) {
         },
       });
     }
+    if (chat.kannAuraGeben(msg)) {
+      a.push({
+        text: 'Danke sagen (+1 Aura)', symbol: icon('stern'), ton: 'var(--ok)',
+        tu: async () => { try { await chat.auraGeben(msg); haptik('erfolg'); toast(`${autorName(msg)} bekommt +1 Aura. Danke fürs Bedanken!`, 'ok'); } catch (e) { toast(e.message, 'fehler'); haptik('fehler'); } },
+      });
+    }
     if (msg.kind === 'text' && msg.body && !msg.bot_slug && chat.state.kanaele.some((k) => chat.darfSchreiben(k))) {
       a.push({ text: 'Weiterleiten', symbol: icon('weiterleiten'), ton: 'var(--violett)', tu: () => weiterleitenBlatt(msg) });
     }

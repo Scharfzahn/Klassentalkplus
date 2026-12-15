@@ -29,6 +29,8 @@ export const state = {
   einstellungen: { sticker_pause_s: 0, sticker_upload_members: false }, // Tabelle app_settings (Migration 0008); ohne sie gelten diese vorsichtigen Standardwerte
   badges: [],              // Katalog der Abzeichen (Tabelle badges, Migration 0012)
   traeger: new Map(),       // Person-ID → Liste von Badge-Schlüsseln (Tabelle profile_badges)
+  aura: new Map(),          // Personen-ID → Aura-Summe (Funktion aura_totals, Migration 0016)
+  auraGegeben: new Set(),   // Nachrichten-IDs, für die ich mich schon bedankt habe
   pins: new Map(),          // Kanal-ID → [{ message_id, pinned_at }] angepinnte Nachrichten (Tabelle pins, Migration 0015)
 };
 
@@ -163,7 +165,7 @@ export async function stummSchalten(id, bis) {
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;
-  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins()]);
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins(), ladeAura()]);
   echtzeitStarten();
 }
 
@@ -207,6 +209,29 @@ export function linkVorschau(url) {
     vorschauen.set(url, z);
   }
   return z;
+}
+
+// ---------------------------------------------------------------- Aura („Danke“ für Hilfe)
+/** Aura-Summen laden; fehlt Migration 0016 noch, gibt es keine. */
+export async function ladeAura() {
+  const [t, g] = await Promise.all([
+    sb.rpc('aura_totals'),
+    sb.from('aura_gifts').select('message_id').eq('giver_id', state.meId ?? ''),
+  ]);
+  state.aura = t.error ? new Map() : new Map(t.data.map((z) => [z.profile_id, Number(z.n)]));
+  state.auraGegeben = g.error ? new Set() : new Set(g.data.map((z) => z.message_id));
+  melden('aura');
+}
+export const auraVon = (id) => state.aura.get(id) ?? 0;
+/** Darf ich mich für diese Nachricht bedanken? (nicht eigene, nicht vom Bot, nicht doppelt) */
+export const kannAuraGeben = (msg) => !!msg && !!msg.author_id && msg.author_id !== state.meId && !msg.deleted_at && !msg.lokal && !state.auraGegeben.has(msg.id);
+/** „Danke“: der Autorin/dem Autor der Nachricht +1 Aura (Regeln prüft die Datenbank). */
+export async function auraGeben(msg) {
+  const { error } = await sb.rpc('give_aura', { msg: msg.id });
+  if (error) throw new Error(/schon bedankt|selbst|Morgen|zweimal|nicht gefunden/.test(error.message) ? error.message : 'Das hat nicht geklappt.');
+  state.auraGegeben.add(msg.id);
+  state.aura.set(msg.author_id, auraVon(msg.author_id) + 1);
+  melden('aura');
 }
 
 // ---------------------------------------------------------------- Anpinnen, Suchen, Weiterleiten
@@ -872,6 +897,7 @@ function echtzeitStarten() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'stickers' }, () => ladeSticker())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profile_badges' }, () => ladeBadges())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'pins' }, () => ladePins())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'aura_gifts' }, () => ladeAura())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => ladeEinstellungen())
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') {
@@ -903,7 +929,7 @@ export function stoppen() {
   ausstehend = null;
   aktiv = null;
   vorschauen.clear();
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();
   termine.clear();

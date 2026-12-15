@@ -866,3 +866,6 @@ select.feld { appearance: auto; }
 .tippt { min-height: 0; height: 0; overflow: hidden; padding: 0 16px; font-size: .8rem; color: var(--text-2); font-style: italic; transition: height .15s var(--ease); }
 .tippt--an { height: 20px; }
 .erwaehnung--gruppe { font-weight: 700; }
+
+.profil__aura { display: inline-flex; align-items: center; gap: 3px; color: var(--ok); font-weight: 700; }
+.profil__aura .ico { width: 1em; height: 1em; }

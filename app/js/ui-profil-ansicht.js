@@ -136,6 +136,7 @@ export function profilOeffnen(id) {
             badgeSymbole(p.id, 6),
           ]),
           el('small', { class: `profil-rolle profil-rolle--${p.role}`, text: ROLLEN[p.role] ?? p.role }),
+          (chat.auraVon(p.id) > 0 || ich) && el('small', { class: 'profil__aura' }, [icon('stern'), ` ${chat.auraVon(p.id)} Aura`]),
           el('small', { class: sub.spiel ? 'profil__spiel' : null }, sub.knoten),
         ]),
       ]),
@@ -184,7 +185,7 @@ export function profilOeffnen(id) {
   });
   // Zeichnen erst, wenn sich etwas Sichtbares ändert; ein halb getipptes Bio-Feld darf dabei nicht verloren gehen.
   const neuZeichnen = () => { if (!inhalt.querySelector('textarea')) zeichne(); };
-  const abos = [status.beobachten(neuZeichnen), chat.beobachten((art) => { if (art === 'badges' || art === 'leute') neuZeichnen(); })];
+  const abos = [status.beobachten(neuZeichnen), chat.beobachten((art) => { if (art === 'badges' || art === 'leute' || art === 'aura') neuZeichnen(); })];
   zeichne();
   return zu;
 }

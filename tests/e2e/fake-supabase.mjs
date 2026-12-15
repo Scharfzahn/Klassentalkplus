@@ -10,6 +10,7 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
   const b = {
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [], badge: [] },
     badges: [],            // Tabelle badges (Migration 0012); leer = Migration noch nicht eingespielt → die App läuft ohne Badges
+    aura: [],              // Tabelle aura_gifts (Migration 0016): { giver_id, receiver_id, message_id }
     pins: [],              // Tabelle pins (Migration 0015): { message_id, channel_id, pinned_at }
     profilBadges: [],      // Tabelle profile_badges: { profile_id, badge_key }
     bots: [                // Tabelle bots (Migrationen 0001 und 0009)
@@ -456,6 +457,24 @@ export async function installieren(ctx, sbHost, b) {
         if (!b.profilBadges.some((x) => x.profile_id === target && x.badge_key === badge)) b.profilBadges.push({ profile_id: target, badge_key: badge });
       } else b.profilBadges = b.profilBadges.filter((x) => !(x.profile_id === target && x.badge_key === badge));
       b.push('profile_badges', 'INSERT', { profile_id: target, badge_key: badge });
+      return json(200, null);
+    }
+    if (u.pathname === '/rest/v1/aura_gifts' && req.method() === 'GET') return json(200, b.aura.filter((z) => z.giver_id === b.ich.id || z.receiver_id === b.ich.id).map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/rpc/aura_totals') {
+      const m = new Map();
+      for (const z of b.aura) m.set(z.receiver_id, (m.get(z.receiver_id) ?? 0) + 1);
+      return json(200, [...m].map(([profile_id, n]) => ({ profile_id, n })));
+    }
+    if (u.pathname === '/rest/v1/rpc/give_aura') {
+      const { msg } = req.postDataJSON();
+      b.aufrufe.aura = [...(b.aufrufe.aura ?? []), msg];
+      const m = b.nachrichten.find((x) => x.id === msg && !x.deleted_at);
+      if (!m || !m.author_id) return json(404, { code: 'P0002', message: 'Nachricht nicht gefunden.' });
+      if (m.author_id === b.ich.id) return json(400, { code: 'P0001', message: 'Du kannst dir selbst keine Aura geben.' });
+      if (b.aura.some((z) => z.giver_id === b.ich.id && z.message_id === msg)) return json(400, { code: 'P0001', message: 'Du hast dich für diese Nachricht schon bedankt.' });
+      if (b.aura.filter((z) => z.giver_id === b.ich.id).length >= 5) return json(400, { code: 'P0001', message: 'Heute hast du schon 5 Aura vergeben. Morgen wieder!' });
+      b.aura.push({ giver_id: b.ich.id, receiver_id: m.author_id, message_id: msg });
+      b.push('aura_gifts', 'INSERT', { giver_id: b.ich.id, receiver_id: m.author_id, message_id: msg });
       return json(200, null);
     }
     if (u.pathname === '/rest/v1/pins' && req.method() === 'GET') return json(200, b.pins.map((z) => spalten(z, auswahl)));
