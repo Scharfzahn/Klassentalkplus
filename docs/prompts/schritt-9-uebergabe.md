@@ -1,4 +1,4 @@
-# Übergabe für den nächsten Chat (Stand: Commit `1952ce3`, App-Version `kf-v21`)
+# Übergabe für den nächsten Chat (Stand: App-Version `kf-v21`)
 
 Kopiere alles unter dem Strich als erste Nachricht in den neuen Chat.
 
@@ -25,8 +25,8 @@ Chat, Rollen/Rechte (RLS), Status und Lesebestätigung, Sprachnachrichten, Stick
 `ndfbdzylcuvedkxkigjo`, Edge Functions `bot` v2 und `event` v1 live, Migration 0011 live, WerMachtWas-SQL `docs/wermachtwas/update-21-klassentalk-bruecke.sql` von Noah eingespielt).
 Noah hat bestätigt: `/event` **funktioniert jetzt** (das Secret war mit dem falschen Konto angelegt).
 
-## Schritt 9 (gemeinsamer Auftrag von Noah: „das ganze Zeugs, plus Bilder und Dateien“)
-Setze 9a bis 9d nacheinander um, jeden Teil einzeln mit Noah abstimmen, committen und berichten (README-Stand-Tabelle um „9“ ergänzen).
+## Schritt 9 (gemeinsamer Auftrag von Noah: „das ganze Zeugs, plus Bilder, Videos und Dateien“, dazu Profile mit Badges und Bio)
+Setze 9a bis 9e nacheinander um, jeden Teil einzeln mit Noah abstimmen, committen und berichten (README-Stand-Tabelle um „9“ ergänzen).
 
 ### 9a: Gedrückt halten statt Tippen für das Aktionsblatt (angefragt, noch nicht umgesetzt)
 Heute öffnet ein einfaches Tippen auf eine Nachricht das Aktionsblatt (Löschen usw.) – bei Karten wie dem Termin stört das.
@@ -43,24 +43,48 @@ Braucht: neue WerMachtWas-SQL `docs/wermachtwas/update-22-…sql` (z. B. `bridge
 WerMachtWas-SQL-Editor ein – als Codeblock im Chat geben), Parser (`_shared/befehle.ts`: Aufgaben optional), Edge Function `event` erweitern,
 Kartenvariante in `app/js/ui-bots.js`, Vorschläge in `chat.js`. Das Schema von WerMachtWas liegt lesbar unter `Scharfzahn/WerMachtWas` (per `add_repo` anhängen).
 
-### 9c: Bilder und Dateien senden und anzeigen (neu)
-Im Schema ist alles vorbereitet: `message_kind` kennt `image` und `file`, `messages.attachment_path`, privater Bucket `chat-files`
+### 9c: Bilder, Videos und Dateien senden und anzeigen (neu)
+Im Schema ist vieles vorbereitet: `message_kind` kennt `image` und `file`, `messages.attachment_path`, privater Bucket `chat-files`
 (10 MB; Bilder, Audio, PDF, Text, Office; Pfad `<autor-id>/<kanal-id>/<uuid>.<endung>`, signierte Links), Upload-Muster in `app/js/sprache.js`
-(wie Sprachnachrichten). Die Oberfläche kann es noch **nicht**. Vorschlag:
-* Büroklammer-Knopf (SVG-Icon, kein Emoji) in der Eingabe: Bild oder Datei wählen, auch Einfügen per Zwischenablage und Ziehen (breit).
+(wie Sprachnachrichten). **Videos fehlen noch**: `message_kind` hat kein `video` und der Bucket erlaubt keine `video/*`-Typen.
+Dafür neue Migration `0012_videos.sql` (`alter type … add value 'video'`, Bucket-Typen `video/mp4`, `video/webm`, `video/quicktime`, Größe z. B. 25 MB,
+Check-Constraints/RLS prüfen) – **erst nach Rückfrage mit konkretem „Ja“ einspielen**. Die Push-Migration (9d) wird dann `0013`. Die Oberfläche kann es noch **nicht**. Vorschlag:
+* Büroklammer-Knopf (SVG-Icon, kein Emoji) in der Eingabe: Bild, Video oder Datei wählen, auch Einfügen per Zwischenablage und Ziehen (breit).
 * Bilder vor dem Hochladen verkleinern (max. ca. 1600 px, JPEG/WebP), EXIF/GPS **entfernen** (Datenschutz); Fortschritt/Abbruch; Größen- und Typprüfung vor dem Senden.
+* Videos: im Browser nicht umkodieren; Größe/Typ prüfen, zu große mit klarer Meldung ablehnen; Vorschaubild aus dem ersten Frame (Canvas) vor dem Hochladen
+  als zweite Datei ablegen; Wiedergabe mit `<video controls playsinline preload="metadata">`, signierte Links erneuern, nie automatisch abspielen.
 * Anzeige: Bild als Vorschau in der Blase (Lazy-Load, signierte Links erneuern), Antippen öffnet eine Großansicht (Wischen/Esc zum Schließen, Fokusfalle);
   Dateien als Karte mit Symbol, Name, Größe und Download. Löschen wie bei Sprachnachrichten (Datei im Bucket mit löschen, `chat.js` ~615).
-* Rechte weiter nur per RLS (Rolle darf schreiben, Kanal lesbar); Stummgeschaltete dürfen nichts hochladen. Service-Worker: Bilder nicht dauerhaft cachen.
+* Rechte weiter nur per RLS (Rolle darf schreiben, Kanal lesbar); Stummgeschaltete dürfen nichts hochladen. Service-Worker: Bilder und Videos nicht dauerhaft cachen.
 * Test im nachgebauten Supabase (`tests/e2e/fake-supabase.mjs`: Storage-Upload/Signierung ergänzen), `tests/e2e/dateien.mjs` neu; RLS-Tests für den Bucket prüfen.
 
 ### 9d: Push-Benachrichtigungen (8c; Noah: „das Push machen wir danach“)
 Vorbild ist der Schulplaner (`Scharfzahn/Schulplaner-`: web-push, Service-Worker-Events `push`/`notificationclick`, Abos pro Gerät, Einstellungen je Konto).
 * Service-Worker `push` + `notificationclick`, Abo-Oberfläche in den Einstellungen (Schalter, pro Kanal/Erwähnungen), Tabelle für Abos und Einstellungen
-  (nächste freie Migration: `0012`), Edge Function zum Senden.
+  (nächste freie Migration nach 9c: `0013`), Edge Function zum Senden.
 * **VAPID-Schlüssel erzeugt der Server beim ersten Aufruf selbst** und legt sie in einer nur serverseitig lesbaren Tabelle ab – Noah muss nichts eingeben.
 * Auslöser: @-Erwähnung, neue Nachricht in Kanälen mit eingeschaltetem Push, optional Termin-Erinnerung. iPhone: nur als Home-Bildschirm-App (iOS ≥ 16.4) – in der Oberfläche erklären.
 * Datenschutz: keine Geräte-Kennungen über das Nötige hinaus, Abos beim Abmelden löschen. Nachrichtentext in der Push nur kurz oder neutral („Neue Nachricht in #Kanal“).
+
+### 9e: Profile, Badges, Bio und Rollenfarben (neu, Wunsch von Noah)
+* **Profil öffnen:** In der Mitgliederliste (`mitgliederListe` in `app/js/ui-status.js`, Blatt und Spalte) und beim Antippen von Avatar/Name in Nachrichten
+  öffnet ein Tipp auf die Person ein **Profilblatt** (neue Datei `app/js/ui-profil-ansicht.js`, bestehende `ui-profil.js` ist „Mein Konto“): großes Bild,
+  Name, Rolle, Status/Spiel, Badges, Bio, bei Admins/Moderation die schon vorhandenen Verwaltungsknöpfe (Rolle, Stummschalten aus `ui-admin.js` wiederverwenden).
+  Die Listeneinträge werden dafür echte `button`s (Tastatur, Screenreader-Beschriftung „Profil von …“).
+* **Bio:** Eigener Text in „Mein Konto“, bis ca. 300 Zeichen, mit **Markdown** (fett, kursiv, Links, Listen, Zitate, Code; **keine** Bilder/rohes HTML).
+  Sicher rendern: eigener kleiner Markdown-Parser ohne `innerHTML` (DOM-Knoten bauen, Links nur `http/https`, `rel="noopener noreferrer"`, `target="_blank"`),
+  mit Unit-Test inkl. XSS-Fällen. Spalte `profiles.bio text check (char_length(bio) <= 300)`; Schreiben nur für die eigene Zeile
+  (Spalten-Grant wie bei `display_name`/`avatar`, `docs/schema.md` und RLS-Tests nachziehen). Vorschau beim Bearbeiten.
+* **Badges:** Kleine Abzeichen am Profil und neben dem Namen (klein, nur wenige). Vorschlag: Tabelle `badges` (Schlüssel, Name, Beschreibung, Symbol, Farbe) und
+  `profile_badges (profile_id, badge_key, vergeben_von, am)`; **vergeben und entziehen nur Admins** (über `security definer`-Funktionen), lesen dürfen alle.
+  Erst kurz mit Noah klären, welche Badges es geben soll (Liste vorschlagen, z. B. Klassensprecher, Neu dabei, Event-Held, Helfer), Symbole als SVG in `app/js/icons.js`
+  – keine Emojis. Auch automatische Badges später möglich (z. B. „Erster Termin“), vorerst nur manuell.
+* **Rollenfarben:** Gruppierung nach Admins, Moderation, Mitglieder gibt es schon. Neu: **Admins rot, Moderatoren grün, alle anderen bunt** – gilt für Namen in der
+  Mitgliederliste, im Chat (Nachrichtenkopf), im Profil und in Erwähnungen. Rot/Grün als CSS-Variablen `--rolle-admin`/`--rolle-mod` (hell und dunkel, Kontrast ≥ 4,5:1,
+  Rolle zusätzlich als Text/Icon, nicht nur Farbe). „Bunt“ = je Person eine feste Farbe aus einer Palette, abgeleitet aus der Profil-ID (Hash), bei Dunkel/Hell angepasst;
+  die Namensfarbe darf **nicht** gleich Rot/Grün wirken (diese Töne aus der Palette auslassen).
+* Tests: Unit-Test Markdown, E2E `tests/e2e/profil-ansicht.mjs` (Liste → Profil öffnen, Bio bearbeiten, Rollenfarbe per Klasse prüfen), RLS-Tests für `bio` und Badges.
+  Migration (`0014`, danach nächste) wie immer erst nach Rückfrage einspielen.
 
 ### Danach (Ideen, vorher mit Noah wählen)
 Zähler „Erwähnungen“ am Kanal, „Für andere eintragen“ als Admin bei Terminen, neue Bot-Befehle (zuerst als Liste vorschlagen),
