@@ -302,6 +302,18 @@ const DAUERN = [
   { wert: '10m', titel: '10 Minuten' }, { wert: '1h', titel: '1 Stunde' }, { wert: '1d', titel: '1 Tag' },
   { wert: '7d', titel: '7 Tage' }, { wert: 'aus', titel: 'Stummschaltung aufheben' },
 ];
+const EVENT_TITEL = ['Klassenfrühstück', 'Ausflug', 'Klassenfahrt', 'Spieleabend', 'Grillen', 'Weihnachtsfeier', 'Elternabend', 'Wandertag'];
+const EVENT_AUFGABEN = ['Kuchen (3)', 'Getränke (2)', 'Brötchen (2)', 'Obst', 'Salate (2)', 'Grillgut', 'Teller & Becher (1)', 'Musik (1)', 'Deko (2)', 'Aufräumen (3)'];
+const WOCHENTAG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+/** Datum-Vorschläge ab heute: Morgen, Übermorgen, die nächsten Wochenendtage, in einer Woche. */
+function eventDaten() {
+  const tag = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+  const text = (d) => `${d.getDate()}.${d.getMonth() + 1}.`;
+  const naechster = (wt) => { for (let n = 1; n <= 7; n++) if (tag(n).getDay() === wt) return n; return 7; };
+  return [['Morgen', 1], ['Übermorgen', 2], ['Freitag', naechster(5)], ['Samstag', naechster(6)], ['In einer Woche', 7]]
+    .filter(([, n], i, a) => a.findIndex(([, m]) => m === n) === i)
+    .map(([titel, n]) => ({ titel: titel === 'Freitag' || titel === 'Samstag' ? `${titel} (${WOCHENTAG[tag(n).getDay()]})` : titel, wert: text(tag(n)) }));
+}
 const STICKER_ARGS = [
   { wert: 'status', titel: 'Einstellungen anzeigen' }, { wert: 'an', titel: 'Pause von 60 Sekunden' }, { wert: 'aus', titel: 'Keine Pause' },
   { wert: '30', titel: 'Pause von 30 Sekunden' }, { wert: 'upload an', titel: 'Mitglieder dürfen Sticker hochladen' }, { wert: 'upload aus', titel: 'Nur Admins laden Sticker hoch' },
@@ -332,6 +344,31 @@ export function botVorschlaege(text) {
   const passend = (liste, tipp) => liste.filter((d) => d.wert.startsWith(tipp) || d.titel.toLowerCase().startsWith(tipp))
     .map((d) => ({ titel: d.titel, text: d.wert, einfuegen: `${vorn}${d.vorspann ?? ''}${d.wert}`, sende: d.wert === tipp }));
   if (bot.slug === 'sticker') return passend(STICKER_ARGS, rest.toLowerCase());
+  if (bot.slug === 'event') {
+    // Felder durch „|“ getrennt: Titel | Datum (optional) | Aufgabe (Anzahl) | Aufgabe …  → Vorschläge fürs Feld, in dem ich gerade tippe
+    const teile = rest.split('|');
+    const idx = teile.length - 1;
+    const klein = teile[idx].trim().toLowerCase();
+    const bisher = `${vorn}${teile.slice(0, idx).map((t) => t.trim()).join(' | ')}${idx ? ' | ' : ''}`;
+    if (idx === 0) {
+      return EVENT_TITEL.filter((t) => t.toLowerCase().startsWith(klein))
+        .map((t) => ({ titel: t, text: 'Titel', einfuegen: `${bisher}${t} | `, sende: false }));
+    }
+    if (klein.includes('(')) return [];
+    const eintraege = [];
+    if (idx === 1) {
+      for (const d of eventDaten()) {
+        if (!klein || d.wert.startsWith(klein) || d.titel.toLowerCase().startsWith(klein)) eintraege.push({ titel: d.titel, text: d.wert, einfuegen: `${bisher}${d.wert} | `, sende: false });
+      }
+    }
+    const benutzt = new Set(teile.slice(1, idx).map((t) => t.replace(/\(\d+\)\s*$/, '').trim().toLowerCase()));
+    for (const a of EVENT_AUFGABEN) {
+      const name = a.replace(/\s*\(\d+\)$/, '');
+      if (benutzt.has(name.toLowerCase()) || !name.toLowerCase().startsWith(klein)) continue;
+      eintraege.push({ titel: a, text: 'Aufgabe (Zahl = wie viele)', einfuegen: `${bisher}${a}`, sende: klein === a.toLowerCase() });
+    }
+    return eintraege.slice(0, 8);
+  }
   if (bot.slug === 'mute') {
     const klein = rest.replace(/^@/, '').toLowerCase();
     // Rang wie auf dem Server: nur Personen unterhalb von mir, nicht ich selbst

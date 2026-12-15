@@ -13,6 +13,7 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
       { slug: 'wuerfel', command: 'würfel', aliases: ['wuerfel'], description: 'Würfelt eine Zahl (Standard: 1–6).', usage: '/würfel [Seiten]', min_role: 'member', enabled: false }, // seit Migration 0010 abgeschaltet,
       { slug: 'umfrage', command: 'umfrage', aliases: [], description: 'Startet eine Umfrage mit bis zu 6 Antworten.', usage: '/umfrage [anonym] Frage? | Antwort 1 | Antwort 2', min_role: 'member', enabled: true },
       { slug: 'hilfe', command: 'hilfe', aliases: [], description: 'Zeigt alle Befehle.', usage: '/hilfe', min_role: 'member', enabled: true },
+      { slug: 'event', command: 'event', aliases: ['termin'], description: 'Legt einen Termin mit Aufgaben an.', usage: '/event Titel | Datum | Aufgabe (Anzahl) | Aufgabe …', min_role: 'member', enabled: true },
       { slug: 'mute', command: 'mute', aliases: ['stumm'], description: 'Schaltet jemanden stumm.', usage: '/mute Name [Dauer]', min_role: 'moderator', enabled: true },
       { slug: 'sticker', command: 'sticker', aliases: [], description: 'Stellt die Sticker-Pause ein.', usage: '/sticker [an | aus | 30]', min_role: 'admin', enabled: true },
     ],

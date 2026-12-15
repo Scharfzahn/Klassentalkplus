@@ -63,7 +63,7 @@ try {
   await feld.fill('/');
   const optionen = page.getByRole('listbox', { name: 'Vorschläge' }).getByRole('option');
   await optionen.first().waitFor();
-  assert.equal(await optionen.count(), 2, 'Mitglied sieht umfrage, hilfe – nicht würfel (abgeschaltet), mute, sticker');
+  assert.equal(await optionen.count(), 3, 'Mitglied sieht event, umfrage, hilfe – nicht würfel (abgeschaltet), mute, sticker');
   assert.match(await feld.getAttribute('aria-activedescendant'), /^vorschlaege-\d+-0$/, 'markierter Eintrag ist per aria-activedescendant verknüpft');
   await foto(page, 'bots-vorschlaege');
   await feld.fill('/u');
@@ -73,8 +73,9 @@ try {
   assert.equal(await optionen.count(), 0, 'Liste zu, sobald ein Leerzeichen folgt');
   await feld.fill('/');
   await feld.press('ArrowDown');
+  await feld.press('ArrowDown');
   await feld.press('Tab');
-  assert.equal(await feld.inputValue(), '/umfrage ', 'Pfeil runter wählt den zweiten Eintrag');
+  assert.equal(await feld.inputValue(), '/umfrage ', 'zweimal Pfeil runter wählt den dritten Eintrag');
   await feld.fill('/');
   await optionen.filter({ hasText: '/hilfe' }).click(); // antippen
   assert.equal(await feld.inputValue(), '/hilfe ');
@@ -115,6 +116,17 @@ try {
   assert.equal(await o2.count(), 6);
   await f2.fill('/sticker up');
   assert.deepEqual(await o2.locator('.vorschlag__text').allTextContents(), ['upload an', 'upload aus']);
+  // /event: Titel → Datum und Aufgaben → weitere Aufgaben
+  await f2.fill('/event ');
+  assert.ok((await o2.locator('.vorschlag__befehl').allTextContents()).includes('Klassenfrühstück'), 'Titel-Vorschläge');
+  await f2.fill('/event Ausflug | ');
+  const feldTitel = await o2.locator('.vorschlag__befehl').allTextContents();
+  assert.ok(feldTitel.includes('Morgen') && feldTitel.includes('Kuchen (3)'), 'Datum und Aufgaben im zweiten Feld');
+  await o2.filter({ hasText: 'Kuchen (3)' }).click();
+  assert.equal(await f2.inputValue(), '/event Ausflug | Kuchen (3)');
+  await f2.fill('/event Ausflug | Kuchen (3) | ');
+  const rest = await o2.locator('.vorschlag__befehl').allTextContents();
+  assert.ok(!rest.includes('Kuchen (3)') && !rest.includes('Morgen') && rest.includes('Getränke (2)'), 'Benutztes und Datum fallen weg');
   await f2.fill('/umfrage ');
   assert.equal(await o2.count(), 0, 'bei /umfrage gibt es nichts vorzuschlagen');
   ok('Vorschläge nach dem Befehl: /mute → Personen → Dauer, /stumm, /sticker → Einstellungen');
