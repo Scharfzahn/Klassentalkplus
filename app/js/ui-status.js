@@ -56,7 +56,7 @@ export function mitgliederKnopf() {
 }
 
 /**
- * Lebendige Liste "Wer ist da?" (Online / Offline, mit Spiel-Anzeige). Gibt { knoten, ende } zurück;
+ * Lebendige Liste "Wer ist da?" (nach Rolle gruppiert, mit Online-Punkt und Spiel-Anzeige). Gibt { knoten, ende } zurück;
  * ende() beim Entfernen aufrufen. Wird als Blatt (schmal) und als feste Spalte (breit) benutzt.
  */
 export function mitgliederListe() {
@@ -65,7 +65,10 @@ export function mitgliederListe() {
   const zeichne = () => {
     leeren(inhalt);
     const alle = status.mitglieder();
-    const gruppen = [['Online', alle.filter((m) => status.istDa(m.status))], ['Offline', alle.filter((m) => !status.istDa(m.status))]];
+    // nach Rolle gruppiert (Admins, Moderation, Mitglieder); darin zuerst, wer da ist, dann nach Namen
+    const dar = (m) => (status.istDa(m.status) ? 0 : 1);
+    const gruppen = [['Admins', 'admin'], ['Moderation', 'moderator'], ['Mitglieder', 'member']]
+      .map(([titel, rolle]) => [titel, alle.filter((m) => m.p.role === rolle).sort((a, b) => dar(a) - dar(b))]);
     let i = 0;
     for (const [titel, liste] of gruppen) {
       if (!liste.length) continue;

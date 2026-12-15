@@ -31,11 +31,12 @@ try {
     // Lena ist (noch) nicht da
     assert.equal(await v.locator(`.statuspunkt[data-status-id="${LENA.id}"]`).first().getAttribute('data-status'), 'offline');
     await knopfWer(page).click();
-    await page.getByRole('dialog').getByRole('heading', { name: 'Mitglieder' }).waitFor();
+    await page.getByRole('dialog').getByRole('heading', { name: 'Mitglieder', exact: true }).waitFor();
     await mitglied(page, 'Noah \\(du\\), Online').waitFor();
     await mitglied(page, 'Lena, Offline').waitFor();
     await mitglied(page, 'Emanuel, Offline').waitFor();
-    assert.equal(await page.getByRole('dialog').getByRole('region', { name: /^Online/ }).count(), 1);
+    const gruppen = page.getByRole('dialog').getByRole('region');
+    assert.deepEqual(await gruppen.evaluateAll((l) => l.map((x) => x.getAttribute('aria-label'))), ['Admins, 1', 'Mitglieder, 2'], 'nach Rolle gruppiert, nicht nach Online');
     await foto(page, 'status-mitglieder');
 
     // Lena und Emanuel kommen live dazu (offenes Blatt führt sich nach)
@@ -43,7 +44,8 @@ try {
     await mitglied(page, 'Lena, Online').waitFor();
     b.fremdOnline(EMANUEL.id);
     await mitglied(page, 'Emanuel, Online').waitFor();
-    assert.match(await page.getByRole('dialog').getByRole('region', { name: /^Online/ }).getAttribute('aria-label'), /Online, 3/);
+    assert.equal(await page.getByRole('dialog').locator('.mitglied:not(.mitglied--aus)').count(), 3, 'alle drei sind online');
+    assert.equal(await page.getByRole('dialog').locator('.mitglieder__gruppe').first().locator('.mitglied').first().getAttribute('aria-label'), 'Emanuel, Online', 'Admin steht oben');
     b.fremdOffline(LENA.id);
     await mitglied(page, 'Lena, Offline').waitFor();
     await page.keyboard.press('Escape');
@@ -117,7 +119,7 @@ try {
     await warteBis(async () => (await lena.getAttribute('data-status')) === 'studying', 'Lena: Lernen');
     await knopfWer(page).click();
     await mitglied(page, 'Lena, Lernen').waitFor();
-    assert.equal(await page.getByRole('dialog').getByRole('region', { name: /^Online/ }).getByRole('listitem', { name: /^Lena/ }).count(), 1, 'manueller Status zählt als "da"');
+    assert.equal(await page.getByRole('dialog').locator('.mitglied:not(.mitglied--aus)').filter({ hasText: 'Lena' }).count(), 1, 'manueller Status zählt als "da"');
     b.fremdOnline(LENA.id);
     b.profilAendern(LENA.id, { status_manual: 'offline' }); // unsichtbar trotz Presence
     await mitglied(page, 'Lena, Offline').waitFor();

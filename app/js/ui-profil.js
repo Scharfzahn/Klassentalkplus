@@ -57,7 +57,7 @@ export function profilKopf() {
       el('button', {
         class: 'profil__aendern', type: 'button', 'aria-label': 'Profilbild ändern', disabled: laeuft || !!vorschau,
         onclick: () => { meldung(''); eingabe.click(); },
-      }, [gross, el('span', { class: 'profil__kamera', 'aria-hidden': 'true' }, [icon('kamera')])]),
+      }, [gross]),
     );
     leeren(aktionen);
     if (vorschau) {

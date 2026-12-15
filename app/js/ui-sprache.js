@@ -303,13 +303,21 @@ function pausieren(z) {
   zeichneSpieler(z);
 }
 
-/** Ein WebM aus dem MediaRecorder hat anfangs keine Dauer und lässt sich nicht verlässlich vorspulen – so berechnet Chrome sie. */
-function dauerBestimmen(audio) {
-  return new Promise((fertig) => {
+/**
+ * Ein WebM aus dem MediaRecorder hat anfangs keine Dauer und lässt sich nicht verlässlich vorspulen – so berechnet Chrome sie.
+ * Wichtig: erst zurückkehren, wenn das Zurückspulen auf 0 wirklich fertig ist; sonst kommt ein später „ended“-Ereignis vom
+ * Sprung ans Ende mitten in den ersten Abspielversuch und pausiert ihn sofort wieder.
+ */
+async function dauerBestimmen(audio) {
+  await new Promise((fertig) => {
     const frist = setTimeout(fertig, 3000); // nicht ewig warten, abspielen geht trotzdem
-    audio.addEventListener('timeupdate', () => { clearTimeout(frist); audio.currentTime = 0; fertig(); }, { once: true });
+    audio.addEventListener('timeupdate', () => { clearTimeout(frist); fertig(); }, { once: true });
     audio.currentTime = 1e101;
   });
+  audio.currentTime = 0;
+  const bis = Date.now() + 1500;
+  while ((audio.seeking || audio.currentTime > 0.05) && Date.now() < bis) await new Promise((r) => setTimeout(r, 30));
+  await new Promise((r) => setTimeout(r, 120)); // übrige Ereignisse vom Sprung ans Ende abwarten
 }
 
 async function audioHolen(z) {
@@ -325,6 +333,7 @@ async function audioHolen(z) {
   }).catch((e) => { sprache.linkVergessen(z.pfad); audio.removeAttribute('src'); throw e; });
   if (!Number.isFinite(audio.duration)) await dauerBestimmen(audio);
   audio.addEventListener('ended', () => {
+    if (!z.spielt || !audio.ended) return; // spätes Ereignis vom Dauer-Ermitteln: ignorieren
     z.spielt = false;
     cancelAnimationFrame(z.raf);
     audio.currentTime = 0;

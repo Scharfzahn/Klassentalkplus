@@ -413,9 +413,7 @@ select.feld { appearance: auto; }
 .profil__kopf { display: flex; align-items: flex-end; gap: 14px; margin: -44px 8px 0; }
 .profil__aendern { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; font: inherit; }
 .profil__aendern[disabled] { cursor: default; }
-.profil__kamera { position: absolute; right: -2px; bottom: 0; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--flaeche-2); color: var(--text); box-shadow: 0 0 0 3px var(--flaeche); font-size: 1rem; }
-.profil__aendern:hover .profil__kamera { background: color-mix(in srgb, var(--text) 12%, var(--flaeche-2)); }
-.profil__name { min-width: 0; display: flex; flex-direction: column; align-self: flex-start; margin-top: 52px; }
+.profil__aendern:hover .profil__name { min-width: 0; display: flex; flex-direction: column; align-self: flex-start; margin-top: 52px; }
 .profil__name strong { font-size: 1.15rem; overflow-wrap: anywhere; }
 .profil__name small { color: var(--text-2); }
 .profil__aktionen { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -531,18 +529,18 @@ select.feld { appearance: auto; }
 .aufnahme--pause .pegel__balken { opacity: .4; }
 
 /* Player in der Zeile */
-.sprache { display: flex; align-items: center; gap: 10px; width: min(300px, 68vw); padding: 2px 0; }
+.sprache { display: flex; align-items: flex-start; gap: 10px; width: min(300px, 68vw); padding: 2px 0; }
 .sprache__knopf { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer; font: inherit; font-size: 1.15rem; display: grid; place-items: center; background: var(--primaer); color: #fff; transition: transform .12s var(--ease); }
 .sprache__knopf .ico--play { translate: 1.5px 0; }
 .sprache__knopf:active { transform: scale(.92); }
 .sprache__knopf--laedt::after { content: ''; width: 18px; height: 18px; border-radius: 50%; border: 3px solid currentColor; border-top-color: transparent; animation: drehen .8s linear infinite; }
 .sprache__mitte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--primaer); }
-.sprache__welle { display: flex; align-items: center; gap: 1px; overflow: hidden; height: 34px; cursor: pointer; touch-action: pan-y; border-radius: 6px; }
+.sprache__welle { display: flex; align-items: center; gap: 1px; overflow: hidden; height: 38px; cursor: pointer; touch-action: pan-y; border-radius: 6px; }
 .sprache__balken { flex: 1 1 0; min-width: 0; max-width: 6px; height: calc(var(--h, 20) * 1%); border-radius: 2px; background: currentColor; opacity: .3; transition: opacity .15s; }
 .sprache__balken--an { opacity: 1; }
 .sprache__zeit { font-size: .75rem; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .sprache__zeit--fehler { color: var(--fehler); font-weight: 700; text-decoration: underline; }
-.sprache__tempo { flex: none; min-width: 44px; height: 30px; padding: 0 8px; border: 0; border-radius: 15px; cursor: pointer; font: inherit; font-size: .78rem; font-weight: 700; color: var(--text); background: var(--flaeche-2); transition: transform .12s var(--ease); }
+.sprache__tempo { flex: none; align-self: flex-start; margin-top: 4px; min-width: 44px; height: 30px; padding: 0 8px; border: 0; border-radius: 15px; cursor: pointer; font: inherit; font-size: .78rem; font-weight: 700; color: var(--text); background: var(--flaeche-2); transition: transform .12s var(--ease); }
 .sprache__tempo:active { transform: scale(.92); }
 
 /* ---- Wischen an Nachrichten: nach links → "Gelesen von", nach rechts → Antworten ---- */
