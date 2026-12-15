@@ -6,7 +6,7 @@ import { sb } from './auth.js';
 
 export const SEITE = 50;
 export const MAX_LAENGE = 4000;
-const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_mime, attachment_size, duration_ms, waveform';
+const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_mime, attachment_size, duration_ms, waveform, sticker_id, payload, tally';
 const KANAL = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
 const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
 const PERSON_NEU = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
@@ -21,6 +21,7 @@ export const state = {
   verlauf: new Map(),      // Kanal-ID → { liste: [], mehrAlt: bool, geladen: bool }
   index: new Map(),        // Nachrichten-ID → Nachricht (alle Kanäle, für Antwort-Zitate)
   verbunden: true,
+  sticker: [],             // Sticker-Katalog (Tabelle stickers)
 };
 
 const lauscher = new Set();
@@ -154,7 +155,7 @@ export async function stummSchalten(id, bis) {
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;
-  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen()]);
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker()]);
   echtzeitStarten();
 }
 
@@ -261,6 +262,57 @@ export async function sendeSprache(kanalId, { pfad, mime, groesse, dauerMs, well
   return data;
 }
 
+// ---------------------------------------------------------------- Sticker
+const STICKER = 'id, name, path, created_at';
+export const STICKER_MAX_BYTES = 524288;
+export const stickerNachId = (id) => state.sticker.find((s) => s.id === id) ?? null;
+/** Öffentliche Adresse der Sticker-Datei (Bucket "stickers"). */
+export const stickerUrl = (pfad) => sb.storage.from('stickers').getPublicUrl(pfad).data.publicUrl;
+
+export async function ladeSticker() {
+  try {
+    const { data, error } = await sb.from('stickers').select(STICKER).order('created_at').order('id');
+    if (error) throw error;
+    state.sticker = data;
+    melden('sticker');
+  } catch (e) {
+    console.error('Sticker laden:', e.message ?? e);
+  }
+}
+
+/** Sticker senden (nur die Kennung; das Bild kommt aus dem öffentlichen Bucket). */
+export async function sendeSticker(kanalId, stickerId, antwortAuf = null) {
+  const { data, error } = await sb.from('messages')
+    .insert({ channel_id: kanalId, kind: 'sticker', sticker_id: stickerId, reply_to: antwortAuf })
+    .select(NACHRICHT).single();
+  if (error) throw new Error(fehlerText(error, 'Senden hat nicht geklappt.'));
+  einsortieren(data);
+  melden('nachricht', { msg: data, neu: true, eigen: true });
+  return data;
+}
+
+/** Neuen Sticker anlegen (nur Admins; die Datenbank prüft das): erst die Datei, dann die Zeile – scheitert Letzteres, wird die Datei entfernt. */
+export async function stickerHinzufuegen({ name, blob, endung }) {
+  const pfad = `${crypto.randomUUID()}.${endung}`;
+  const { error } = await sb.storage.from('stickers').upload(pfad, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
+  if (error) throw new Error(/row-level|Unauthorized/i.test(error.message) ? 'Das dürfen nur Admins.' : 'Das Bild konnte nicht hochgeladen werden.');
+  const { error: e2 } = await sb.from('stickers').insert({ name, path: pfad, uploaded_by: state.meId });
+  if (e2) {
+    await sb.storage.from('stickers').remove([pfad]).catch(() => {});
+    throw new Error(e2.code === '42501' ? 'Das dürfen nur Admins.' : 'Der Sticker konnte nicht gespeichert werden.');
+  }
+  await ladeSticker();
+}
+
+export async function stickerLoeschen(sticker) {
+  const { error } = await sb.from('stickers').delete().eq('id', sticker.id);
+  if (error) throw new Error('Löschen hat nicht geklappt.');
+  const e = (await sb.storage.from('stickers').remove([sticker.path])).error;
+  if (e) console.error('Sticker-Datei entfernen:', e.message);
+  for (const m of state.index.values()) if (m.sticker_id === sticker.id) m.sticker_id = null;
+  await ladeSticker();
+}
+
 export async function bearbeiten(id, text) {
   const body = text.trim();
   if (!body) throw new Error('Leere Nachricht.');
@@ -276,7 +328,7 @@ export async function loeschen(id) {
   if (error) throw new Error(fehlerText(error, 'Löschen hat nicht geklappt.'));
   const m = state.index.get(id);
   if (m) {
-    Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: state.meId, attachment_path: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null });
+    Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: state.meId, attachment_path: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null, sticker_id: null, payload: null, tally: {} });
     melden('nachricht', { msg: m, neu: false, eigen: true });
   }
   // Die Datenbank gibt den Dateipfad zurück, löschen kann nur die Storage-API: sonst bleiben Waisen im Speicher.
@@ -335,6 +387,7 @@ function echtzeitStarten() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => nachrichtEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, () => { ladeKanaele(); ladeUngelesen(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (p) => personEreignis(p))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'stickers' }, () => ladeSticker())
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         state.verbunden = true;
@@ -362,7 +415,7 @@ export function stoppen() {
   clearTimeout(markierTimer);
   ausstehend = null;
   aktiv = null;
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true });
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [] });
 }
 
 function nachrichtEreignis(p) {

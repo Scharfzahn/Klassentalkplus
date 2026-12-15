@@ -13,6 +13,7 @@ import { hakenKnoten, lesenAktion, lesenStart, letzteSichtbare, zaehlerKnoten } 
 import { wischen } from './ui-wischen.js';
 import { icon, kanalIcon } from './icons.js';
 import { alleStoppen, spielerAbgleichen, spracheEingabe, sprachPlayer, sprachText } from './ui-sprache.js';
+import { stickerBlatt, stickerKnoten, stickerText } from './ui-sticker.js';
 import { el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -32,7 +33,7 @@ function tagText(iso) {
 }
 const kurz = (t, n = 90) => (t.length > n ? `${t.slice(0, n).trimEnd()} …` : t).replace(/\s+/g, ' ');
 /** Kurztext einer Nachricht für Zitate und Antwort-Banner (Sprachnachrichten haben keinen Text). */
-const vorschau = (m, n) => (m.kind === 'voice' ? sprachText(m) : kurz(m.body ?? '', n));
+const vorschau = (m, n) => (m.kind === 'voice' ? sprachText(m) : m.kind === 'sticker' ? stickerText(m) : kurz(m.body ?? '', n));
 
 const LINK = /\bhttps?:\/\/[^\s<>"']+/gi;
 /** Text mit anklickbaren Links (nur http/https), sonst reiner Text. */
@@ -180,12 +181,16 @@ export function chatStarten(wurzel, { beiKonto }) {
       'aria-label': 'Nachricht schreiben', autocomplete: 'off',
     });
     const sendeKnopf = el('button', { class: 'sende', type: 'button', 'aria-label': 'Senden' }, [icon('senden')]);
-    const form = el('div', { class: 'eingabe__zeile' }, [feld, sendeKnopf]);
+    const stickerKnopf = el('button', {
+      class: 'knopf-rund eingabe__sticker', type: 'button', 'aria-label': 'Sticker auswählen', title: 'Sticker',
+      onclick: () => { haptik('tipp'); stickerBlatt({ beiWahl: stickerSenden }); },
+    }, [icon('sticker')]);
+    const form = el('div', { class: 'eingabe__zeile' }, [stickerKnopf, feld, sendeKnopf]);
     const gesperrt = el('p', { class: 'eingabe__gesperrt', hidden: true });
     const fuss = el('footer', { class: 'eingabe' }, [banner, form, gesperrt]);
 
     leeren(haupt).append(el('div', { class: 'chat ansicht' }, [kopf, verlaufEl, pille, fuss]));
-    ansicht = { verlauf: verlaufEl, pille, titel, feld, sendeKnopf, banner, form, gesperrt, gerendert: new Set(), neuZaehler: 0, modus: { art: 'neu' }, laeuft: false, laedtAlt: false, geladen: false, timer: null, faden: new Set(), entwuerfe: new Map() };
+    ansicht = { verlauf: verlaufEl, pille, titel, feld, sendeKnopf, stickerKnopf, banner, form, gesperrt, gerendert: new Set(), neuZaehler: 0, modus: { art: 'neu' }, laeuft: false, laedtAlt: false, geladen: false, timer: null, faden: new Set(), entwuerfe: new Map() };
     zeichneKopf();
     zeichneEingabe();
 
@@ -264,6 +269,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     const b = ansicht.banner;
     leeren(b);
     b.hidden = modus.art === 'neu';
+    ansicht.stickerKnopf.hidden = modus.art === 'bearbeiten';
     if (modus.art !== 'neu') {
       const m = modus.msg;
       b.append(
@@ -275,6 +281,22 @@ export function chatStarten(wurzel, { beiKonto }) {
       );
       if (modus.art === 'bearbeiten') { ansicht.feld.value = m.body; ansicht.autosize(); }
       ansicht.feld.focus();
+    }
+  }
+
+  async function stickerSenden(s) {
+    if (!ansicht || ansicht.laeuft) return;
+    ansicht.laeuft = true;
+    const { modus } = ansicht;
+    try {
+      await chat.sendeSticker(kanal.id, s.id, modus.art === 'antwort' ? modus.msg.id : null);
+      if (ansicht) setzeModus({ art: 'neu' });
+      haptik('erfolg');
+    } catch (e) {
+      toast(e.message, 'fehler');
+      haptik('fehler');
+    } finally {
+      if (ansicht) ansicht.laeuft = false;
     }
   }
 
@@ -331,6 +353,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     inhalt.push(geloescht
       ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
       : msg.kind === 'voice' ? sprachPlayer(msg)
+        : msg.kind === 'sticker' ? stickerKnoten(msg)
         : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
     inhalt.push(zaehlerKnoten(msg, kanal));
     const metaTeile = [
@@ -609,6 +632,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     }
     if (art === 'leute' && ansicht) { zeichneEingabe(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
     if (art === 'verbindung') zeichneVerbindung();
+    if (art === 'sticker' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'nachricht' && ansicht?.geladen) {
       const betrifft = d.nachgeholt ? d.nachgeholt === kanal.id : d.msg?.channel_id === kanal.id;
       if (!betrifft) return;

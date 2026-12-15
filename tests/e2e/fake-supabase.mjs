@@ -8,7 +8,8 @@ export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, r
 
 export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehler = null }) {
   const b = {
-    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [] },
+    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [] },
+    sticker: [],           // Tabelle stickers: { id, name, path, uploaded_by, created_at }
     loginFehler, sockets: new Set(), ungelesen: {},
     lesezeiger: [],        // channel_reads: { channel_id, user_id, last_read_at }
     nachrichtGelesen: [],  // message_reads: { message_id, user_id, read_at }
@@ -236,6 +237,29 @@ export async function installieren(ctx, sbHost, b) {
         b.speicher.set(`avatars:${pfad}`, { daten, mime });
         return json(200, { Key: `avatars/${pfad}`, Id: randomUUID() });
       }
+      // ---- Bucket stickers: öffentlich lesbar, Upload/Löschen nur Admins, png/webp/gif, 512 KB
+      if (req.method() === 'GET' && rest.startsWith('public/stickers/')) {
+        const datei = b.speicher.get(`stickers:${rest.slice('public/stickers/'.length)}`);
+        if (!datei) return storageFehler(404, 'Object not found');
+        return route.fulfill({ status: 200, headers: { ...cors, 'content-type': datei.mime, 'cache-control': 'public, max-age=31536000' }, body: datei.daten });
+      }
+      if (req.method() === 'POST' && rest.startsWith('stickers/')) {
+        const pfad = rest.slice('stickers/'.length);
+        const { daten, mime } = multipartDatei(req.postDataBuffer() ?? Buffer.alloc(0), req.headers()['content-type']);
+        b.aufrufe.stickerUpload.push({ pfad, mime, size: daten.length });
+        if (b.uploadFehler) return storageFehler(b.uploadFehler, 'Test: Upload abgelehnt');
+        if (b.ich.role !== 'admin') return storageFehler(403, 'new row violates row-level security policy');
+        if (!['image/png', 'image/webp', 'image/gif'].includes(String(mime).split(';')[0])) return json(400, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type not supported' });
+        if (daten.length > 524288) return storageFehler(413, 'The object exceeded the maximum allowed size');
+        b.speicher.set(`stickers:${pfad}`, { daten, mime });
+        return json(200, { Key: `stickers/${pfad}`, Id: randomUUID() });
+      }
+      if (req.method() === 'DELETE' && rest === 'stickers') {
+        const { prefixes } = req.postDataJSON();
+        b.aufrufe.stickerEntfernt.push(...prefixes);
+        if (b.ich.role === 'admin') for (const pfad of prefixes) b.speicher.delete(`stickers:${pfad}`);
+        return json(200, b.ich.role === 'admin' ? prefixes.map((name) => ({ name })) : []);
+      }
       if (req.method() === 'POST' && rest === 'list/avatars') {
         const { prefix } = req.postDataJSON();
         const namen = [...b.speicher.keys()].filter((k) => k.startsWith(`avatars:${prefix}/`)).map((k) => k.slice(`avatars:${prefix}/`.length));
@@ -272,6 +296,27 @@ export async function installieren(ctx, sbHost, b) {
       const ziele = filtern(b.leute, u.searchParams).filter((p) => p.id === b.ich.id);
       for (const z of ziele) { Object.assign(z, aenderung); b.push('profiles', 'UPDATE', z); }
       return route.fulfill({ status: 204, headers: cors });
+    }
+    if (u.pathname === '/rest/v1/stickers') {
+      if (req.method() === 'GET') return antwort(filtern(b.sticker, u.searchParams).map((z) => spalten(z, auswahl)));
+      if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'new row violates row-level security policy for table "stickers"' });
+      if (req.method() === 'POST') {
+        const neu = req.postDataJSON();
+        if (typeof neu.name !== 'string' || neu.name.length < 1 || neu.name.length > 30) return json(400, { code: '23514', message: 'new row for relation "stickers" violates check constraint' });
+        if (b.sticker.some((x) => x.path === neu.path)) return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "stickers_path_key"' });
+        const satz = { id: randomUUID(), created_at: new Date().toISOString(), ...neu };
+        b.sticker.push(satz);
+        b.push('stickers', 'INSERT', satz);
+        return route.fulfill({ status: 201, headers: cors });
+      }
+      if (req.method() === 'DELETE') {
+        for (const z of filtern(b.sticker, u.searchParams)) {
+          b.sticker.splice(b.sticker.indexOf(z), 1);
+          b.push('stickers', 'DELETE', { id: z.id }, { id: z.id });
+          for (const m of b.nachrichten.filter((x) => x.sticker_id === z.id)) { m.sticker_id = null; b.push('messages', 'UPDATE', m); }
+        }
+        return route.fulfill({ status: 204, headers: cors });
+      }
     }
     if (u.pathname === '/rest/v1/channel_reads' && req.method() === 'GET') return antwort(filtern(b.sichtbarLesezeiger(), u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/channels' && req.method() === 'GET') return antwort(filtern(b.kanaele, u.searchParams).map((z) => spalten(z, auswahl)));
@@ -348,6 +393,7 @@ export async function installieren(ctx, sbHost, b) {
         const alsFaden = !!kanal && kanal.is_announcement && neu.kind === 'text' && !neu.attachment_path && !!oberste && !stumm && rang[b.ich.role] >= rang[kanal.min_read_role];
         if (!kanal || (rang[b.ich.role] < rang[kanal.min_write_role] && !alsFaden)) return json(403, { code: '42501', message: 'new row violates row-level security policy for table "messages"' });
         if (b.einfuegeFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
+        if (neu.kind === 'sticker' && !b.sticker.some((x) => x.id === neu.sticker_id)) return json(409, { code: '23503', message: 'insert or update on table "messages" violates foreign key constraint "messages_sticker_id_fkey"' });
         if (neu.kind === 'voice') {
           if (!neu.attachment_path || !neu.duration_ms || neu.duration_ms < 1 || neu.duration_ms > 600000 || (neu.waveform?.length ?? 0) > 120) return json(400, { code: '23514', message: 'new row for relation "messages" violates check constraint' });
           if (!neu.attachment_path.startsWith(`${b.ich.id}/${neu.channel_id}/`)) return json(400, { code: '23514', message: 'Ungültiger Dateipfad.' });

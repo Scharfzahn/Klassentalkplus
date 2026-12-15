@@ -666,3 +666,26 @@ select.feld { appearance: auto; }
 .blatt > :nth-child(n+7) { animation-delay: .24s; }
 .leiste__titel, .chat-kopf__name { animation: einblenden .3s both; }
 .kringel { animation-timing-function: cubic-bezier(.5, .1, .5, .9); }
+
+/* ======================================================================
+   Schritt 8a: Sticker
+   ====================================================================== */
+.eingabe__sticker { align-self: center; flex: none; }
+.eingabe__sticker .ico { width: 1.35em; height: 1.35em; }
+.blase__sticker { padding: 2px 0; }
+.sticker { display: block; width: 144px; height: 144px; max-width: 100%; object-fit: contain; animation: einfedern .4s var(--ease-spring) both; user-select: none; -webkit-user-select: none; }
+.nachricht:hover .sticker { transform: rotate(-2deg) scale(1.03); transition: transform .25s var(--ease-spring); }
+.blatt--sticker { min-height: 40vh; }
+.sticker-blatt { display: flex; flex-direction: column; gap: 12px; }
+.sticker-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.sticker-raster:empty { display: none; }
+.sticker-wahl { position: relative; width: 100%; aspect-ratio: 1; padding: 8px; border: 0; border-radius: 12px; cursor: pointer; background: var(--flaeche-2); display: grid; place-items: center; transition: transform .15s var(--ease-spring), background .15s; animation: poppen .25s var(--ease) both; }
+.sticker-wahl img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.sticker-wahl:hover { transform: scale(1.06) rotate(-2deg); background: color-mix(in srgb, var(--text) 8%, var(--flaeche-2)); }
+.sticker-wahl:active { transform: scale(.94); }
+.sticker-wahl--weg { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fehler) 55%, transparent); }
+.sticker-wahl__x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--fehler); color: #fff; font-size: .9rem; }
+.sticker-neu { display: flex; flex-direction: column; gap: 10px; animation: aufsteigen .25s var(--ease) both; }
+.sticker-neu__bild { display: grid; place-items: center; padding: 12px; border-radius: 12px; background: var(--flaeche-2); }
+.sticker-neu__bild img { max-width: 160px; max-height: 160px; object-fit: contain; }
+.nachricht--gleich .blase:has(> .zitat) .blase__meta { top: auto; bottom: 1px; } /* Zitat oben: Uhrzeit nicht darüberlegen */
