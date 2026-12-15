@@ -288,6 +288,15 @@ try {
     b.aura.push({ giver_id: NOAH.id, receiver_id: LENA.id, message_id: 'm-2', thanks_id: meine.id });
     b.push('aura_gifts', 'INSERT', b.aura.at(-1));
     await blase(page, 'Ich auch, bin um 15 Uhr da.').getByText('Aura für Lena').waitFor();
+    // manuell vergebene Aura („Danke sagen“) trägt ebenfalls den Hinweis – unter der gelobten Nachricht – und zeigt live ein Toast
+    const hallo = b.nachrichten.find((m) => m.author_id === NOAH.id && m.id !== meine.id) ?? b.nachrichten.find((m) => m.body.startsWith('Hier'));
+    assert.ok(hallo, 'eigene Nachricht zum Loben vorhanden');
+    {
+      b.aura.push({ giver_id: LENA.id, receiver_id: NOAH.id, message_id: hallo.id, thanks_id: null });
+      b.push('aura_gifts', 'INSERT', b.aura.at(-1));
+      await page.locator('.toast', { hasText: '+1 Aura von Lena' }).waitFor();
+      await blase(page, hallo.body.slice(0, 20)).getByText('+1 Aura von Lena').waitFor();
+    }
     await foto(page, 'werkzeuge-aura-erkannt');
     ok('Aura-Erkennung: Hinweis unter der Dankes-Nachricht für Gebende und Empfangende, live');
     await ctx.close();

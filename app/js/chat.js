@@ -222,11 +222,12 @@ export async function ladeAura() {
   state.aura = t.error ? new Map() : new Map(t.data.map((z) => [z.profile_id, Number(z.n)]));
   const rows = g.error ? [] : g.data;
   state.auraGegeben = new Set(rows.filter((z) => z.giver_id === state.meId).map((z) => z.message_id));
-  state.auraDanke = new Map(rows.filter((z) => z.thanks_id).map((z) => [z.thanks_id, { giver: z.giver_id, receiver: z.receiver_id }]));
+  // Hinweis „+1 Aura“: bei automatischer Erkennung unter der Dankes-Nachricht, beim Knopf „Danke sagen“ unter der gelobten Nachricht
+  state.auraDanke = new Map(rows.map((z) => [z.thanks_id ?? z.message_id, { giver: z.giver_id, receiver: z.receiver_id }]));
   melden('aura');
 }
 export const auraVon = (id) => state.aura.get(id) ?? 0;
-/** Hat diese Nachricht (als Dankes-Nachricht) Aura vergeben? → { giver, receiver } oder null (nur für Beteiligte sichtbar). */
+/** Trägt diese Nachricht einen Aura-Hinweis (Dankes-Nachricht oder per „Danke sagen“ gelobte Nachricht)? → { giver, receiver } oder null (nur für Beteiligte sichtbar). */
 export const auraAn = (msgId) => state.auraDanke.get(msgId) ?? null;
 /** Darf ich mich für diese Nachricht bedanken? (nicht eigene, nicht vom Bot, nicht doppelt) */
 export const kannAuraGeben = (msg) => !!msg && !!msg.author_id && msg.author_id !== state.meId && !msg.deleted_at && !msg.lokal && !state.auraGegeben.has(msg.id);
@@ -902,7 +903,10 @@ function echtzeitStarten() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'stickers' }, () => ladeSticker())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profile_badges' }, () => ladeBadges())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'pins' }, () => ladePins())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'aura_gifts' }, () => ladeAura())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'aura_gifts' }, (p) => {
+      if (p.eventType === 'INSERT' && p.new?.receiver_id === state.meId) melden('aura-erhalten', { von: p.new.giver_id });
+      ladeAura();
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => ladeEinstellungen())
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') {

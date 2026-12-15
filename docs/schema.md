@@ -159,5 +159,8 @@ Tabelle `aura_gifts (giver_id, receiver_id, message_id, created_at)`, nur über 
 ## Aura automatisch (Migration 0017)
 `aura_gifts.thanks_id` verweist auf die Dankes-Nachricht. Der Trigger `messages_aura_after_insert` (`private.aura_aus_text()`) erkennt „danke“, „thx“, „thanks“, „merci“ … in Textnachrichten bis 120 Zeichen: als Antwort auf eine Nachricht geht die Aura an deren Autor, sonst an die per `@Name` erwähnte Person. Dieselben Grenzen wie bei `give_aura` (nicht selbst/Bots, einmal je Quelle, höchstens 5 je 24 h, höchstens 2 je Person und 24 h) – bei Verstoß passiert still nichts, das Senden schlägt nie fehl. `give_aura` („Danke sagen“ im Aktionsblatt) bleibt daneben bestehen.
 
-## Badge-Farben (Migration 0018)
-`badges.color` kennt zusätzlich `magenta` und `tuerkis`; die festen Badges sind abwechselnd magenta/türkis. Die alten Farbwörter bleiben gültig.
+## Aura ohne Antwort (Migration 0019)
+Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht direkt davor im selben Kanal (höchstens 3 Minuten alt, nicht die eigene). Sonst passiert nichts.
+
+## Badge-Farben (Migrationen 0018/0019)
+`badges.color` kennt zusätzlich `magenta` und `tuerkis`. Nur die Aura-Badges nutzen sie (`aura_10` türkis, `aura_50` magenta), die anderen vier behalten ihre Farben.

@@ -808,6 +808,24 @@ begin
   perform t.login(mod::uuid);
   insert into public.messages (channel_id, body, reply_to) values (k, 'VIELEN DANK', frage);
   perform t.eq('Groß-/Kleinschreibung egal, andere Person', (select count(*) from public.aura_gifts where giver_id = mod::uuid and receiver_id = berta::uuid), 1::bigint);
+
+  -- nur „Danke“ (Migration 0019): Aura für die Person der Nachricht direkt davor, wenn frisch und von jemand anderem
+  perform t.root();
+  perform set_config('session_replication_role', 'replica', true);
+  insert into public.messages (channel_id, author_id, kind, body, created_at) values (k, berta::uuid, 'text', 'Zweite Hilfe: Seite 7', now() - interval '30 seconds') returning id into antw;
+  update public.messages set created_at = now() - interval '1 hour' where channel_id = k and id <> antw;
+  perform set_config('session_replication_role', 'origin', true);
+  perform t.login(mod::uuid);
+  insert into public.messages (channel_id, body) values (k, 'Danke');
+  perform t.eq('Nur „Danke“ → Aura für die Person der vorherigen Nachricht', (select count(*) from public.aura_gifts where giver_id = mod::uuid and receiver_id = berta::uuid and message_id = antw), 1::bigint);
+  perform t.root();
+  perform set_config('session_replication_role', 'replica', true);
+  update public.messages set created_at = now() - interval '1 hour' where channel_id = k;
+  perform set_config('session_replication_role', 'origin', true);
+  perform t.login(carla::uuid);
+  n0 := (select count(*) from public.aura_gifts);
+  insert into public.messages (channel_id, body) values (k, 'thx');
+  perform t.eq('Nur „Danke“, aber die vorherige Nachricht ist zu alt → nichts', (select count(*) from public.aura_gifts), n0);
   perform t.root();
   delete from public.aura_gifts;
 end $$;
@@ -834,8 +852,9 @@ end $$;
 
 \echo == Badge-Farben (Migration 0018)
 do $$ begin
-  perform t.eq('Badges nur Magenta/Türkis',
-    (select count(*) from public.badges where color in ('magenta', 'tuerkis')), (select count(*) from public.badges));
+  perform t.eq('Aura-Badges türkis/magenta, die anderen vier unverändert',
+    (select string_agg(key || ':' || color, ',' order by key) from public.badges),
+    'aura_10:tuerkis,aura_50:magenta,event_held:gelb,helfer:rot,klassensprecher:primaer,neu_dabei:gruen');
   begin
     insert into public.badges (key, name, icon, color) values ('farbe_test', 'x', 'stern', 'neon');
     raise exception 'ungültige Farbe wurde akzeptiert';

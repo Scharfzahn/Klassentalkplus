@@ -797,6 +797,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (art === 'tippen' && ansicht && d?.kanalId === kanal?.id) tipptZeigen();
     if (art === 'pins' && ansicht) { pinsZeigen(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
     if ((art === 'stimmen') && ansicht?.geladen) zeichneVerlauf();
+    if (art === 'aura-erhalten') { haptik('erfolg'); toast(`+1 Aura von ${chat.person(d?.von)?.display_name ?? 'jemandem'}`, 'ok'); }
     if (art === 'aura' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'badges' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'sticker' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
