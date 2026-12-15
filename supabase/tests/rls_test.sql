@@ -323,7 +323,7 @@ do $$
 declare rc int;
 begin
   perform t.login('a0000000-0000-0000-0000-000000000003');
-  perform t.eq('Befehle sichtbar', (select count(*) from public.bots), 3::bigint);
+  perform t.eq('Befehle sichtbar', (select count(*) from public.bots), 5::bigint);
   update public.bots set enabled = false;
   get diagnostics rc = row_count;
   perform t.eq('Mitglied darf Bots nicht ändern (0 Zeilen)', rc, 0);

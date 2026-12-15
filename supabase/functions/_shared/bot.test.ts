@@ -98,7 +98,7 @@ test('/mute: setzen, aufheben, Rangprüfung, Name nicht eindeutig', async () => 
   await lauf(d, 'm', '/stumm Ben aus'); // Alias; Ben war laut Attrappe nicht stumm → nur private Antwort
   await scheitert(lauf(d, 'm', '/mute Noah'), 403, /nicht stummschalten/); // Admin ≥ Moderation
   await scheitert(lauf(d, 'm', '/mute Mia'), 403);
-  await scheitert(lauf(d, 'm', '/mute Lena'), 400, /Mehrere passen/);
+  await scheitert(lauf(d, 'm', '/mute Le'), 400, /Mehrere passen/);
   await scheitert(lauf(d, 'm', '/mute Niemand'), 400);
   const r = await lauf(db({ leute: [ADMIN, MOD, P('b', 'Ben', 'member', '2026-12-15T10:30:00Z')] }).d, 'm', '/mute Ben aus');
   assert.equal(r.gepostet, true);

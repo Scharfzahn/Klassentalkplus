@@ -14,6 +14,7 @@ import { wischen } from './ui-wischen.js';
 import { icon, kanalIcon } from './icons.js';
 import { alleStoppen, spielerAbgleichen, spracheEingabe, sprachPlayer, sprachText } from './ui-sprache.js';
 import { stickerBlatt, stickerKnoten, stickerText } from './ui-sticker.js';
+import { befehlAntwort, umfrageKnoten } from './ui-bots.js';
 import { el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -33,7 +34,7 @@ function tagText(iso) {
 }
 const kurz = (t, n = 90) => (t.length > n ? `${t.slice(0, n).trimEnd()} …` : t).replace(/\s+/g, ' ');
 /** Kurztext einer Nachricht für Zitate und Antwort-Banner (Sprachnachrichten haben keinen Text). */
-const vorschau = (m, n) => (m.kind === 'voice' ? sprachText(m) : m.kind === 'sticker' ? stickerText(m) : kurz(m.body ?? '', n));
+const vorschau = (m, n) => (m.kind === 'poll' ? kurz(`Umfrage: ${m.payload?.question ?? m.body ?? ''}`, n) : m.kind === 'voice' ? sprachText(m) : m.kind === 'sticker' ? stickerText(m) : kurz(m.body ?? '', n));
 
 const LINK = /\bhttps?:\/\/[^\s<>"']+/gi;
 /** Text mit anklickbaren Links (nur http/https), sonst reiner Text. */
@@ -54,7 +55,7 @@ function textKnoten(text) {
   return teile;
 }
 
-const botName = (slug) => ({ wuerfel: 'Würfel', umfrage: 'Umfrage', hilfe: 'Hilfe' })[slug] ?? slug;
+const botName = (slug) => ({ wuerfel: 'Würfel', umfrage: 'Umfrage', hilfe: 'Hilfe', mute: 'Stumm', sticker: 'Sticker' })[slug] ?? slug;
 const autorName = (m) => (m.bot_slug ? botName(m.bot_slug) : (chat.person(m.author_id)?.display_name ?? 'Unbekannt'));
 
 function avatar(id, name, klasse = '', bot = false) {
@@ -308,6 +309,16 @@ export function chatStarten(wurzel, { beiKonto }) {
     ansicht.sendeKnopf.disabled = true;
     const { modus } = ansicht;
     try {
+      if (modus.art !== 'bearbeiten' && chat.istBefehl(text)) {
+        const antwort = await chat.befehl(kanal.id, text); // der Bot legt seine Nachricht selbst in den Kanal
+        if (!ansicht) return;
+        ansicht.feld.value = '';
+        ansicht.autosize();
+        setzeModus({ art: 'neu' });
+        haptik('erfolg');
+        if (antwort) befehlAntwort(antwort);
+        return;
+      }
       if (modus.art === 'bearbeiten') await chat.bearbeiten(modus.msg.id, text);
       else await chat.senden(kanal.id, text, modus.art === 'antwort' ? modus.msg.id : null);
       if (!ansicht) return;
@@ -354,6 +365,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
       : msg.kind === 'voice' ? sprachPlayer(msg)
         : msg.kind === 'sticker' ? stickerKnoten(msg)
+        : msg.kind === 'poll' ? umfrageKnoten(msg)
         : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
     inhalt.push(zaehlerKnoten(msg, kanal));
     const metaTeile = [
@@ -367,7 +379,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     const blase = el('div', {
       class: `blase${aktionen ? ' blase--aktiv' : ''}`, tabindex: aktionen ? '0' : null, role: aktionen ? 'button' : null,
       'aria-label': aktionen ? `Nachricht von ${name}, Aktionen öffnen` : null,
-      onclick: aktionen ? (e) => { if (!e.target.closest('.faden')) oeffneAktionen(msg); } : null,
+      onclick: aktionen ? (e) => { if (!e.target.closest('.faden, .umfrage')) oeffneAktionen(msg); } : null,
       onkeydown: aktionen ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === blase) { e.preventDefault(); oeffneAktionen(msg); } } : null,
     }, inhalt.filter(Boolean));
     const zeile = el('article', {
@@ -641,6 +653,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     }
     if (art === 'leute' && ansicht) { zeichneEingabe(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
     if (art === 'verbindung') zeichneVerbindung();
+    if ((art === 'stimmen') && ansicht?.geladen) zeichneVerlauf();
     if (art === 'sticker' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'nachricht' && ansicht?.geladen) {
       const betrifft = d.nachgeholt ? d.nachgeholt === kanal.id : d.msg?.channel_id === kanal.id;

@@ -69,6 +69,13 @@ async function funktion(name, body, token) {
   return daten;
 }
 
+/** Slash-Befehl an die Bot-Funktion schicken → { ok, antwort? } (Fehler als Error mit lesbarer Meldung). */
+export async function botAufrufen(kanalId, text) {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) throw new Error('Nicht angemeldet.');
+  return funktion('bot', { kanal_id: kanalId, text }, data.session.access_token);
+}
+
 /** Ausweis gegen eine Supabase-Sitzung tauschen. */
 export async function anmelden({ ausweis, state }) {
   const { token_hash, type } = await funktion('login', { ausweis, state });

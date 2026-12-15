@@ -180,6 +180,40 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.login = req.postDataJSON();
       return b.loginFehler ? json(401, { fehler: b.loginFehler }) : json(200, { token_hash: 'HASH', type: 'magiclink', name: b.ich.display_name });
     }
+    // ---- Bots (Edge Function "bot"): nur das Nötigste nachgebaut – die echte Logik prüfen die Node-Tests (bot.test.ts)
+    if (u.pathname === '/functions/v1/bot') {
+      const { kanal_id, text } = req.postDataJSON();
+      b.aufrufe.bot = [...(b.aufrufe.bot ?? []), { kanal_id, text }];
+      const m = /^\/([^\s]+)\s*([\s\S]*)$/.exec(text.trim());
+      const bot = (slug, kind, body, payload) => {
+        const satz = { id: randomUUID(), channel_id: kanal_id, author_id: null, bot_slug: slug, kind, body, reply_to: null, payload: { by: b.ich.id, ...payload }, tally: {}, created_at: new Date().toISOString(), edited_at: null, deleted_at: null, deleted_by: null };
+        b.nachrichten.push(satz);
+        b.push('messages', 'INSERT', satz);
+      };
+      if (b.botFehler) return json(500, { fehler: b.botFehler });
+      if (m?.[1] === 'würfel') { bot('wuerfel', 'bot', `${b.ich.display_name} würfelt eine 4 (1–6).`, { seiten: 6, wurf: 4 }); return json(200, { ok: true }); }
+      if (m?.[1] === 'umfrage') {
+        const [frage, ...opts] = m[2].split('|').map((t) => t.trim());
+        if (opts.length < 2) return json(400, { fehler: 'Eine Umfrage braucht eine Frage und mindestens 2 Antworten, getrennt mit |.' });
+        bot('umfrage', 'poll', frage, { question: frage, options: opts, anonymous: false });
+        return json(200, { ok: true });
+      }
+      if (m?.[1] === 'hilfe') return json(200, { ok: true, antwort: '/würfel [Seiten] – Würfelt eine Zahl.\n/umfrage Frage? | A | B – Startet eine Umfrage.' });
+      return json(404, { fehler: `Den Befehl /${m?.[1] ?? ''} gibt es nicht. /hilfe zeigt alle Befehle.` });
+    }
+    if (u.pathname === '/rest/v1/rpc/vote') {
+      const { mid, opt } = req.postDataJSON();
+      const msg = b.nachrichten.find((x) => x.id === mid && x.kind === 'poll');
+      if (!msg) return json(404, { code: 'P0002', message: 'Umfrage nicht gefunden.' });
+      b.stimmen = b.stimmen ?? [];
+      b.stimmen = b.stimmen.filter((v) => !(v.message_id === mid && v.user_id === b.ich.id));
+      if (opt !== null) b.stimmen.push({ message_id: mid, user_id: b.ich.id, option_index: opt });
+      msg.tally = {};
+      for (const v of b.stimmen.filter((x) => x.message_id === mid)) msg.tally[v.option_index] = (msg.tally[v.option_index] ?? 0) + 1;
+      b.push('messages', 'UPDATE', msg);
+      return json(200, null);
+    }
+    if (u.pathname === '/rest/v1/poll_votes' && req.method() === 'GET') return antwort(filtern(b.stimmen ?? [], u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/auth/v1/verify') {
       b.aufrufe.verify = req.postDataJSON();
       const user = { id: b.ich.id, aud: 'authenticated', role: 'authenticated', email: 'x@klassentalk.invalid', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };

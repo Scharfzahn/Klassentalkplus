@@ -2,7 +2,7 @@
 // Die Oberfläche (ui-chat.js) hört nur auf beobachten() und ruft diese Funktionen auf.
 // Zugriff regelt die Datenbank (RLS) – hier wird nichts "erlaubt", nur Rückfragen vermieden.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { sb } from './auth.js';
+import { botAufrufen, sb } from './auth.js';
 
 export const SEITE = 50;
 export const MAX_LAENGE = 4000;
@@ -208,6 +208,7 @@ export async function ladeNachrichten(kanalId) {
     .eq('channel_id', kanalId).order('created_at', { ascending: false }).limit(SEITE);
   if (error) throw new Error('Nachrichten konnten nicht geladen werden.');
   data.forEach(einsortieren);
+  ladeStimmen(data).catch(() => {});
   v.geladen = true;
   v.mehrAlt = data.length === SEITE;
   await ladeZitate(data);
@@ -276,6 +277,33 @@ export async function ladeEinstellungen() {
   } catch (err) {
     console.error('Einstellungen laden:', err.message ?? err); // Migration 0008 fehlt noch → Standardwerte
   }
+}
+
+// ---------------------------------------------------------------- Bots: Befehle und Umfragen
+/** Sieht der Text wie ein Befehl aus („/würfel 20“)? Ob es ihn gibt, entscheidet der Server. */
+export const istBefehl = (text) => /^\s*\/[a-zäöüß0-9_-]{1,30}(\s|$)/i.test(text);
+/** Befehl ausführen lassen; liefert die private Antwort (oder null). Die Bot-Nachricht kommt per Echtzeit. */
+export async function befehl(kanalId, text) {
+  const r = await botAufrufen(kanalId, text.trim());
+  return r.antwort ?? null;
+}
+
+const stimmen = new Map(); // Umfrage-Nachricht-ID → meine gewählte Antwort
+export const meineStimme = (id) => stimmen.get(id) ?? null;
+async function ladeStimmen(msgs) {
+  const ids = msgs.filter((m) => m.kind === 'poll' && !m.deleted_at).map((m) => m.id);
+  if (!ids.length) return;
+  const { data } = await sb.from('poll_votes').select('message_id, option_index').eq('user_id', state.meId).in('message_id', ids);
+  for (const v of data ?? []) stimmen.set(v.message_id, v.option_index);
+  melden('stimmen');
+}
+/** Abstimmen; dieselbe Antwort nochmal = Stimme zurücknehmen. */
+export async function abstimmen(msg, option) {
+  const neu = meineStimme(msg.id) === option ? null : option;
+  const { error } = await sb.rpc('vote', { mid: msg.id, opt: neu });
+  if (error) throw new Error('Abstimmen hat nicht geklappt.');
+  if (neu === null) stimmen.delete(msg.id); else stimmen.set(msg.id, neu);
+  melden('stimmen');
 }
 
 // ---------------------------------------------------------------- Sticker
@@ -488,6 +516,7 @@ export function stoppen() {
   aktiv = null;
   Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
+  stimmen.clear();
 }
 
 function nachrichtEreignis(p) {

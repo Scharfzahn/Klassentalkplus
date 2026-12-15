@@ -19,7 +19,7 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 | 6. Sprachnachrichten (aufnehmen, abspielen, löschen) | ✅ Code + Tests fertig |
 | 7. Profilbild, Spiel-Anzeige (Desktop-App vorbereitet), Antworten unter Ankündigungen, flaches Design, Farb-Themes, mehr Animationen | ✅ Code + Tests fertig (Migrationen 0006, 0007) |
 | 8a. Sticker: eigene Sammlung je Person (privat), WhatsApp-Import (.webp, .wastickers), gesendete Sticker für alle sichtbar und übernehmbar, Sticker-Pause, Einstellungen | ✅ Code + Tests fertig (Migration 0008, noch nicht live) |
-| 8b. Bots (/würfel, /umfrage, /mute, /sticker) | in Arbeit |
+| 8b. Bots: /würfel, /umfrage (mit Abstimmen), /mute (Alias /stumm), /sticker, /hilfe | ✅ Code + Tests fertig (Migration 0009, Edge Function `bot` – beides noch nicht live). Noch offen: Vorschlagsliste beim „/“ |
 | 8c. Push-Benachrichtigungen | geplant |
 
 ## Bedienung
@@ -61,7 +61,7 @@ docs/                   Schema, Login-Ablauf, Vorschlag für den Schulplaner
 
 ```bash
 supabase/tests/run.sh                                   # Schema + RLS (121 Prüfungen), braucht PostgreSQL
-node --test supabase/functions/_shared/ausweis.test.ts  # Ausweis-Prüfung (12 Tests), Node ≥ 22.18
+node --test supabase/functions/_shared/*.test.ts  # Ausweis-Prüfung und Bots (19 Tests), Node ≥ 22.18
 node tests/e2e/login.mjs                                # kompletter Login im Browser, braucht Playwright
 node tests/e2e/chat.mjs                                 # Kanäle, Nachrichten, Antworten, Reaktionen
 node tests/e2e/admin.mjs                                # Rollen, Verwaltung
