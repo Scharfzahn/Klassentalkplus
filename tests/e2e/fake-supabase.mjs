@@ -10,7 +10,7 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
   const b = {
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [] },
     bots: [                // Tabelle bots (Migrationen 0001 und 0009)
-      { slug: 'wuerfel', command: 'würfel', aliases: ['wuerfel'], description: 'Würfelt eine Zahl (Standard: 1–6).', usage: '/würfel [Seiten]', min_role: 'member', enabled: true },
+      { slug: 'wuerfel', command: 'würfel', aliases: ['wuerfel'], description: 'Würfelt eine Zahl (Standard: 1–6).', usage: '/würfel [Seiten]', min_role: 'member', enabled: false }, // seit Migration 0010 abgeschaltet,
       { slug: 'umfrage', command: 'umfrage', aliases: [], description: 'Startet eine Umfrage mit bis zu 6 Antworten.', usage: '/umfrage [anonym] Frage? | Antwort 1 | Antwort 2', min_role: 'member', enabled: true },
       { slug: 'hilfe', command: 'hilfe', aliases: [], description: 'Zeigt alle Befehle.', usage: '/hilfe', min_role: 'member', enabled: true },
       { slug: 'mute', command: 'mute', aliases: ['stumm'], description: 'Schaltet jemanden stumm.', usage: '/mute Name [Dauer]', min_role: 'moderator', enabled: true },
@@ -198,17 +198,16 @@ export async function installieren(ctx, sbHost, b) {
         b.push('messages', 'INSERT', satz);
       };
       if (b.botFehler) return json(500, { fehler: b.botFehler });
-      if (m?.[1] === 'würfel') { bot('wuerfel', 'bot', `${b.ich.display_name} würfelt eine 4 (1–6).`, { seiten: 6, wurf: 4 }); return json(200, { ok: true }); }
       if (m?.[1] === 'umfrage') {
         const [frage, ...opts] = m[2].split('|').map((t) => t.trim());
         if (opts.length < 2) return json(400, { fehler: 'Eine Umfrage braucht eine Frage und mindestens 2 Antworten, getrennt mit |.' });
         bot('umfrage', 'poll', frage, { question: frage, options: opts, anonymous: false });
         return json(200, { ok: true });
       }
-      if (m?.[1] === 'hilfe') return json(200, { ok: true, antwort: '/würfel [Seiten] – Würfelt eine Zahl.\n/umfrage Frage? | A | B – Startet eine Umfrage.' });
+      if (m?.[1] === 'hilfe') return json(200, { ok: true, antwort: '/umfrage Frage? | A | B – Startet eine Umfrage.' });
       return json(404, { fehler: `Den Befehl /${m?.[1] ?? ''} gibt es nicht. /hilfe zeigt alle Befehle.` });
     }
-    if (u.pathname === '/rest/v1/bots' && req.method() === 'GET') return json(200, b.bots.map((z) => ({ ...z })));
+    if (u.pathname === '/rest/v1/bots' && req.method() === 'GET') return json(200, b.bots.map((z) => ({ ...z })).sort((x, y) => x.command.localeCompare(y.command, 'de')));
     if (u.pathname === '/rest/v1/rpc/vote') {
       const { mid, opt } = req.postDataJSON();
       const msg = b.nachrichten.find((x) => x.id === mid && x.kind === 'poll');

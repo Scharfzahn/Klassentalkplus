@@ -297,13 +297,54 @@ export async function ladeBots() {
     state.bots = data;
   } catch (e) { console.error('Befehle laden:', e.message ?? e); }
 }
-/** Befehle, die ich nutzen darf und die zu dem passen, was gerade im Feld steht („/“, „/wü“ …); sonst leer. */
+const ROLLEN_TEXT = { member: 'Mitglied', moderator: 'Moderation', admin: 'Admin' };
+const DAUERN = [
+  { wert: '10m', titel: '10 Minuten' }, { wert: '1h', titel: '1 Stunde' }, { wert: '1d', titel: '1 Tag' },
+  { wert: '7d', titel: '7 Tage' }, { wert: 'aus', titel: 'Stummschaltung aufheben' },
+];
+const STICKER_ARGS = [
+  { wert: 'status', titel: 'Einstellungen anzeigen' }, { wert: 'an', titel: 'Pause von 60 Sekunden' }, { wert: 'aus', titel: 'Keine Pause' },
+  { wert: '30', titel: 'Pause von 30 Sekunden' }, { wert: 'upload an', titel: 'Mitglieder dürfen Sticker hochladen' }, { wert: 'upload aus', titel: 'Nur Admins laden Sticker hoch' },
+];
+/**
+ * Vorschläge für das, was gerade im Feld steht: erst die Befehle („/“, „/wü“ …), nach dem Leerzeichen die Möglichkeiten
+ * für den Befehl (/mute: Personen, danach die Dauer; /sticker: Einstellungen). Eintrag: { titel, text, einfuegen, sende }.
+ * `einfuegen` ist der neue Feldinhalt; `sende` heißt: steht schon genau so da → Enter sendet statt zu übernehmen.
+ */
 export function botVorschlaege(text) {
-  const m = /^\s*\/([a-zäöüß0-9_-]*)$/i.exec(text);
+  const m = /^\s*\/([a-zäöüß0-9_-]*)(\s[^\n]*)?$/i.exec(text);
   if (!m) return [];
-  const anfang = m[1].toLowerCase();
   const rang = RANG[state.leute.get(state.meId)?.role] ?? 0;
-  return state.bots.filter((b) => b.enabled && rang >= RANG[b.min_role] && [b.command, ...(b.aliases ?? [])].some((c) => c.startsWith(anfang)));
+  const erlaubt = state.bots.filter((b) => b.enabled && rang >= RANG[b.min_role]);
+  const wort = m[1].toLowerCase();
+  if (m[2] === undefined) {
+    return erlaubt
+      .filter((b) => [b.command, ...(b.aliases ?? [])].some((c) => c.startsWith(wort)))
+      .map((b) => ({
+        titel: `/${b.command}`, text: b.usage && b.usage !== `/${b.command}` ? b.usage.replace(/^\/\S+\s*/, '') || b.description : b.description,
+        einfuegen: `/${b.command} `, sende: b.command === wort,
+      }));
+  }
+  const bot = erlaubt.find((b) => b.command === wort || (b.aliases ?? []).includes(wort));
+  if (!bot) return [];
+  const rest = m[2].replace(/^\s+/, '');
+  const vorn = `/${m[1]} `;
+  const passend = (liste, tipp) => liste.filter((d) => d.wert.startsWith(tipp) || d.titel.toLowerCase().startsWith(tipp))
+    .map((d) => ({ titel: d.titel, text: d.wert, einfuegen: `${vorn}${d.vorspann ?? ''}${d.wert}`, sende: d.wert === tipp }));
+  if (bot.slug === 'sticker') return passend(STICKER_ARGS, rest.toLowerCase());
+  if (bot.slug === 'mute') {
+    const klein = rest.replace(/^@/, '').toLowerCase();
+    // Rang wie auf dem Server: nur Personen unterhalb von mir, nicht ich selbst
+    const leute = [...state.leute.values()].filter((p) => p.id !== state.meId && (RANG[p.role] ?? 0) < rang);
+    const fertig = leute.filter((p) => klein.startsWith(`${p.display_name.toLowerCase()} `)).sort((x, y) => y.display_name.length - x.display_name.length)[0];
+    if (fertig) {
+      const tipp = klein.slice(fertig.display_name.length).trim();
+      return passend(DAUERN.map((d) => ({ ...d, vorspann: `${fertig.display_name} ` })), tipp);
+    }
+    return leute.filter((p) => p.display_name.toLowerCase().startsWith(klein)).sort((x, y) => x.display_name.localeCompare(y.display_name, 'de')).slice(0, 8)
+      .map((p) => ({ titel: p.display_name, text: ROLLEN_TEXT[p.role] ?? '', einfuegen: `${vorn}${p.display_name} `, sende: false }));
+  }
+  return [];
 }
 
 /** Antwort von Klasse8TBot, die nur ich sehe (wie bei Discord): lebt nur im Browser, nichts wird gespeichert. */

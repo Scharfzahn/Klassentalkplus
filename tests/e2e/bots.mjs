@@ -1,10 +1,10 @@
-// Ende-zu-Ende-Test: Bots – Klasse8TBot (Name, Bild), Vorschlagsliste beim „/“, Würfel, Umfrage mit Abstimmen,
+// Ende-zu-Ende-Test: Bots – Klasse8TBot (Name, Bild), Vorschlagsliste beim „/“ (Befehle, Personen, Dauer), Umfrage mit Abstimmen,
 // Antworten nur für mich (/hilfe, Fehler) mit Löschen-Knopf.
 // Die Befehls-Logik selbst prüfen die Node-Tests (supabase/functions/_shared/bot.test.ts); hier geht es um die Oberfläche.
 // Start: node tests/e2e/bots.mjs   (Bildschirmfotos nach $KF_SHOTS, wenn gesetzt)
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
-import { csp, daten, foto, ok, oeffnen, beenden, verlauf } from './umgebung.mjs';
+import { EMANUEL, csp, daten, foto, ok, oeffnen, beenden, verlauf } from './umgebung.mjs';
 
 let fehler = 0;
 try {
@@ -15,16 +15,6 @@ try {
   await v.locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor();
   const feld = page.getByRole('textbox', { name: 'Nachricht schreiben' });
   const senden = async (text) => { await feld.fill(text); await page.getByRole('button', { name: 'Senden' }).click(); }; // mobil sendet Enter nicht
-
-  // Würfel: ruft die Funktion auf (kein Text-Nachricht), die Bot-Nachricht erscheint mit BOT-Marke
-  await senden('/würfel');
-  await v.locator('.blase__text', { hasText: 'würfelt eine 4' }).waitFor();
-  assert.deepEqual(b.aufrufe.eingefuegt.filter((m) => m.kind === 'text' && m.body?.startsWith('/')), [], 'Befehl wird nicht als Text gesendet');
-  assert.equal(await feld.inputValue(), '', 'Feld ist leer');
-  await v.locator('article.nachricht--bot .blase__marke', { hasText: 'BOT' }).first().waitFor();
-  assert.equal(await v.locator('article.nachricht--bot .blase__name').first().textContent(), 'Klasse8TBot', 'ein einziger Bot mit festem Namen');
-  await v.locator('article.nachricht--bot img.avatar__bild[src$="klasse8t-bot.jpg"]').first().waitFor();
-  ok('Befehl /würfel: Funktion aufgerufen, Bot-Nachricht mit BOT-Marke, nichts als Text gesendet');
 
   // Umfrage: Antworten als Knöpfe, Abstimmen, Balken/Zähler, zurücknehmen
   await senden('/umfrage Pizza? | Ja | Nein');
@@ -39,12 +29,18 @@ try {
   await umfrage.getByRole('button', { name: /^Nein: 1/ }).click(); // zurücknehmen
   await umfrage.getByRole('button', { name: /^Nein: 0 Stimmen$/ }).waitFor();
   ok('Umfrage: abstimmen, Stimme wechseln, zurücknehmen (Zähler und Auswahl folgen live)');
+  assert.deepEqual(b.aufrufe.eingefuegt.filter((m) => m.kind === 'text' && m.body?.startsWith('/')), [], 'Befehl wird nicht als Text gesendet');
+  assert.equal(await feld.inputValue(), '', 'Feld ist leer');
+  await v.locator('article.nachricht--bot .blase__marke', { hasText: 'BOT' }).first().waitFor();
+  assert.equal(await v.locator('article.nachricht--bot .blase__name').first().textContent(), 'Klasse8TBot', 'ein einziger Bot mit festem Namen');
+  await v.locator('article.nachricht--bot img.avatar__bild[src$="klasse8t-bot.jpg"]').first().waitFor();
+  ok('Bot-Nachricht: BOT-Marke, fester Name Klasse8TBot, Bild, nichts als Text gesendet');
 
   // /hilfe: Antwort von Klasse8TBot nur für mich – steht im Verlauf (kein Fenster), nichts wird gespeichert, „Löschen“ entfernt sie
   const vorher = b.nachrichten.length;
   await senden('/hilfe');
   const lokal = v.locator('article.nachricht--lokal');
-  await lokal.getByText(/würfel \[Seiten\]/).waitFor();
+  await lokal.getByText(/\/umfrage Frage/).waitFor();
   await lokal.getByText('Nur du siehst diese Nachricht.').waitFor();
   assert.equal(await lokal.locator('.blase__name').textContent(), 'Klasse8TBot');
   assert.equal(await page.getByRole('dialog').count(), 0, 'kein Fenster');
@@ -65,9 +61,9 @@ try {
   // Vorschlagsliste: „/“ zeigt nur meine Befehle, Tippen filtert, Pfeile + Enter übernehmen, Antippen auch
   await feld.fill('');
   await feld.fill('/');
-  const optionen = page.getByRole('listbox', { name: 'Befehle' }).getByRole('option');
+  const optionen = page.getByRole('listbox', { name: 'Vorschläge' }).getByRole('option');
   await optionen.first().waitFor();
-  assert.equal(await optionen.count(), 3, 'Mitglied sieht würfel, umfrage, hilfe – nicht mute/sticker');
+  assert.equal(await optionen.count(), 2, 'Mitglied sieht umfrage, hilfe – nicht würfel (abgeschaltet), mute, sticker');
   assert.match(await feld.getAttribute('aria-activedescendant'), /^vorschlaege-\d+-0$/, 'markierter Eintrag ist per aria-activedescendant verknüpft');
   await foto(page, 'bots-vorschlaege');
   await feld.fill('/u');
@@ -92,6 +88,37 @@ try {
 
   assert.deepEqual(csp(probleme), []);
   await ctx.close();
+
+  // Als Admin: /mute → Personen (nicht ich selbst), danach die Dauer; /sticker → Einstellungen
+  const b2 = daten(EMANUEL);
+  const z = await oeffnen(b2);
+  await z.page.getByRole('link', { name: /allgemein/ }).click();
+  await verlauf(z.page).locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor();
+  const f2 = z.page.getByRole('textbox', { name: 'Nachricht schreiben' });
+  const o2 = z.page.getByRole('listbox', { name: 'Vorschläge' }).getByRole('option');
+  await f2.fill('/mute ');
+  await o2.first().waitFor();
+  assert.deepEqual(await o2.locator('.vorschlag__befehl').allTextContents(), ['Lena', 'Noah'], 'alle außer mir, alphabetisch');
+  await f2.fill('/mute le');
+  assert.equal(await o2.count(), 1);
+  await f2.press('Enter'); // Name übernehmen
+  assert.equal(await f2.inputValue(), '/mute Lena ');
+  assert.deepEqual(await o2.locator('.vorschlag__befehl').allTextContents(), ['10 Minuten', '1 Stunde', '1 Tag', '7 Tage', 'Stummschaltung aufheben']);
+  await foto(z.page, 'bots-dauer');
+  await o2.filter({ hasText: '1 Stunde' }).click(); // antippen
+  assert.equal(await f2.inputValue(), '/mute Lena 1h');
+  await f2.fill('/mute Lena 1');
+  assert.deepEqual(await o2.locator('.vorschlag__befehl').allTextContents(), ['10 Minuten', '1 Stunde', '1 Tag'], 'Dauer wird beim Tippen gefiltert');
+  await f2.fill('/stumm Noah a');
+  assert.deepEqual(await o2.locator('.vorschlag__befehl').allTextContents(), ['Stummschaltung aufheben'], 'Alias /stumm geht auch');
+  await f2.fill('/sticker ');
+  assert.equal(await o2.count(), 6);
+  await f2.fill('/sticker up');
+  assert.deepEqual(await o2.locator('.vorschlag__text').allTextContents(), ['upload an', 'upload aus']);
+  await f2.fill('/umfrage ');
+  assert.equal(await o2.count(), 0, 'bei /umfrage gibt es nichts vorzuschlagen');
+  ok('Vorschläge nach dem Befehl: /mute → Personen → Dauer, /stumm, /sticker → Einstellungen');
+  await z.ctx.close();
 } catch (e) {
   fehler = 1;
   console.error(e);

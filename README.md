@@ -19,7 +19,7 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 | 6. Sprachnachrichten (aufnehmen, abspielen, löschen) | ✅ Code + Tests fertig |
 | 7. Profilbild, Spiel-Anzeige (Desktop-App vorbereitet), Antworten unter Ankündigungen, flaches Design, Farb-Themes, mehr Animationen | ✅ Code + Tests fertig (Migrationen 0006, 0007) |
 | 8a. Sticker: eigene Sammlung je Person (privat), WhatsApp-Import (.webp, .wastickers), gesendete Sticker für alle sichtbar und übernehmbar, Sticker-Pause, Einstellungen | ✅ live (Migration 0008 eingespielt am 15.12.2026) |
-| 8b. Bots: /würfel, /umfrage (mit Abstimmen), /mute (Alias /stumm), /sticker, /hilfe | ✅ live (Migration 0009 und Edge Function `bot` eingespielt am 15.12.2026). Alle Antworten kommen von einem Bot, **Klasse8TBot** (Bild `app/img/klasse8t-bot.jpg`); Antworten nur für die Person selbst stehen im Verlauf mit „Löschen“ (wie bei Discord, nur im Browser, nichts gespeichert); Vorschlagsliste beim „/“. |
+| 8b. Bots: /umfrage (mit Abstimmen), /mute (Alias /stumm), /sticker, /hilfe | ✅ live (Migration 0009 und Edge Function `bot` eingespielt am 15.12.2026). Alle Antworten kommen von einem Bot, **Klasse8TBot** (Bild `app/img/klasse8t-bot.jpg`); Antworten nur für die Person selbst stehen im Verlauf mit „Löschen“ (wie bei Discord, nur im Browser, nichts gespeichert); Vorschlagsliste beim „/“ und nach dem Befehl (bei /mute erst die Personen, dann die Dauer 10 Min. · 1 Std. · 1 Tag · 7 Tage · aufheben; bei /sticker die Einstellungen). /würfel entfällt (Migration 0010). |
 | 8c. Push-Benachrichtigungen | geplant |
 
 ## Bedienung

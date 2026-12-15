@@ -43,7 +43,7 @@ export function umfrageKnoten(msg) {
 let zaehler = 0;
 export function vorschlagsliste(feld, aktiv = () => true) {
   const id = `vorschlaege-${++zaehler}`;
-  const liste = el('ul', { class: 'vorschlaege', role: 'listbox', id, 'aria-label': 'Befehle', hidden: true });
+  const liste = el('ul', { class: 'vorschlaege', role: 'listbox', id, 'aria-label': 'Vorschläge', hidden: true });
   let eintraege = [];
   let markiert = 0;
   let geschlossen = false; // per Esc zugeklappt, bis sich der Text ändert
@@ -63,8 +63,8 @@ export function vorschlagsliste(feld, aktiv = () => true) {
         // pointerdown + preventDefault: das Feld behält den Fokus (die Tastatur bleibt offen)
         onpointerdown: (e) => { e.preventDefault(); waehlen(b); },
       }, [
-        el('strong', { class: 'vorschlag__befehl', text: `/${b.command}` }),
-        el('span', { class: 'vorschlag__text', text: b.usage && b.usage !== `/${b.command}` ? b.usage.replace(/^\/\S+\s*/, '') || b.description : b.description }),
+        el('strong', { class: 'vorschlag__befehl', text: b.titel }),
+        el('span', { class: 'vorschlag__text', text: b.text }),
       ]);
       liste.append(o);
     });
@@ -73,7 +73,7 @@ export function vorschlagsliste(feld, aktiv = () => true) {
 
   function waehlen(b) {
     haptik('tipp');
-    feld.value = `/${b.command} `;
+    feld.value = b.einfuegen;
     feld.dispatchEvent(new Event('input'));
     feld.focus();
     feld.setSelectionRange(feld.value.length, feld.value.length);
@@ -96,9 +96,8 @@ export function vorschlagsliste(feld, aktiv = () => true) {
     } else if (e.key === 'Escape') {
       e.preventDefault(); e.stopPropagation(); geschlossen = true; zeichnen();
     } else if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'Enter' && !e.shiftKey)) {
-      const getippt = feld.value.trim().slice(1).toLowerCase();
-      // Steht der Befehl schon komplett da, sendet Enter (Tab ergänzt trotzdem das Leerzeichen).
-      if (e.key === 'Enter' && eintraege.length === 1 && eintraege[0].command === getippt) return;
+      // Steht der Befehl (oder die Dauer) schon komplett da, sendet Enter (Tab ergänzt trotzdem).
+      if (e.key === 'Enter' && eintraege.length === 1 && eintraege[0].sende) return;
       e.preventDefault(); e.stopPropagation();
       waehlen(eintraege[markiert]);
     }
