@@ -717,6 +717,9 @@ select.feld { appearance: auto; }
 .vorschlag__befehl { flex: none; }
 .vorschlag__text { color: var(--text-2); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nachricht--bot .blase__text { white-space: pre-line; }
+.erwaehnung { font-weight: 600; color: var(--primaer); background: color-mix(in srgb, var(--primaer) 12%, transparent); border-radius: 4px; padding: 0 2px; }
+.erwaehnung--ich { background: color-mix(in srgb, var(--primaer) 28%, transparent); }
+.nachricht--erwaehnt .blase { box-shadow: inset 3px 0 0 var(--primaer); }
 .nachricht--lokal .blase { padding: 8px 12px; border-radius: 4px 12px 12px 4px; border-inline-start: 3px solid var(--primaer); background: color-mix(in srgb, var(--primaer) 7%, var(--flaeche)); }
 .lokal-hinweis { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; color: var(--text-2); font-size: .82rem; }
 .lokal-hinweis__weg { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; padding: 4px 10px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--fehler) 12%, transparent); color: var(--fehler); font: inherit; font-weight: 600; cursor: pointer; transition: transform .15s var(--ease-spring); }

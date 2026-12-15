@@ -74,14 +74,17 @@ export function vorschlagsliste(feld, aktiv = () => true) {
   function waehlen(b) {
     haptik('tipp');
     feld.value = b.einfuegen;
+    const ziel = b.cursor ?? feld.value.length;
+    feld.setSelectionRange(ziel, ziel); // vor „input“, damit die Liste mit der richtigen Schreibmarke neu entsteht
     feld.dispatchEvent(new Event('input'));
     feld.focus();
-    feld.setSelectionRange(feld.value.length, feld.value.length);
+    feld.setSelectionRange(ziel, ziel);
   }
 
   function aktualisieren() {
     if (feld.value !== letzterText) { letzterText = feld.value; geschlossen = false; markiert = 0; }
-    eintraege = aktiv() ? chat.botVorschlaege(feld.value) : [];
+    // „/“ am Anfang: Befehle; sonst „@Name“ an der Schreibmarke: Personen
+    eintraege = !aktiv() ? [] : /^\s*\//.test(feld.value) ? chat.botVorschlaege(feld.value) : chat.erwaehnungVorschlaege(feld.value, feld.selectionStart ?? feld.value.length);
     if (markiert >= eintraege.length) markiert = 0;
     zeichnen();
   }
@@ -102,6 +105,7 @@ export function vorschlagsliste(feld, aktiv = () => true) {
       waehlen(eintraege[markiert]);
     }
   }, true);
+  feld.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') aktualisieren(); });
   feld.addEventListener('blur', () => { geschlossen = true; zeichnen(); });
   feld.addEventListener('focus', () => { geschlossen = false; aktualisieren(); });
 

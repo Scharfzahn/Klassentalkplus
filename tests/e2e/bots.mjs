@@ -118,6 +118,31 @@ try {
   await f2.fill('/umfrage ');
   assert.equal(await o2.count(), 0, 'bei /umfrage gibt es nichts vorzuschlagen');
   ok('Vorschläge nach dem Befehl: /mute → Personen → Dauer, /stumm, /sticker → Einstellungen');
+
+  // @-Erwähnungen: Vorschlagsliste an der Schreibmarke, Einfügen, Hervorhebung, Markierung bei mir
+  await f2.fill('Hallo @le');
+  assert.deepEqual(await o2.locator('.vorschlag__befehl').allTextContents(), ['Lena']);
+  await f2.press('Enter'); // übernimmt statt zu senden
+  assert.equal(await f2.inputValue(), 'Hallo @Lena ');
+  assert.equal(await o2.count(), 0, 'Liste zu nach dem Einfügen');
+  await f2.fill('@');
+  assert.deepEqual(await o2.locator('.vorschlag__befehl').allTextContents(), ['Lena', 'Noah'], 'alle außer mir');
+  await f2.fill('Mail an a@b.de');
+  assert.equal(await o2.count(), 0, 'E-Mail-Adresse ist keine Erwähnung');
+  await f2.fill('@Noah hi, siehe @Lena');
+  await z.page.getByRole('button', { name: 'Senden' }).click();
+  const ev = verlauf(z.page);
+  await ev.locator('.erwaehnung', { hasText: '@Noah' }).waitFor();
+  assert.deepEqual(await ev.locator('.erwaehnung').allTextContents(), ['@Noah', '@Lena']);
+  assert.equal(await ev.locator('.erwaehnung--ich').count(), 0, 'andere sind normal hervorgehoben');
+  const satz = { id: 'm-erw', channel_id: 'c-allgemein', author_id: '00000000-0000-0000-0000-000000000003', bot_slug: null, kind: 'text', body: 'Hey @Emanuel, hast du kurz Zeit?', reply_to: null, created_at: new Date().toISOString(), edited_at: null, deleted_at: null, deleted_by: null };
+  b2.nachrichten.push(satz); b2.push('messages', 'INSERT', satz);
+  const erw = ev.locator('article.nachricht--erwaehnt', { hasText: 'hast du kurz Zeit' });
+  await erw.waitFor();
+  await erw.locator('.erwaehnung--ich', { hasText: '@Emanuel' }).waitFor();
+  assert.equal(await ev.locator('article.nachricht--erwaehnt').count(), 1, 'nur die Nachricht, in der ich erwähnt werde');
+  await foto(z.page, 'bots-erwaehnung');
+  ok('@-Erwähnungen: Liste an der Schreibmarke, Einfügen, Hervorhebung, Markierung der Nachricht an mich');
   await z.ctx.close();
 } catch (e) {
   fehler = 1;

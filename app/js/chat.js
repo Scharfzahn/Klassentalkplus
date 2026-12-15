@@ -347,6 +347,44 @@ export function botVorschlaege(text) {
   return [];
 }
 
+// ---------------------------------------------------------------- @-Erwähnungen
+const regexEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** @Name im Text (Namen mit Leerzeichen gehen auch): [{ start, ende, person }]. Nur bekannte Namen, längste zuerst. */
+export function erwaehnungenIn(text) {
+  if (!text || !text.includes('@')) return [];
+  const leute = [...state.leute.values()].filter((p) => p.display_name);
+  if (!leute.length) return [];
+  const namen = leute.map((p) => p.display_name).sort((a, b) => b.length - a.length);
+  const re = new RegExp(`(^|[\\s(])@(${namen.map(regexEsc).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+  return [...text.matchAll(re)].map((m) => {
+    const start = m.index + m[1].length;
+    const name = m[2].toLowerCase();
+    return { start, ende: start + 1 + m[2].length, person: leute.find((p) => p.display_name.toLowerCase() === name) };
+  });
+}
+/** Erwähnt die Nachricht mich (und stammt nicht von mir)? */
+export const erwaehntMich = (msg) => !!msg && msg.kind === 'text' && msg.author_id !== state.meId && !msg.deleted_at
+  && erwaehnungenIn(msg.body).some((e) => e.person?.id === state.meId);
+/**
+ * Vorschläge beim Tippen von „@“ (vor der Schreibmarke): Personen, deren Name so anfängt. Eintrag wie bei botVorschlaege,
+ * zusätzlich `cursor` = wohin die Schreibmarke nach dem Einfügen kommt.
+ */
+export function erwaehnungVorschlaege(text, caret = text.length) {
+  const vor = text.slice(0, caret);
+  const at = vor.lastIndexOf('@');
+  if (at < 0 || (at > 0 && !/[\s(]/.test(vor[at - 1]))) return [];
+  const teil = vor.slice(at + 1);
+  if (teil.length > 30 || /[\n@]/.test(teil)) return [];
+  const klein = teil.toLowerCase();
+  return [...state.leute.values()]
+    .filter((p) => p.id !== state.meId && p.display_name && p.display_name.toLowerCase().startsWith(klein))
+    .sort((a, b) => a.display_name.localeCompare(b.display_name, 'de')).slice(0, 6)
+    .map((p) => ({
+      titel: p.display_name, text: ROLLEN_TEXT[p.role] ?? '', sende: false,
+      einfuegen: `${vor.slice(0, at)}@${p.display_name} ${text.slice(caret)}`, cursor: at + p.display_name.length + 2,
+    }));
+}
+
 /** Antwort von Klasse8TBot, die nur ich sehe (wie bei Discord): lebt nur im Browser, nichts wird gespeichert. */
 export function lokalerBot(kanalId, text) {
   const msg = {

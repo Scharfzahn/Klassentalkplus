@@ -52,6 +52,20 @@ function textKnoten(text) {
     ende = m.index + m[0].length;
   }
   teile.push(text.slice(ende));
+  return teile.flatMap((t) => (typeof t === 'string' ? mitErwaehnungen(t) : [t]));
+}
+/** „@Lena“ im Text hervorheben (bin ich gemeint, stärker). */
+function mitErwaehnungen(text) {
+  const treffer = chat.erwaehnungenIn(text);
+  if (!treffer.length) return [text];
+  const teile = [];
+  let ende = 0;
+  for (const t of treffer) {
+    teile.push(text.slice(ende, t.start));
+    teile.push(el('span', { class: `erwaehnung${t.person?.id === chat.state.meId ? ' erwaehnung--ich' : ''}`, text: text.slice(t.start, t.ende) }));
+    ende = t.ende;
+  }
+  teile.push(text.slice(ende));
   return teile;
 }
 
@@ -395,7 +409,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       onkeydown: aktionen ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === blase) { e.preventDefault(); oeffneAktionen(msg); } } : null,
     }, inhalt.filter(Boolean));
     const zeile = el('article', {
-      class: `nachricht${eigen ? ' nachricht--eigen' : ''}${gruppiert ? ' nachricht--gleich' : ''}${neu ? ' nachricht--neu' : ''}${msg.bot_slug ? ' nachricht--bot' : ''}${msg.lokal ? ' nachricht--lokal' : ''}`,
+      class: `nachricht${eigen ? ' nachricht--eigen' : ''}${gruppiert ? ' nachricht--gleich' : ''}${neu ? ' nachricht--neu' : ''}${msg.bot_slug ? ' nachricht--bot' : ''}${msg.lokal ? ' nachricht--lokal' : ''}${chat.erwaehntMich(msg) ? ' nachricht--erwaehnt' : ''}`,
       'data-id': msg.id,
     }, [gruppiert ? el('div', { class: 'avatar-platz' }) : avatar(msg.author_id, name, '', !!msg.bot_slug), blase]);
     // Wischen (ohne Gedrückthalten): nach links → wer hat gelesen? · nach rechts → antworten.
