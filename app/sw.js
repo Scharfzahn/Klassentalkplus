@@ -1,7 +1,7 @@
 // Service Worker: App-Hülle zwischenspeichern, damit KlassenTalk+ schnell startet und
 // ohne Netz zumindest die Oberfläche zeigt. Daten (Supabase) werden NIE zwischengespeichert.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-const VERSION = 'kf-v8';
+const VERSION = 'kf-v9';
 const HUELLE = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/main.js', 'js/auth.js', 'js/config.js', 'js/util.js', 'js/chat.js', 'js/ui.js', 'js/ui-chat.js', 'js/ui-admin.js',
@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // Supabase & Co. nie anfassen
   e.respondWith(
-    fetch(e.request).then((r) => {
+    fetch(e.request, { cache: 'no-cache' }).then((r) => { // immer beim Server nachfragen (Pages erlaubt sonst 10 min Zwischenspeicher)
       if (r.ok) { const kopie = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, kopie)); }
       return r;
     }).catch(() => caches.match(e.request).then((r) => r || caches.match('index.html'))));

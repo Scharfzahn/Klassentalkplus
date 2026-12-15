@@ -135,7 +135,7 @@ async function hauptAnsichtBauen(userId) {
 }
 
 async function start() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   desktopAnbinden(); // Spiel-Anzeige: hört auf die (spätere) Desktop-App
 
   const rueck = rueckkehrLesen();
