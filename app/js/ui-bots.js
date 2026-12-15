@@ -36,6 +36,44 @@ export function umfrageKnoten(msg) {
   ]);
 }
 
+/** Termin (/event): Titel, Datum und Aufgaben – wer macht was. „Ich mach das“ übernimmt, nochmal tippen gibt ab. */
+export function eventKnoten(msg) {
+  const p = msg.payload ?? {};
+  const optionen = Array.isArray(p.options) ? p.options : [];
+  const max = Array.isArray(p.max) ? p.max : [];
+  const alle = chat.zusagenVon(msg.id);
+  const zeilen = optionen.map((text, i) => {
+    const leute = alle.filter((z) => z.option === i).map((z) => z.user);
+    const ich = leute.includes(chat.state.meId);
+    const grenze = max[i] ?? null;
+    const voll = grenze !== null && leute.length >= grenze;
+    const namen = leute.map((u) => chat.person(u)?.display_name ?? 'Unbekannt');
+    const zahl = grenze !== null ? `${leute.length} von ${grenze}` : String(leute.length);
+    return el('li', { class: 'event__aufgabe' }, [
+      el('div', { class: 'event__text' }, [
+        el('strong', { text }),
+        el('small', { class: 'event__namen', text: namen.length ? `${zahl} · ${namen.join(', ')}` : `${zahl} · noch niemand` }),
+      ]),
+      el('button', {
+        class: `event__knopf${ich ? ' event__knopf--ich' : ''}`, type: 'button', 'aria-pressed': String(ich), disabled: voll && !ich,
+        'aria-label': `${text}: ${ich ? 'abgeben' : voll ? 'schon voll' : 'ich mach das'}`,
+        text: ich ? 'Abgeben' : voll ? 'Voll' : 'Ich mach das',
+        onclick: async () => {
+          haptik('tipp');
+          try { await chat.aufgabeUmschalten(msg, i); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+        },
+      }),
+    ]);
+  });
+  const von = chat.person(p.by)?.display_name;
+  return el('div', { class: 'umfrage event' }, [
+    el('small', { class: 'event__art', text: p.datum ? `Termin · ${p.datum}` : 'Termin' }),
+    el('strong', { class: 'umfrage__frage', text: p.question ?? msg.body ?? 'Termin' }),
+    el('ul', { class: 'event__liste', 'aria-label': 'Aufgaben' }, zeilen),
+    el('small', { class: 'umfrage__meta', text: `Wer macht was${von ? ` · von ${von}` : ''}` }),
+  ]);
+}
+
 /**
  * Vorschlagsliste beim Tippen von „/“ (Pfeiltasten, Enter/Tab übernehmen, Esc schließt; antippen geht auch).
  * `aktiv()` sagt, ob gerade Vorschläge erlaubt sind (nicht beim Bearbeiten). `aktualisieren()` nach jeder Änderung am Feld rufen.

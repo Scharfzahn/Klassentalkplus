@@ -134,3 +134,8 @@ Online/offline und das aktuell gespielte Spiel laufen über Realtime Presence �
   Speicher zurück, aber nie eine sichtbare Nachricht). Abgespielt wird über signierte Links (1 h).
 * Dateien lassen sich über SQL nicht sauber löschen (nur über die Storage-API); darum entfernt der
   Browser bzw. die Edge Function sie nach `delete_message()`.
+
+
+**Termine (`/event`, Migration 0011):** Eine Termin-Karte ist eine Umfrage-Nachricht (`kind = 'poll'`) mit `payload.event = true`. `payload.question` ist der Titel, `payload.datum` ein optionaler Text, `payload.options` die Aufgaben und `payload.max` die Höchstzahlen je Aufgabe (Zahl oder `null`). Wer eine Aufgabe übernimmt, steht in `event_signups (message_id, option_index, user_id)` – mehrere Aufgaben je Person sind erlaubt. Geschrieben wird nur über `event_toggle(mid, opt)` (übernehmen bzw. nochmal = abgeben, prüft Lesbarkeit und Höchstzahl, Fehler „schon voll“); lesen darf jede Person, die den Kanal lesen darf (die Namen sind sichtbar). Echtzeit über die Veröffentlichung `supabase_realtime`. Der Befehl heißt `/event` (Alias `/termin`) und wird wie `/umfrage` von der Funktion `bot` ausgeführt (`eventParsen` in `_shared/befehle.ts`).
+
+**@-Erwähnungen:** Reine Oberfläche, ohne Datenbankänderung. Der Text enthält `@Anzeigename`; der Browser erkennt bekannte Namen (längster zuerst, Namen mit Leerzeichen gehen auch), hebt sie hervor und markiert Nachrichten, die mich erwähnen. Die Vorschlagsliste (`erwaehnungVorschlaege` in `chat.js`, Anzeige in `ui-bots.js`) erscheint beim Tippen von „@“ an der Schreibmarke. Push-Benachrichtigung bei Erwähnung kommt mit 8c.

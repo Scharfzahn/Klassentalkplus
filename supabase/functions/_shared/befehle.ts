@@ -64,6 +64,35 @@ export function umfrageParsen(rest: string): UmfrageDaten {
   return { question, options, anonymous };
 }
 
+// ---------------------------------------------------------------- /event Titel | Datum | Aufgabe (Anzahl) | Aufgabe …
+export const EVENT_USAGE = '/event Titel | 12.3. | Kuchen (3) | Getränke | Musik (1)';
+export interface EventDaten { title: string; datum: string | null; options: string[]; max: (number | null)[] }
+const DATUM = /^\d{1,2}\.\s?\d{1,2}\.?(\d{2,4})?(\s+\d{1,2}[:.]\d{2}(\s*Uhr)?)?$/i;
+
+/** „Frühstück | 12.3. | Kuchen (3) | Getränke“ → Titel, Datum (optional) und Aufgaben mit Höchstzahl (optional, in Klammern). */
+export function eventParsen(rest: string): EventDaten {
+  const teile = rest.split('|').map((t) => t.replace(/\s+/g, ' ').trim());
+  const title = teile.shift() ?? '';
+  let datum: string | null = null;
+  if (teile.length && DATUM.test(teile[0])) datum = teile.shift()!;
+  if (!title || !teile.length || teile.some((t) => !t)) throw new BefehlFehler(`Ein Termin braucht einen Titel und mindestens eine Aufgabe, getrennt mit |. Beispiel: ${EVENT_USAGE}`);
+  if (title.length > 100) throw new BefehlFehler('Der Titel ist zu lang (höchstens 100 Zeichen).');
+  if (teile.length > 10) throw new BefehlFehler('Höchstens 10 Aufgaben.');
+  const options: string[] = [];
+  const max: (number | null)[] = [];
+  for (const t of teile) {
+    const m = /^(.*?)\s*\((\d{1,2})\)$/.exec(t);
+    const name = (m ? m[1] : t).trim();
+    const n = m ? Number(m[2]) : null;
+    if (!name) throw new BefehlFehler(`Die Aufgabe „${t}“ hat keinen Namen.`);
+    if (n !== null && n < 1) throw new BefehlFehler('Die Anzahl in Klammern muss mindestens 1 sein.');
+    if (name.length > 60) throw new BefehlFehler('Jede Aufgabe darf höchstens 60 Zeichen haben.');
+    options.push(name); max.push(n);
+  }
+  if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) throw new BefehlFehler('Die Aufgaben müssen verschieden sein.');
+  return { title, datum, options, max };
+}
+
 // ---------------------------------------------------------------- /mute Name [Dauer]
 export const MUTE_USAGE = '/mute Name [Dauer], z. B. /mute Lena 10m · /mute Lena aus';
 const DAUER = /^(\d{1,4})\s*(m|min|h|d|t)?$/i;

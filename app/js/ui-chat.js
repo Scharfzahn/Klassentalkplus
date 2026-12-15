@@ -14,7 +14,7 @@ import { wischen } from './ui-wischen.js';
 import { icon, kanalIcon } from './icons.js';
 import { alleStoppen, spielerAbgleichen, spracheEingabe, sprachPlayer, sprachText } from './ui-sprache.js';
 import { stickerBlatt, stickerKnoten, stickerText } from './ui-sticker.js';
-import { umfrageKnoten, vorschlagsliste } from './ui-bots.js';
+import { eventKnoten, umfrageKnoten, vorschlagsliste } from './ui-bots.js';
 import { el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -34,7 +34,7 @@ function tagText(iso) {
 }
 const kurz = (t, n = 90) => (t.length > n ? `${t.slice(0, n).trimEnd()} …` : t).replace(/\s+/g, ' ');
 /** Kurztext einer Nachricht für Zitate und Antwort-Banner (Sprachnachrichten haben keinen Text). */
-const vorschau = (m, n) => (m.kind === 'poll' ? kurz(`Umfrage: ${m.payload?.question ?? m.body ?? ''}`, n) : m.kind === 'voice' ? sprachText(m) : m.kind === 'sticker' ? stickerText(m) : kurz(m.body ?? '', n));
+const vorschau = (m, n) => (m.kind === 'poll' ? kurz(`${m.payload?.event ? 'Termin' : 'Umfrage'}: ${m.payload?.question ?? m.body ?? ''}`, n) : m.kind === 'voice' ? sprachText(m) : m.kind === 'sticker' ? stickerText(m) : kurz(m.body ?? '', n));
 
 const LINK = /\bhttps?:\/\/[^\s<>"']+/gi;
 /** Text mit anklickbaren Links (nur http/https), sonst reiner Text. */
@@ -382,7 +382,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
       : msg.kind === 'voice' ? sprachPlayer(msg)
         : msg.kind === 'sticker' ? stickerKnoten(msg)
-        : msg.kind === 'poll' ? umfrageKnoten(msg)
+        : msg.kind === 'poll' ? (msg.payload?.event ? eventKnoten(msg) : umfrageKnoten(msg))
         : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
     if (!msg.lokal) inhalt.push(zaehlerKnoten(msg, kanal));
     if (msg.lokal) {

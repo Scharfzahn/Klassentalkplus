@@ -3,7 +3,7 @@
 // die Node-Tests reichen eine Attrappe hinein. Läuft unter Deno und Node.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BefehlFehler, RANG, bisText, botFinden, befehlLesen, muteParsen, sekundenText, stickerParsen, umfrageParsen, wuerfelParsen,
+  BefehlFehler, RANG, bisText, eventParsen, botFinden, befehlLesen, muteParsen, sekundenText, stickerParsen, umfrageParsen, wuerfelParsen,
   type BotZeile, type Person, type Rolle,
 } from './befehle.ts';
 
@@ -118,6 +118,11 @@ export async function ausfuehren(
     case 'umfrage': {
       const u = umfrageParsen(gelesen.rest);
       return posten({ kind: 'poll', body: u.question, payload: { question: u.question, options: u.options, anonymous: u.anonymous } });
+    }
+
+    case 'event': {
+      const e = eventParsen(gelesen.rest);
+      return posten({ kind: 'poll', body: e.title, payload: { question: e.title, options: e.options, max: e.max, datum: e.datum, event: true, anonymous: false } });
     }
 
     case 'mute': {

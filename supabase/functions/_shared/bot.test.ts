@@ -113,3 +113,11 @@ test('/sticker: Status privat, Pause und Upload setzen eine Einstellung und meld
   assert.equal(log.posts.length, 2);
   await scheitert(lauf(d, 'a', '/sticker upload'), 400);
 });
+
+test('Event: Titel, Datum, Aufgaben mit Höchstzahl, Fehler', async () => {
+  const { eventParsen } = await import('./befehle.ts');
+  assert.deepEqual(eventParsen('Frühstück | 12.3. | Kuchen (3) | Getränke'), { title: 'Frühstück', datum: '12.3.', options: ['Kuchen', 'Getränke'], max: [3, null] });
+  assert.deepEqual(eventParsen('Ausflug | Bus (1)').datum, null);
+  assert.throws(() => eventParsen('Nur Titel'), BefehlFehler);
+  assert.throws(() => eventParsen('A | x | x'), BefehlFehler);
+});
