@@ -96,6 +96,7 @@ export function chatStarten(wurzel, { beiKonto }) {
   const huelle = el('div', { class: 'huelle-chat ansicht' }, [seite, haupt, spalte]);
   leeren(wurzel).append(huelle);
 
+  let ersteListe = true; // nur beim ersten Zeichnen einblenden (sonst flackert die Liste bei jedem Update)
   function zeichneListe() {
     leeren(listeEl);
     if (chat.state.kanaele.length) listeEl.append(el('div', { class: 'kanalliste__titel', 'aria-hidden': 'true', text: 'Kanäle' }));
@@ -105,7 +106,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     chat.state.kanaele.forEach((k, i) => {
       const n = chat.state.ungelesen.get(k.id) ?? 0;
       listeEl.append(el('a', {
-        class: `kanal${kanal?.id === k.id ? ' kanal--aktiv' : ''}${n ? ' kanal--neu' : ''}`,
+        class: `kanal${kanal?.id === k.id ? ' kanal--aktiv' : ''}${n ? ' kanal--neu' : ''}${ersteListe ? ' kanal--rein' : ''}`,
         href: `#/k/${encodeURIComponent(k.name)}`, style: { '--i': Math.min(i, 12) },
         'aria-current': kanal?.id === k.id ? 'page' : null,
         onclick: () => haptik('tipp'),
@@ -118,6 +119,7 @@ export function chatStarten(wurzel, { beiKonto }) {
         n > 0 && el('span', { class: 'plakette', 'aria-label': `${n} ungelesen`, text: n > 99 ? '99+' : String(n) }),
       ]));
     });
+    ersteListe = false;
     const gesamt = [...chat.state.ungelesen.values()].reduce((a, b) => a + b, 0);
     document.title = gesamt ? `(${gesamt}) ${TITEL}` : TITEL;
   }

@@ -17,7 +17,7 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 | 4. Rollen und Verwaltung | ✅ Code + Tests fertig |
 | 5. Status (Presence) und Lesebestätigung | ✅ Code + Tests fertig |
 | 6. Sprachnachrichten (aufnehmen, abspielen, löschen) | ✅ Code + Tests fertig |
-| 7. Profilbild, Spiel-Anzeige (Desktop-App vorbereitet), Antworten unter Ankündigungen, flaches Design | ✅ Code + Tests fertig (Migrationen 0006, 0007) |
+| 7. Profilbild, Spiel-Anzeige (Desktop-App vorbereitet), Antworten unter Ankündigungen, flaches Design, Farb-Themes, mehr Animationen | ✅ Code + Tests fertig (Migrationen 0006, 0007) |
 | 8. Sticker, Bots, Push | geplant |
 
 ## Bedienung
@@ -27,6 +27,11 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 * **Design:** flach, an Discord und WhatsApp angelehnt – graue Flächen, eine Akzentfarbe, keine Verläufe oder Leuchteffekte.
   Nachrichten sind Zeilen mit Avatar, Name und Uhrzeit; ab ca. 1180 px steht rechts eine Mitgliederspalte.
   Farben stehen als Variablen am Anfang von `app/css/style.css` (hell und dunkel).
+* **Aussehen:** Mein Konto → Aussehen. **Modus** (System / Hell / Dunkel) und **Farb-Theme** (Indigo, Blau, Türkis, Grün, Orange, Rot, Pink, Violett).
+  Die Wahl gilt nur auf diesem Gerät (`localStorage`: `kf_modus`, `kf_farbe`), wird vor dem Start gesetzt (`js/theme-start.js`, kein Aufblitzen)
+  und nie an den Server geschickt. Neue Farben: Zeile `:root[data-farbe="…"]` in `app/css/style.css` plus Eintrag in `app/js/theme.js`.
+* **Status „Zocken“** ist eine Pille (Kreis = online, Quadrat = Schule, Raute = Lernen, Strich = nicht stören, Ring = offline).
+* **Anmelde-Knopf:** zeigt das farbige Schulplaner-Logo (`app/img/schulplaner.svg`, selbst gezeichnet – gegen das echte Logo austauschbar).
 * **Menüs** (Blätter von unten) lassen sich am Griff oben nach unten ziehen und schließen; kurzes Ziehen federt zurück.
 * **Profilbild:** Mein Konto → Bild ändern. Das Bild wird mittig quadratisch zugeschnitten, auf 256 × 256 verkleinert,
   erst nach einer Vorschau gespeichert (Bucket `avatars`) und das alte gelöscht.
@@ -60,6 +65,7 @@ node tests/e2e/chat.mjs                                 # Kanäle, Nachrichten, 
 node tests/e2e/admin.mjs                                # Rollen, Verwaltung
 node tests/e2e/status.mjs                               # Status und Presence
 node tests/e2e/lesen.mjs                                # Lesebestätigungen
+node tests/e2e/theme.mjs                                # Schulplaner-Knopf, Modus und Farb-Theme, Zocken-Punkt
 node tests/e2e/profil.mjs                               # Profilbild, Spiel-Anzeige, Menü-Griff, Antworten in Ankündigungen
 node tests/e2e/sprache.mjs                              # Sprachnachrichten (Chromium mit Fake-Mikrofon)
 ```

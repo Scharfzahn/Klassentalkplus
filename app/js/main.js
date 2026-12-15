@@ -14,6 +14,8 @@ import { statusAbschnitt } from './ui-status.js';
 import { desktopAnbinden } from './aktivitaet.js';
 import { icon } from './icons.js';
 import { blatt } from './ui.js';
+import { themeAnwenden } from './theme.js';
+import { aussehenAbschnitt } from './ui-theme.js';
 
 const app = document.getElementById('app');
 
@@ -28,9 +30,9 @@ function ladeAnsicht(text) {
 
 function loginAnsicht(fehler = '', info = '') {
   const knopf = el('button', {
-    class: 'btn btn--primaer btn--gross btn--voll', type: 'button',
-    onclick: () => { haptik('tipp'); knopf.disabled = true; anmeldungStarten(); },
-  }, [icon('rucksack'), 'Mit Schulplaner anmelden']);
+    class: 'btn btn--schulplaner btn--gross btn--voll', type: 'button',
+    onclick: () => { haptik('tipp'); knopf.disabled = true; knopf.classList.add('btn--laeuft'); anmeldungStarten(); },
+  }, [el('img', { class: 'btn__logo', src: 'img/schulplaner.svg', alt: '', width: 28, height: 28 }), 'Mit Schulplaner anmelden']);
   zeige(el('main', { class: 'login ansicht' }, [
     el('section', { class: 'karte' }, [
       el('img', { class: 'logo', src: 'img/icon.svg', alt: '', width: 84, height: 84 }),
@@ -84,6 +86,7 @@ function kontoBlatt() {
     el('h2', { class: 'nur-vorlesen', text: 'Mein Konto' }),
     kopf.knoten,
     statusAbschnitt(),
+    aussehenAbschnitt(),
     spiel.knoten,
     lesenSchalter(),
     el('button', { class: 'btn btn--voll', type: 'button', onclick: async (e) => {
@@ -135,6 +138,7 @@ async function hauptAnsichtBauen(userId) {
 }
 
 async function start() {
+  themeAnwenden();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   desktopAnbinden(); // Spiel-Anzeige: hört auf die (spätere) Desktop-App
 

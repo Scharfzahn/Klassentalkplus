@@ -33,7 +33,8 @@
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-modus="hell"]) {
+    color-scheme: dark;
     --bg: #313338;
     --seite: #2b2d31;
     --tief: #1e1f22;
@@ -45,7 +46,6 @@
     --text: #f2f3f5;
     --text-2: #b5bac1;
     --linie: #3f4147;
-    --primaer: #5865f2;
     --link: #4ea8ff;
     --blau: #6ea0ff;
     --orange: #f0b132;
@@ -53,6 +53,40 @@
     --fehler: #f23f43;
     --ok: #3ba55d;
   }
+}
+:root[data-modus="dunkel"] {
+  color-scheme: dark;
+  --bg: #313338;
+  --seite: #2b2d31;
+  --tief: #1e1f22;
+  --flaeche: #2b2d31;
+  --flaeche-2: #383a40;
+  --eingabe: #383a40;
+  --hover: rgb(255 255 255 / .05);
+  --aktiv: rgb(128 132 142 / .22);
+  --text: #f2f3f5;
+  --text-2: #b5bac1;
+  --linie: #3f4147;
+  --link: #4ea8ff;
+  --blau: #6ea0ff;
+  --orange: #f0b132;
+  --violett: #b48cff;
+  --fehler: #f23f43;
+  --ok: #3ba55d;
+}
+:root[data-modus="hell"] { color-scheme: light; }
+
+/* ---------- Farb-Themes (Akzentfarbe). Standard = Indigo oben in :root. Weißer Text muss darauf lesbar bleiben (Kontrast ≥ 4,5). ---------- */
+:root[data-farbe="blau"]    { --primaer: #2563eb; --primaer-2: #1d4fc4; }
+:root[data-farbe="tuerkis"] { --primaer: #0b7f90; --primaer-2: #086876; }
+:root[data-farbe="gruen"]   { --primaer: #17804d; --primaer-2: #11663d; }
+:root[data-farbe="orange"]  { --primaer: #bf5309; --primaer-2: #9c4207; }
+:root[data-farbe="rot"]     { --primaer: #d1292d; --primaer-2: #aa2023; }
+:root[data-farbe="pink"]    { --primaer: #c2255c; --primaer-2: #9e1d4b; }
+:root[data-farbe="violett"] { --primaer: #7048e8; --primaer-2: #5a39c4; }
+/* Beim Wechsel kurz alles überblenden, damit es nicht springt */
+.theme-wechsel, .theme-wechsel *, .theme-wechsel *::before, .theme-wechsel *::after {
+  transition: background-color .35s var(--ease), color .35s var(--ease), border-color .35s var(--ease), fill .35s var(--ease), stroke .35s var(--ease), box-shadow .35s var(--ease) !important;
 }
 
 * { box-sizing: border-box; }
@@ -336,7 +370,7 @@ body {
 
 /* ---------- Verwaltung ---------- */
 .blatt--hoch { max-height: min(92dvh, 780px); }
-.verw__inhalt { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.verw__inhalt { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex-shrink: 0; }
 .verw__inhalt--neu { animation: poppen .2s var(--ease) both; }
 .verw__titel { margin: 0; font-size: 1rem; outline: none; }
 .verw-tabs { display: flex; gap: 4px; padding: 4px; background: var(--flaeche-2); border-radius: 10px; }
@@ -396,13 +430,17 @@ select.feld { appearance: auto; }
   --haken-alle: #1f8a4c;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-modus="hell"]) {
     --st-online: #3ba55d; --st-dnd: #f23f43; --st-in_class: #6aa0ff; --st-studying: #f0b132; --st-gaming: #c48bff; --st-offline: #9aa1b8;
     --haken-alle: #4ec27f;
   }
 }
+:root[data-modus="dunkel"] {
+  --st-online: #3ba55d; --st-dnd: #f23f43; --st-in_class: #6aa0ff; --st-studying: #f0b132; --st-gaming: #c48bff; --st-offline: #9aa1b8;
+  --haken-alle: #4ec27f;
+}
 
-/* Statuspunkt: Farbe UND Form (Kreis = online, Ring = offline, Strich = nicht stören, Quadrat = Schule, Raute = Lernen, Dreieck = Zocken) */
+/* Statuspunkt: Farbe UND Form (Kreis = online, Ring = offline, Strich = nicht stören, Quadrat = Schule, Raute = Lernen, Pille = Zocken) */
 .statuspunkt {
   --sp: var(--st-offline); --halo: 3px;
   position: absolute; right: -3px; bottom: -3px; z-index: 1; width: 14px; height: 14px; display: block; border-radius: 50%;
@@ -413,14 +451,18 @@ select.feld { appearance: auto; }
 .avatar--faden .statuspunkt { display: none; }
 .avatar--gross .statuspunkt { width: 22px; height: 22px; --halo: 5px; right: 2px; bottom: 2px; }
 .statuspunkt--inline { position: relative; right: auto; bottom: auto; flex: none; --halo: 0px; width: 14px; height: 14px; }
+.statuspunkt.statuspunkt--inline[data-status="gaming"] { width: 18px; height: 11px; right: auto; bottom: auto; margin: 0 -2px; }
+.avatar--klein .statuspunkt[data-status="gaming"] { width: 14px; height: 9px; right: -4px; bottom: -2px; }
+.avatar--gross .statuspunkt[data-status="gaming"] { width: 30px; height: 18px; border-radius: 9px; right: -2px; bottom: 2px; }
 .statuspunkt[data-status="online"] { --sp: var(--st-online); }
 .statuspunkt[data-status="dnd"] { --sp: var(--st-dnd); }
 .statuspunkt[data-status="in_class"] { --sp: var(--st-in_class); border-radius: 3px; }
 .statuspunkt[data-status="studying"] { --sp: var(--st-studying); border-radius: 2px; transform: rotate(45deg) scale(.82); }
-.statuspunkt[data-status="gaming"] { --sp: var(--st-gaming); border-radius: 0; box-shadow: none; clip-path: polygon(50% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 1.5px var(--rand, var(--flaeche))); }
+.statuspunkt[data-status="gaming"] { --sp: var(--st-gaming); width: 18px; height: 11px; border-radius: 6px; right: -5px; bottom: -2px; }
 .statuspunkt[data-status="offline"] { background: var(--rand, var(--flaeche)); box-shadow: inset 0 0 0 2.5px var(--st-offline), 0 0 0 var(--halo) var(--rand, var(--flaeche)); }
 .statuspunkt[data-status="dnd"]::after { content: ''; position: absolute; left: 22%; right: 22%; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; background: #fff; }
-@media (prefers-color-scheme: dark) { .statuspunkt[data-status="dnd"]::after { background: #1e1f22; } }
+@media (prefers-color-scheme: dark) { :root:not([data-modus="hell"]) .statuspunkt[data-status="dnd"]::after { background: #1e1f22; } }
+:root[data-modus="dunkel"] .statuspunkt[data-status="dnd"]::after { background: #1e1f22; }
 
 /* Mitglieder (Blatt und feste Spalte) */
 .mitglieder { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
@@ -533,3 +575,94 @@ select.feld { appearance: auto; }
 /* Symbol vor einem Eintrag im Aktionsblatt: schlicht, ohne farbige Kachel */
 .kachel { flex: none; width: 28px; display: grid; place-items: center; font-size: 1.25rem; color: var(--text-2); }
 .btn--gefahr .kachel { color: var(--fehler); }
+
+/* ======================================================================
+   Schritt 7b: Schulplaner-Knopf, Farb-Themes (Auswahl) und mehr Animationen
+   ====================================================================== */
+@keyframes schweben { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes einfedern { 0% { opacity: 0; transform: scale(.6) rotate(-6deg); } 60% { transform: scale(1.06) rotate(1deg); } 100% { opacity: 1; transform: none; } }
+@keyframes haken-pop { 0% { transform: scale(0); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes glanz { from { translate: -120% 0; } to { translate: 220% 0; } }
+@keyframes wackeln { 0%, 100% { rotate: 0deg; } 25% { rotate: -8deg; } 75% { rotate: 8deg; } }
+@keyframes wellen { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+
+/* Anmelde-Ansicht: alles kommt nacheinander herein, das Logo federt und schwebt leicht */
+.karte > * { animation: aufsteigen .5s var(--ease) both; }
+.karte > :nth-child(1) { animation: einfedern .6s var(--ease-spring) .05s both; }
+.karte > :nth-child(2) { animation-delay: .12s; }
+.karte > :nth-child(3) { animation-delay: .2s; }
+.karte > :nth-child(4) { animation-delay: .28s; }
+.karte > :nth-child(5) { animation-delay: .36s; }
+.karte > :nth-child(6) { animation-delay: .44s; }
+.karte .logo { animation: einfedern .6s var(--ease-spring) .05s both, schweben 4.5s ease-in-out 1s infinite; }
+.fuss { animation: einblenden .6s .5s both; }
+
+/* „Mit Schulplaner anmelden“: heller Knopf mit dem farbigen Schulplaner-Logo */
+.btn--schulplaner {
+  position: relative; overflow: hidden; background: var(--bg); color: var(--text); gap: 12px;
+  box-shadow: inset 0 0 0 1.5px var(--linie), 0 1px 2px rgb(0 0 0 / .06);
+  transition: transform .15s var(--ease), box-shadow .2s var(--ease), background .15s;
+}
+.btn.btn--schulplaner:hover { background: var(--bg); transform: translateY(-2px); box-shadow: inset 0 0 0 1.5px var(--primaer), 0 6px 16px rgb(0 0 0 / .14); }
+.btn.btn--schulplaner:active { transform: translateY(0) scale(.98); }
+.btn--schulplaner::after { /* Glanz, der einmal über den Knopf läuft */
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / .35), transparent); translate: -120% 0;
+}
+.btn--schulplaner:hover::after { animation: glanz .8s var(--ease); }
+.btn__logo { width: 28px; height: 28px; flex: none; border-radius: 7px; transition: transform .3s var(--ease-spring); }
+.btn--schulplaner:hover .btn__logo { transform: rotate(-8deg) scale(1.1); }
+.btn--laeuft { opacity: 1 !important; pointer-events: none; }
+.btn--laeuft .btn__logo { animation: drehen .9s linear infinite; }
+
+/* Auswahl Farb-Theme */
+.farbwahl { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; padding: 5px 4px; }
+.farbwahl__knopf { position: relative; appearance: none; border: 0; background: none; padding: 0; cursor: pointer; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; transition: transform .2s var(--ease-spring); }
+.farbwahl__knopf:hover { transform: scale(1.1); }
+.farbwahl__knopf:active { transform: scale(.94); }
+.farbwahl__kachel { width: 100%; height: 100%; max-width: 40px; max-height: 40px; border-radius: 50%; background: var(--ton); color: #fff; display: grid; place-items: center; font-size: 1.3rem; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .18); transition: box-shadow .2s var(--ease); }
+.farbwahl__kachel .ico { stroke-width: 3; opacity: 0; transform: scale(0); }
+.farbwahl__knopf[aria-checked="true"] .farbwahl__kachel { box-shadow: 0 0 0 2px var(--flaeche), 0 0 0 4px var(--ton); }
+.farbwahl__knopf[aria-checked="true"] .ico { opacity: 1; animation: haken-pop .35s var(--ease-spring) both; }
+.segment__knopf:active { transform: scale(.96); }
+
+/* Mehr Bewegung überall (kurz, ruhig; prefers-reduced-motion schaltet alles oben ab) */
+.kanal--rein { animation: aufsteigen .3s var(--ease) both; animation-delay: calc(var(--i, 0) * 35ms); }
+.kanal__symbol { transition: transform .2s var(--ease-spring), color .12s; }
+.kanal:hover .kanal__symbol { transform: scale(1.15) rotate(-4deg); }
+.kanal:active { transform: scale(.98); }
+.kanal { transition: background .12s, color .12s, transform .12s var(--ease); }
+.plakette { animation: poppen .3s var(--ease-spring) both; }
+.btn { transition: transform .15s var(--ease), background .15s, opacity .2s, box-shadow .2s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: scale(.97); }
+.btn .ico { transition: transform .25s var(--ease-spring); }
+.btn:hover .ico { transform: scale(1.12); }
+.knopf-rund, .knopf-pille { transition: background .15s, color .15s, transform .15s var(--ease); }
+.knopf-rund:hover, .knopf-pille:hover { transform: scale(1.06); }
+.knopf-rund:active, .knopf-pille:active { transform: scale(.92); }
+.sende { transition: transform .15s var(--ease-spring), opacity .2s, background .15s; }
+.sende:hover { transform: scale(1.08) rotate(-6deg); }
+.sende:active { transform: scale(.9); }
+.avatar { transition: transform .2s var(--ease-spring), box-shadow .2s; }
+.nachricht:hover .avatar { transform: scale(1.06); }
+.nutzer__zahnrad .ico { transition: transform .4s var(--ease); }
+.nutzer:hover .nutzer__zahnrad .ico { transform: rotate(90deg); }
+.anfang__symbol, .leer__symbol { animation: einfedern .55s var(--ease-spring) both; }
+.anfang__symbol .ico--megafon { transform-origin: 30% 60%; animation: wackeln .8s var(--ease) .6s 1 both; }
+.status-knopf { transition: background .15s, box-shadow .15s, transform .15s var(--ease); }
+.status-knopf:active { transform: scale(.96); }
+.status-knopf[aria-checked="true"] .statuspunkt--inline { animation: haken-pop .35s var(--ease-spring) both; }
+.verw-zeile, .schalter-zeile { transition: background .15s, transform .15s var(--ease); }
+.schalter-zeile:active { transform: scale(.99); }
+.schalter::after { transition: translate .25s var(--ease-spring), transform .25s var(--ease-spring); }
+/* Inhalte eines Blattes kommen nacheinander herein */
+.blatt > :not(.blatt__griff) { animation: aufsteigen .35s var(--ease) both; }
+.blatt > :nth-child(2) { animation-delay: .04s; }
+.blatt > :nth-child(3) { animation-delay: .08s; }
+.blatt > :nth-child(4) { animation-delay: .12s; }
+.blatt > :nth-child(5) { animation-delay: .16s; }
+.blatt > :nth-child(6) { animation-delay: .2s; }
+.blatt > :nth-child(n+7) { animation-delay: .24s; }
+.leiste__titel, .chat-kopf__name { animation: einblenden .3s both; }
+.kringel { animation-timing-function: cubic-bezier(.5, .1, .5, .9); }

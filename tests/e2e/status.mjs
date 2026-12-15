@@ -72,7 +72,7 @@ try {
     await page.getByRole('button', { name: 'Mein Konto' }).click();
     const konto = page.getByRole('dialog');
     assert.equal(await konto.getByRole('radio', { name: 'Online (automatisch)' }).getAttribute('aria-checked'), 'true');
-    assert.equal(await konto.getByRole('radio').count(), 6);
+    assert.equal(await konto.getByRole('radiogroup', { name: 'Mein Status' }).getByRole('radio').count(), 6);
 
     await konto.getByRole('radio', { name: 'Zocken' }).click();
     await konto.getByRole('radio', { name: 'Zocken', checked: true }).waitFor();
