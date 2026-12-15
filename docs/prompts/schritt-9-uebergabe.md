@@ -40,12 +40,11 @@ Heute öffnet ein einfaches Tippen auf eine Nachricht das Aktionsblatt (Löschen
   `contextmenu` auf Touch unterdrücken, CSS `-webkit-touch-callout: none` an `.blase`. Wischen (Gelesen von / Antworten) darf nicht kaputtgehen.
 * Kleiner E2E-Test (`pointerdown` mit `pointerType: 'touch'`, 600 ms warten), `VERSION` → `kf-v22`, Doku-Zeile (README „Bedienung“ nennt noch Antippen).
 
-### 9b: Eintragliste für `/event` ohne Aufgaben (Noah wollte das; Antwort „ja“ steht noch aus – kurz nachfragen)
-`/event Titel | Datum` ohne Aufgaben soll in WerMachtWas eine **normale Liste** (Art `normal`) anlegen. Im Chat eine Karte mit Eingabefeld
-„Was bringst du mit?“ und Knopf „Eintragen“; Einträge mit Namen und ✓ (verifiziert), eigene Einträge löschbar.
-Braucht: neue WerMachtWas-SQL `docs/wermachtwas/update-22-…sql` (z. B. `bridge_list_create/add/remove`, Stand mit who/owner; Noah spielt sie selbst im
-WerMachtWas-SQL-Editor ein – als Codeblock im Chat geben), Parser (`_shared/befehle.ts`: Aufgaben optional), Edge Function `event` erweitern,
-Kartenvariante in `app/js/ui-bots.js`, Vorschläge in `chat.js`. Das Schema von WerMachtWas liegt lesbar unter `Scharfzahn/WerMachtWas` (per `add_repo` anhängen).
+### 9b: Eintragliste für `/event` ohne Aufgaben – **Code fertig, Einspielen offen**
+Umgesetzt: Parser (Aufgaben optional), `bot.ts`/`bot/index.ts` (`bridge_list_create`), `event/index.ts` (Aktionen `add`/`remove`, Stand über `bridge_list_state`),
+Karte `eintragslisteKnoten` in `app/js/ui-bots.js`, `chat.eintragHinzufuegen/-Entfernen`; Test in `tests/e2e/bots.mjs`. WerMachtWas-SQL:
+`docs/wermachtwas/update-22-klassentalk-eintragliste.sql` (Noah spielt sie selbst im WerMachtWas-SQL-Editor ein). **Offen:** Edge Functions `bot` und `event`
+neu bereitstellen (braucht Noahs „Ja“) und Update 22 in WerMachtWas.
 
 ### 9c: Bilder, Videos und Dateien – **fertig**
 Umgesetzt in `app/js/dateien.js` (prüfen, Bilder auf 1600 px verkleinern ohne EXIF/GPS, hochladen, Links, Download), `app/js/ui-dateien.js`

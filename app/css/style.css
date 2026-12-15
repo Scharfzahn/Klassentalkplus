@@ -715,6 +715,10 @@ select.feld { appearance: auto; }
 .event__haken { color: var(--ok); font-weight: 700; }
 .event__knopf { flex: none; min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; cursor: pointer; font: inherit; font-size: .85rem; font-weight: 700; color: #fff; background: var(--primaer); transition: transform .12s var(--ease); }
 .event__knopf:active { transform: scale(.94); }
+.event__leer { padding: 8px 10px; color: var(--text-2); font-size: .9rem; }
+.event__eingabe { display: flex; gap: 8px; align-items: center; }
+.event__feld { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--linie); border-radius: 20px; font: inherit; color: var(--text); background: var(--flaeche); }
+.event__feld:focus-visible { outline: 2px solid var(--primaer); outline-offset: 1px; }
 .event__knopf--ich { color: var(--text); background: var(--flaeche-2); }
 .event__knopf[disabled] { opacity: .5; cursor: default; }
 .umfrage__meta { color: var(--text-2); }
@@ -809,6 +813,7 @@ select.feld { appearance: auto; }
 .medium { position: relative; display: block; width: min(100%, 320px); aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--flaeche-2); }
 .medium--bild { cursor: zoom-in; }
 .medium--video { aspect-ratio: 16 / 9; background: #000; }
+.medium--hoch { width: min(100%, 220px); }
 .medium__bild, .medium__video { width: 100%; height: 100%; display: block; object-fit: cover; }
 .medium__video { object-fit: contain; }
 .medium--laedt::after { content: ''; position: absolute; inset: 0; background: rgb(128 128 128 / .16); animation: puls 1.2s ease-in-out infinite; }

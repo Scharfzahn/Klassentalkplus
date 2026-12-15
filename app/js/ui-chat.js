@@ -623,6 +623,10 @@ export function chatStarten(wurzel, { beiKonto }) {
     const tippt = document.activeElement?.closest?.('[data-faden-feld]') && v.contains(document.activeElement) ? document.activeElement : null;
     const tipptId = tippt?.dataset.fadenFeld;
     const cursor = tippt ? [tippt.selectionStart, tippt.selectionEnd] : null;
+    // Ebenso im Eintragsfeld einer Eintragliste (/event ohne Aufgaben)
+    const eintragFeld = document.activeElement?.dataset?.eintragFeld && v.contains(document.activeElement) ? document.activeElement : null;
+    const eintragId = eintragFeld?.dataset.eintragFeld;
+    const eintragCursor = eintragFeld ? [eintragFeld.selectionStart, eintragFeld.selectionEnd] : null;
     const frag = document.createDocumentFragment();
     if (!mehrAlt) {
       frag.append(el('div', { class: 'anfang' }, [
@@ -653,6 +657,10 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (tipptId) {
       const neuesFeld = fadenKnoten(tipptId)?.querySelector('.faden__feld');
       if (neuesFeld) { neuesFeld.focus({ preventScroll: true }); if (cursor) neuesFeld.setSelectionRange(cursor[0], cursor[1]); }
+    }
+    if (eintragId) {
+      const neu = [...v.querySelectorAll('[data-eintrag-feld]')].find((f) => f.dataset.eintragFeld === eintragId);
+      if (neu) { neu.focus({ preventScroll: true }); if (eintragCursor) neu.setSelectionRange(eintragCursor[0], eintragCursor[1]); }
     }
     ansicht.lesen?.gezeichnet();
     spielerAbgleichen();

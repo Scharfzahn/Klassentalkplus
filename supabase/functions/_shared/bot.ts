@@ -35,6 +35,7 @@ export interface BotDb {
   stummSetzen(zielId: string, bis: Date | null, vonId: string): Promise<void>;
   einstellung(key: 'sticker_pause_s' | 'sticker_upload_members'): Promise<unknown>;
   /** Termin in WerMachtWas anlegen (Mitmach-Liste); liefert die Kennungen für die Karte im Chat */
+  eintragliste(t: { titel: string; datumIso: string }): Promise<{ list_id: string; url: string }>;
   termin(t: { titel: string; datumIso: string; aufgaben: { what: string; capacity: number | null }[] }): Promise<{ list_id: string; items: string[]; url: string }>;
   einstellungSetzen(key: 'sticker_pause_s' | 'sticker_upload_members', value: number | boolean, vonId: string): Promise<void>;
 }
@@ -124,6 +125,10 @@ export async function ausfuehren(
 
     case 'event': {
       const e = eventParsen(gelesen.rest);
+      if (!e.options.length) { // ohne Aufgaben: normale Liste in WerMachtWas, im Chat „Was bringst du mit?“
+        const l = await db.eintragliste({ titel: e.title, datumIso: datumIso(e.datum, jetzt()) });
+        return posten({ kind: 'poll', body: e.title, payload: { question: e.title, options: [], max: [], datum: e.datum, event: true, liste: true, wmw: { list_id: l.list_id, url: l.url }, anonymous: false } });
+      }
       const t = await db.termin({ titel: e.title, datumIso: datumIso(e.datum, jetzt()), aufgaben: e.options.map((what, i) => ({ what, capacity: e.max[i] })) });
       return posten({ kind: 'poll', body: e.title, payload: { question: e.title, options: e.options, max: e.max, datum: e.datum, event: true, wmw: { list_id: t.list_id, items: t.items, url: t.url }, anonymous: false } });
     }

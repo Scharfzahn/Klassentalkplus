@@ -7,13 +7,13 @@ import { BotFehler, ausfuehren, type BotDb, type BotNachricht, type PersonMitStu
 
 const bot = (slug: string, command: string, min_role: BotZeile['min_role'] = 'member', extra: Partial<BotZeile> = {}): BotZeile =>
   ({ slug, display_name: slug, command, aliases: [], description: `Beschreibung ${slug}`, usage: `/${command}`, function_name: null, min_role, enabled: true, ...extra });
-const BOTS = [bot('wuerfel', 'würfel', 'member', { aliases: ['wuerfel'] }), bot('umfrage', 'umfrage'), bot('hilfe', 'hilfe'), bot('mute', 'mute', 'moderator', { aliases: ['stumm'] }), bot('sticker', 'sticker', 'admin')];
+const BOTS = [bot('wuerfel', 'würfel', 'member', { aliases: ['wuerfel'] }), bot('umfrage', 'umfrage'), bot('hilfe', 'hilfe'), bot('mute', 'mute', 'moderator', { aliases: ['stumm'] }), bot('sticker', 'sticker', 'admin'), bot('event', 'event', 'member', { aliases: ['termin'] })];
 const P = (id: string, display_name: string, role: PersonMitStumm['role'], muted_until: string | null = null): PersonMitStumm => ({ id, display_name, role, muted_until });
 const ADMIN = P('a', 'Noah', 'admin'), MOD = P('m', 'Mia', 'moderator'), LENA = P('l', 'Lena', 'member'), BEN = P('b', 'Ben', 'member');
 
 function db(extra: { leute?: PersonMitStumm[]; kanal?: Partial<{ min_write_role: 'member' | 'moderator' | 'admin' }>; zuletzt?: number } = {}) {
   const leute = extra.leute ?? [ADMIN, MOD, LENA, BEN];
-  const log = { posts: [] as BotNachricht[], stumm: [] as unknown[], einst: [] as unknown[] };
+  const log = { posts: [] as BotNachricht[], stumm: [] as unknown[], einst: [] as unknown[], listen: [] as unknown[] };
   const d: BotDb = {
     bots: async () => BOTS,
     person: async (id) => leute.find((p) => p.id === id) ?? null,
@@ -22,6 +22,7 @@ function db(extra: { leute?: PersonMitStumm[]; kanal?: Partial<{ min_write_role:
     botNachrichtenSeit: async () => extra.zuletzt ?? 0,
     nachrichtEinfuegen: async (m) => { log.posts.push(m); },
     stummSetzen: async (z, bis, von) => { log.stumm.push([z, bis, von]); },
+    eintragliste: async (t) => { log.listen.push(t); return { list_id: 'l-1', url: 'https://x.test/klasse8t' }; },
     einstellung: async (k) => (k === 'sticker_pause_s' ? 60 : true),
     einstellungSetzen: async (k, v, von) => { log.einst.push([k, v, von]); },
   };
@@ -118,7 +119,10 @@ test('Event: Titel, Datum, Aufgaben mit Höchstzahl, Fehler', async () => {
   const { eventParsen } = await import('./befehle.ts');
   assert.deepEqual(eventParsen('Frühstück | 12.3. | Kuchen (3) | Getränke'), { title: 'Frühstück', datum: '12.3.', options: ['Kuchen', 'Getränke'], max: [3, null] });
   assert.deepEqual(eventParsen('Ausflug | Bus (1)').datum, null);
-  assert.throws(() => eventParsen('Nur Titel'), BefehlFehler);
+  assert.deepEqual(eventParsen('Grillen | 12.3.'), { title: 'Grillen', datum: '12.3.', options: [], max: [] }); // ohne Aufgaben: Eintragliste
+  assert.deepEqual(eventParsen('Nur Titel'), { title: 'Nur Titel', datum: null, options: [], max: [] });
+  assert.throws(() => eventParsen(''), BefehlFehler);
+  assert.throws(() => eventParsen('Titel | 12.3. | | x'), BefehlFehler);
   assert.throws(() => eventParsen('A | x | x'), BefehlFehler);
 });
 
@@ -130,4 +134,17 @@ test('Event: Datum für WerMachtWas', async () => {
   assert.equal(datumIso('1.3.2028 10:30 Uhr', jetzt), '2028-03-01');
   assert.equal(datumIso('31.2.', jetzt), '');
   assert.equal(datumIso(null, jetzt), '');
+});
+
+test('/event ohne Aufgaben legt eine Eintragliste an', async () => {
+  const { d, log } = db();
+  const r = await lauf(d, 'a', '/event Grillen | 20.12.');
+  assert.equal(r.gepostet, true);
+  assert.deepEqual(log.listen, [{ titel: 'Grillen', datumIso: '2026-12-20' }]);
+  const m = log.posts.at(-1)!;
+  assert.equal(m.kind, 'poll');
+  assert.equal(m.payload?.liste, true);
+  assert.equal(m.payload?.event, true);
+  assert.deepEqual(m.payload?.options, []);
+  assert.deepEqual(m.payload?.wmw, { list_id: 'l-1', url: 'https://x.test/klasse8t' });
 });

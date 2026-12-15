@@ -30,23 +30,23 @@ async function jpegMitGps(page) {
   return { name: 'urlaub.jpg', mimeType: 'image/jpeg', buffer: Buffer.concat([roh.subarray(0, 2), kopf, exif, roh.subarray(2)]) };
 }
 /** Echtes WebM-Video (ca. 1 Sekunde), im Browser aufgenommen. */
-async function webmVideo(page) {
-  const b64 = await page.evaluate(async () => {
-    const c = document.createElement('canvas'); c.width = 160; c.height = 90;
+async function webmVideo(page, hoch = false) {
+  const b64 = await page.evaluate(async (hoch) => {
+    const c = document.createElement('canvas'); c.width = hoch ? 90 : 160; c.height = hoch ? 160 : 90;
     const g = c.getContext('2d');
     const rec = new MediaRecorder(c.captureStream(15), { mimeType: 'video/webm' });
     const teile = [];
     rec.ondataavailable = (e) => teile.push(e.data);
     const fertig = new Promise((r) => { rec.onstop = r; });
     rec.start();
-    for (let i = 0; i < 15; i++) { g.fillStyle = `hsl(${i * 20} 80% 50%)`; g.fillRect(0, 0, 160, 90); await new Promise((r) => setTimeout(r, 66)); }
+    for (let i = 0; i < 15; i++) { g.fillStyle = `hsl(${i * 20} 80% 50%)`; g.fillRect(0, 0, c.width, c.height); await new Promise((r) => setTimeout(r, 66)); }
     rec.stop();
     await fertig;
     const buf = new Uint8Array(await new Blob(teile, { type: 'video/webm' }).arrayBuffer());
     let s = ''; for (const x of buf) s += String.fromCharCode(x);
     return btoa(s);
-  });
-  return { name: 'clip.webm', mimeType: 'video/webm', buffer: Buffer.from(b64, 'base64') };
+  }, hoch);
+  return { name: hoch ? 'hoch.webm' : 'clip.webm', mimeType: 'video/webm', buffer: Buffer.from(b64, 'base64') };
 }
 const pdf = { name: 'Hausaufgaben Mathe.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%test\n'.repeat(200)) };
 
@@ -154,6 +154,18 @@ try {
     assert.equal(await video.evaluate((v) => v.autoplay), false, 'spielt nicht von selbst');
     await foto(page, 'dateien-video');
     ok('Video: Player mit Steuerung, lädt Metadaten, startet nicht von selbst');
+
+    // Hochkant-Video bleibt hochkant (nicht ins 16:9-Querformat gepresst), Querformat bleibt quer
+    assert.equal(await video.locator('xpath=..').evaluate((k) => k.classList.contains('medium--hoch')), false, 'Querformat-Video nicht hoch');
+    await wahl(page).setInputFiles(await webmVideo(page, true));
+    await page.locator('.anhang').getByText(/Video · /).waitFor();
+    await page.getByRole('button', { name: 'Senden' }).click();
+    await warteBis(() => b.aufrufe.eingefuegt.at(-1)?.attachment_name === 'hoch.webm', 'Hochkant-Video eingefügt');
+    const hoch = verlauf(page).locator('.medium--video').last();
+    await warteBis(() => hoch.evaluate((k) => k.classList.contains('medium--hoch')), 'Hochkant erkannt');
+    const mass = await hoch.boundingBox();
+    assert.ok(mass.height > mass.width, `Hochkant-Rahmen: ${mass.width}x${mass.height}`);
+    ok('Hochkant-Video wird hochkant angezeigt');
 
     // Löschen entfernt auch die Datei im Speicher
     const vorher = [...b.speicher.keys()].length;

@@ -65,17 +65,18 @@ export function umfrageParsen(rest: string): UmfrageDaten {
 }
 
 // ---------------------------------------------------------------- /event Titel | Datum | Aufgabe (Anzahl) | Aufgabe …
+// Ohne Aufgaben entsteht eine Eintragliste („Was bringst du mit?“): /event Grillen | 12.3.
 export const EVENT_USAGE = '/event Titel | 12.3. | Kuchen (3) | Getränke | Musik (1)';
 export interface EventDaten { title: string; datum: string | null; options: string[]; max: (number | null)[] }
 const DATUM = /^\d{1,2}\.\s?\d{1,2}\.?(\d{2,4})?(\s+\d{1,2}[:.]\d{2}(\s*Uhr)?)?$/i;
 
-/** „Frühstück | 12.3. | Kuchen (3) | Getränke“ → Titel, Datum (optional) und Aufgaben mit Höchstzahl (optional, in Klammern). */
+/** „Frühstück | 12.3. | Kuchen (3) | Getränke“ → Titel, Datum (optional) und Aufgaben mit Höchstzahl (optional, in Klammern). Keine Aufgaben = Eintragliste. */
 export function eventParsen(rest: string): EventDaten {
   const teile = rest.split('|').map((t) => t.replace(/\s+/g, ' ').trim());
   const title = teile.shift() ?? '';
   let datum: string | null = null;
   if (teile.length && DATUM.test(teile[0])) datum = teile.shift()!;
-  if (!title || !teile.length || teile.some((t) => !t)) throw new BefehlFehler(`Ein Termin braucht einen Titel und mindestens eine Aufgabe, getrennt mit |. Beispiel: ${EVENT_USAGE}`);
+  if (!title || teile.some((t) => !t)) throw new BefehlFehler(`Ein Termin braucht einen Titel; Aufgaben sind optional, getrennt mit |. Ohne Aufgaben entsteht eine Eintragliste. Beispiel: ${EVENT_USAGE}`);
   if (title.length > 100) throw new BefehlFehler('Der Titel ist zu lang (höchstens 100 Zeichen).');
   if (teile.length > 10) throw new BefehlFehler('Höchstens 10 Aufgaben.');
   const options: string[] = [];

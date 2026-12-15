@@ -1,6 +1,9 @@
 // Edge Function "event": Termine (/event) mit WerMachtWas. Nur angemeldet (verify_jwt = true).
 //   { aktion: 'stand', ids: [<Nachricht-ID>, …] }                  → { stand: { <ID>: { items: { <Aufgabe>: [{ name, verified, ich }] }, geloescht } } }
 //   { aktion: 'set', id: <Nachricht-ID>, option: 0, join: true }   → { stand: { <ID>: … } }  (ein-/austragen)
+// Eintragliste (/event ohne Aufgaben, payload.liste): Stand { geloescht, liste: true, eintraege: [{ id, what, name, verified, ich }] }
+//   { aktion: 'add', id: <Nachricht-ID>, text: 'Kuchen' }          → { stand }  (eigenen Eintrag anlegen)
+//   { aktion: 'remove', id: <Nachricht-ID>, eintrag: <Eintrag-ID> } → { stand }  (eigenen Eintrag löschen)
 // Eingetragen wird mit der Schulplaner-Kennung der Person, in WerMachtWas erscheint sie dadurch verifiziert (✓).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -26,7 +29,7 @@ Deno.serve(async (req) => {
   if (!ich) return json(req, 403, { fehler: 'Nicht erlaubt.' });
 
   try {
-    const ids: string[] = body.aktion === 'set' ? [String(body.id)] : (Array.isArray(body.ids) ? body.ids.map(String).slice(0, 20) : []);
+    const ids: string[] = ['set', 'add', 'remove'].includes(body.aktion) ? [String(body.id)] : (Array.isArray(body.ids) ? body.ids.map(String).slice(0, 20) : []);
     if (!ids.length || ids.some((i) => !UUID.test(i))) return json(req, 400, { fehler: 'Ungültige Anfrage.' });
 
     // Nur Termine in Kanälen, die ich lesen darf
@@ -44,14 +47,37 @@ Deno.serve(async (req) => {
       const item = Number.isInteger(opt) ? m.payload.wmw.items?.[opt] : null;
       if (!item || m.deleted_at) return json(req, 400, { fehler: 'Aufgabe nicht gefunden.' });
       await wmwRpc(c, 'bridge_event_set', { p_item: item, p_sub: ich.sp_id, p_name: ich.display_name, p_join: body.join === true });
+    } else if (body.aktion === 'add' || body.aktion === 'remove') {
+      const m: any = termine[0];
+      if (!m.payload.liste || m.deleted_at) return json(req, 400, { fehler: 'Das ist keine Eintragliste.' });
+      if (body.aktion === 'add') {
+        const text = String(body.text ?? '').replace(/\s+/g, ' ').trim();
+        if (!text) return json(req, 400, { fehler: 'Bitte schreib etwas auf.' });
+        if (text.length > 100) return json(req, 400, { fehler: 'Der Eintrag ist zu lang (höchstens 100 Zeichen).' });
+        await wmwRpc(c, 'bridge_list_add', { p_list: m.payload.wmw.list_id, p_sub: ich.sp_id, p_name: ich.display_name, p_what: text });
+      } else {
+        if (!UUID.test(String(body.eintrag))) return json(req, 400, { fehler: 'Ungültige Anfrage.' });
+        await wmwRpc(c, 'bridge_list_remove', { p_item: String(body.eintrag), p_sub: ich.sp_id });
+      }
     } else if (body.aktion !== 'stand') {
       return json(req, 400, { fehler: 'Ungültige Anfrage.' });
     }
 
-    const listen: any[] = await wmwRpc(c, 'bridge_event_state', { p_lists: termine.map((m: any) => m.payload.wmw.list_id) });
     const meine = uidVon(ich.sp_id);
     const stand: Record<string, unknown> = {};
-    for (const m of termine as any[]) {
+    // Mit Aufgaben (Unterlisten) und Eintraglisten kommen aus verschiedenen Funktionen
+    const aufgaben = (termine as any[]).filter((m) => !m.payload.liste);
+    const eintraglisten = (termine as any[]).filter((m) => m.payload.liste);
+    const listen: any[] = aufgaben.length ? await wmwRpc(c, 'bridge_event_state', { p_lists: aufgaben.map((m: any) => m.payload.wmw.list_id) }) : [];
+    const eintraege: any[] = eintraglisten.length ? await wmwRpc(c, 'bridge_list_state', { p_lists: eintraglisten.map((m: any) => m.payload.wmw.list_id) }) : [];
+    for (const m of eintraglisten) {
+      const l = eintraege.find((x) => x.id === m.payload.wmw.list_id);
+      stand[m.id] = !l ? { geloescht: true, liste: true, eintraege: [] } : {
+        geloescht: !!l.deleted, liste: true,
+        eintraege: l.items.map((i: any) => ({ id: i.id, what: i.what, name: i.name, verified: !!i.verified, ich: i.uid === meine })),
+      };
+    }
+    for (const m of aufgaben as any[]) {
       const l = listen.find((x) => x.id === m.payload.wmw.list_id);
       if (!l) { stand[m.id] = { geloescht: true, items: {} }; continue; }
       const items: Record<string, unknown> = {};

@@ -147,12 +147,25 @@ function bildKnoten(msg) {
   return knopf;
 }
 
+const videoMasse = new Map(); // Speicherpfad → [Breite, Höhe]
 function videoKnoten(msg) {
   const name = msg.attachment_name || 'Video';
   const video = el('video', { class: 'medium__video', controls: true, playsinline: true, preload: 'metadata', 'aria-label': `Video: ${name}` });
   const kasten = el('div', { class: 'medium medium--video medium--laedt' }, [video]);
   let nochmal = true;
-  video.addEventListener('loadedmetadata', () => kasten.classList.remove('medium--laedt'));
+  // Rahmen nach dem echten Bildformat (Hochkant bleibt hochkant); gemerkt, damit das Neuzeichnen des Verlaufs nicht springt
+  const formatAnwenden = (w, h) => {
+    if (!w || !h) return;
+    kasten.style.aspectRatio = `${w} / ${h}`;
+    kasten.classList.toggle('medium--hoch', h > w);
+  };
+  const bekannt = videoMasse.get(msg.attachment_path);
+  if (bekannt) formatAnwenden(...bekannt);
+  video.addEventListener('loadedmetadata', () => {
+    kasten.classList.remove('medium--laedt');
+    videoMasse.set(msg.attachment_path, [video.videoWidth, video.videoHeight]);
+    formatAnwenden(video.videoWidth, video.videoHeight);
+  });
   video.addEventListener('error', async () => {
     if (nochmal) { nochmal = false; try { video.src = await d.linkErneuern(msg.attachment_path); return; } catch { /* unten */ } }
     kasten.classList.remove('medium--laedt');

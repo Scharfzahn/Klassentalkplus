@@ -414,6 +414,7 @@ export function botVorschlaege(text) {
   if (bot.slug === 'sticker') return passend(STICKER_ARGS, rest.toLowerCase());
   if (bot.slug === 'event') {
     // Felder durch „|“ getrennt: Titel | Datum (optional) | Aufgabe (Anzahl) | Aufgabe …  → Vorschläge fürs Feld, in dem ich gerade tippe
+    // (ohne Aufgaben entsteht eine Eintragliste: alle schreiben auf, was sie mitbringen)
     const teile = rest.split('|');
     const idx = teile.length - 1;
     const klein = teile[idx].trim().toLowerCase();
@@ -509,7 +510,7 @@ export function lokalEntfernen(msg) {
 const stimmen = new Map(); // Umfrage-Nachricht-ID → meine gewählte Antwort
 export const meineStimme = (id) => stimmen.get(id) ?? null;
 // Termine (/event): Die Liste lebt in WerMachtWas; die Funktion „event“ liefert den Stand (Namen, ✓ = verifiziert).
-// Nachricht-ID → { geloescht, items: { Aufgaben-ID: [{ name, verified, ich }] } }
+// Nachricht-ID → { geloescht, items: { Aufgaben-ID: [{ name, verified, ich }] } }  bzw. bei Eintraglisten { geloescht, liste: true, eintraege: [{ id, what, name, verified, ich }] }
 const termine = new Map();
 export const terminStand = (id) => termine.get(id) ?? null;
 let terminTimer = 0;
@@ -533,6 +534,17 @@ export async function aufgabeUmschalten(msg, option) {
   const itemId = msg.payload?.wmw?.items?.[option];
   const jetzt = (termine.get(msg.id)?.items?.[itemId] ?? []).some((s) => s.ich);
   const r = await eventAufrufen({ aktion: 'set', id: msg.id, option, join: !jetzt });
+  for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
+  melden('stimmen');
+}
+/** Eintragliste (/event ohne Aufgaben): etwas eintragen bzw. den eigenen Eintrag wieder löschen. */
+export async function eintragHinzufuegen(msg, text) {
+  const r = await eventAufrufen({ aktion: 'add', id: msg.id, text });
+  for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
+  melden('stimmen');
+}
+export async function eintragEntfernen(msg, eintragId) {
+  const r = await eventAufrufen({ aktion: 'remove', id: msg.id, eintrag: eintragId });
   for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
   melden('stimmen');
 }

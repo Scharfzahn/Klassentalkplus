@@ -180,6 +180,33 @@ try {
   await karte.getByRole('button', { name: /Getränke: ich mach das/ }).waitFor();
   await foto(z.page, 'bots-event');
   ok('Termin-Karte: Namen mit ✓ aus WerMachtWas, volle Aufgabe gesperrt, eintragen und abgeben, Link zur Liste');
+
+  // Eintragliste (/event ohne Aufgaben): Eintrag schreiben, mit Namen und ✓ sehen, eigenen wieder löschen
+  const liste = { geloescht: false, liste: true, eintraege: [{ id: 'e-1', what: 'Brötchen', name: 'Lena', verified: true, ich: false }] };
+  await z.page.unroute('**/functions/v1/event');
+  await z.page.route('**/functions/v1/event', async (route) => {
+    const body = route.request().postDataJSON();
+    eaufrufe.push(body);
+    if (body.aktion === 'add') liste.eintraege.push({ id: 'e-2', what: body.text, name: 'Emanuel', verified: true, ich: true });
+    if (body.aktion === 'remove') liste.eintraege = liste.eintraege.filter((x) => x.id !== body.eintrag);
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify({ stand: { 'm-li': liste } }) });
+  });
+  const ev2 = { id: 'm-li', channel_id: 'c-allgemein', author_id: null, bot_slug: 'event', kind: 'poll', body: 'Grillen', reply_to: null, payload: { by: '00000000-0000-0000-0000-000000000003', question: 'Grillen', datum: '5.6.', options: [], max: [], event: true, liste: true, wmw: { list_id: 'l-2', url: 'https://scharfzahn.github.io/WerMachtWas/klasse8t' } }, tally: {}, created_at: new Date().toISOString(), edited_at: null, deleted_at: null, deleted_by: null };
+  b2.nachrichten.push(ev2); b2.push('messages', 'INSERT', ev2);
+  const lk = ev.locator('.event', { hasText: 'Grillen' });
+  await lk.getByText('Brötchen').waitFor();
+  await lk.locator('.event__haken').waitFor();
+  assert.equal(await lk.getByRole('button', { name: /entfernen/ }).count(), 0, 'fremde Einträge kann ich nicht löschen');
+  await lk.getByLabel('Was bringst du mit?').fill('Würstchen');
+  await lk.getByLabel('Was bringst du mit?').press('Enter');
+  await lk.getByText('Würstchen').waitFor();
+  assert.deepEqual(eaufrufe.at(-1), { aktion: 'add', id: 'm-li', text: 'Würstchen' });
+  assert.equal(await lk.getByLabel('Was bringst du mit?').inputValue(), '', 'Feld leer nach dem Eintragen');
+  await lk.getByRole('button', { name: 'Würstchen entfernen' }).click();
+  await lk.getByText('Würstchen').waitFor({ state: 'detached' });
+  assert.deepEqual(eaufrufe.at(-1), { aktion: 'remove', id: 'm-li', eintrag: 'e-2' });
+  await foto(z.page, 'bots-eintragliste');
+  ok('Eintragliste: Einträge mit Namen und ✓, eintragen per Enter, nur eigene löschbar');
   await z.ctx.close();
 } catch (e) {
   fehler = 1;
