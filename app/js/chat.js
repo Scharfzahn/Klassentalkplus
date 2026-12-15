@@ -9,8 +9,10 @@ export const MAX_LAENGE = 4000;
 const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_mime, attachment_size, duration_ms, waveform, sticker_id, payload, tally';
 const KANAL = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
 const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
-const PERSON_NEU = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
+const PERSON_MITTE = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
+const PERSON_NEU = `${PERSON_MITTE}, bio`; // Migration 0012: Bio
 let PERSON = PERSON_NEU;
+export const BIO_MAX = 300;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 export const BOT_NAME = 'Klasse8TBot';
 
@@ -25,6 +27,8 @@ export const state = {
   sticker: [],             // Sticker-Katalog (Tabelle stickers)
   bots: [],                // Befehle (Tabelle bots) für die Vorschlagsliste
   einstellungen: { sticker_pause_s: 0, sticker_upload_members: false }, // Tabelle app_settings (Migration 0008); ohne sie gelten diese vorsichtigen Standardwerte
+  badges: [],              // Katalog der Abzeichen (Tabelle badges, Migration 0012)
+  traeger: new Map(),       // Person-ID → Liste von Badge-Schlüsseln (Tabelle profile_badges)
 };
 
 const lauscher = new Set();
@@ -158,18 +162,68 @@ export async function stummSchalten(id, bis) {
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;
-  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots()]);
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges()]);
   echtzeitStarten();
 }
 
 async function ladePersonen() {
   let { data, error } = await sb.from('profiles').select(PERSON);
-  if (error?.code === '42703') { // Spalte unbekannt: Migration 0006 ist noch nicht eingespielt → ohne Profilbild weiterlaufen
+  if (error?.code === '42703') { // Spalte unbekannt: Migration 0012 (Bio) fehlt noch → ohne Bio weiterlaufen
+    PERSON = PERSON_MITTE;
+    ({ data, error } = await sb.from('profiles').select(PERSON));
+  }
+  if (error?.code === '42703') { // auch Migration 0006 fehlt noch → ohne Profilbild weiterlaufen
     PERSON = PERSON_ALT;
     ({ data, error } = await sb.from('profiles').select(PERSON));
   }
   if (error) throw new Error('Personen konnten nicht geladen werden.');
   state.leute = new Map(data.map((p) => [p.id, p]));
+}
+
+/** Abzeichen laden; fehlt Migration 0012 noch, gibt es einfach keine. */
+export async function ladeBadges() {
+  const [k, t] = await Promise.all([
+    sb.from('badges').select('key, name, description, icon, color, position').order('position'),
+    sb.from('profile_badges').select('profile_id, badge_key'),
+  ]);
+  if (k.error || t.error) { state.badges = []; state.traeger = new Map(); return; }
+  state.badges = k.data;
+  const m = new Map();
+  for (const z of t.data) m.set(z.profile_id, [...(m.get(z.profile_id) ?? []), z.badge_key]);
+  state.traeger = m;
+  melden('badges');
+}
+
+/** Abzeichen einer Person (nur bekannte), in der Reihenfolge des Katalogs. */
+export function badgesVon(id) {
+  const keys = new Set(state.traeger.get(id) ?? []);
+  return state.badges.filter((b) => keys.has(b.key));
+}
+
+/** Admin: Abzeichen vergeben (an = true) oder entziehen. */
+export async function badgeSetzen(personId, key, an) {
+  const { error } = await sb.rpc(an ? 'give_badge' : 'take_badge', { target: personId, badge: key });
+  if (error) throw new Error(/Nur Admins/i.test(error.message) ? error.message : 'Badge ändern hat nicht geklappt.');
+  const alt = state.traeger.get(personId) ?? [];
+  state.traeger.set(personId, an ? [...new Set([...alt, key])] : alt.filter((x) => x !== key));
+  melden('badges');
+}
+
+/** Rolle → Namensfarbe: Admin rot, Moderation grün, alle anderen eine feste bunte Farbe (siehe util.farbeFuer). */
+export function rollenKlasse(id) {
+  const r = person(id)?.role;
+  return r === 'admin' ? 'name--admin' : r === 'moderator' ? 'name--mod' : '';
+}
+
+/** Eigene Bio ändern (leer = löschen). */
+export async function bioSetzen(text) {
+  const t = String(text ?? '').trim();
+  if (t.length > BIO_MAX) throw new Error(`Die Bio darf höchstens ${BIO_MAX} Zeichen lang sein.`);
+  const wert = t || null;
+  const { error } = await sb.from('profiles').update({ bio: wert }).eq('id', state.meId);
+  if (error) throw new Error(error.code === '42703' || error.code === '42501' ? 'Die Bio ist noch nicht freigeschaltet (Migration 0012 fehlt).' : 'Speichern hat nicht geklappt.');
+  const m = ich();
+  if (m) { state.leute.set(m.id, { ...m, bio: wert }); melden('leute'); }
 }
 
 export async function ladeKanaele() {
@@ -667,6 +721,7 @@ function echtzeitStarten() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, () => { ladeKanaele(); ladeUngelesen(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (p) => personEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'stickers' }, () => ladeSticker())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'profile_badges' }, () => ladeBadges())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => ladeEinstellungen())
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') {
@@ -695,7 +750,7 @@ export function stoppen() {
   clearTimeout(markierTimer);
   ausstehend = null;
   aktiv = null;
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();
   termine.clear();

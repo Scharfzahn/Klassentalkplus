@@ -12,7 +12,7 @@ const warteBis = async (fn, text, ms = 8000) => {
   assert.fail(`Zeitüberschreitung: ${text}`);
 };
 const punkt = (page, id) => page.locator(`.statuspunkt[data-status-id="${id}"]`).first();
-const mitglied = (page, name) => page.getByRole('dialog').getByRole('listitem', { name: new RegExp(`^${name}`) });
+const mitglied = (page, name) => page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${name}`) });
 const knopfWer = (page) => page.getByRole('button', { name: 'Mitglieder anzeigen' });
 
 try {
@@ -45,7 +45,7 @@ try {
     b.fremdOnline(EMANUEL.id);
     await mitglied(page, 'Emanuel, Online').waitFor();
     assert.equal(await page.getByRole('dialog').locator('.mitglied:not(.mitglied--aus)').count(), 3, 'alle drei sind online');
-    assert.equal(await page.getByRole('dialog').locator('.mitglieder__gruppe').first().locator('.mitglied').first().getAttribute('aria-label'), 'Emanuel, Online', 'Admin steht oben');
+    assert.equal(await page.getByRole('dialog').locator('.mitglieder__gruppe').first().locator('.mitglied__knopf').first().getAttribute('aria-label'), 'Emanuel, Online, Admin, Profil öffnen', 'Admin steht oben');
     b.fremdOffline(LENA.id);
     await mitglied(page, 'Lena, Offline').waitFor();
     await page.keyboard.press('Escape');

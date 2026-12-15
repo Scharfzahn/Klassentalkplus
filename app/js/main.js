@@ -10,6 +10,7 @@ import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
 import { lesenSchalter } from './ui-lesen.js';
 import { aktivitaetAbschnitt, profilKopf } from './ui-profil.js';
+import { bioEditor } from './ui-profil-ansicht.js';
 import { statusAbschnitt } from './ui-status.js';
 import { desktopAnbinden } from './aktivitaet.js';
 import { icon } from './icons.js';
@@ -85,6 +86,7 @@ function kontoBlatt() {
   const zu = blatt([
     el('h2', { class: 'nur-vorlesen', text: 'Mein Konto' }),
     kopf.knoten,
+    bioEditor().knoten,
     statusAbschnitt(),
     aussehenAbschnitt(),
     spiel.knoten,

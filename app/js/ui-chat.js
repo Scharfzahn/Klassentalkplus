@@ -15,6 +15,7 @@ import { icon, kanalIcon } from './icons.js';
 import { alleStoppen, spielerAbgleichen, spracheEingabe, sprachPlayer, sprachText } from './ui-sprache.js';
 import { stickerBlatt, stickerKnoten, stickerText } from './ui-sticker.js';
 import { eventKnoten, umfrageKnoten, vorschlagsliste } from './ui-bots.js';
+import { nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -62,7 +63,7 @@ function mitErwaehnungen(text) {
   let ende = 0;
   for (const t of treffer) {
     teile.push(text.slice(ende, t.start));
-    teile.push(el('span', { class: `erwaehnung${t.person?.id === chat.state.meId ? ' erwaehnung--ich' : ''}`, text: text.slice(t.start, t.ende) }));
+    teile.push(el('span', { class: `erwaehnung${t.person?.id === chat.state.meId ? ' erwaehnung--ich' : ''}${t.person ? ` ${chat.rollenKlasse(t.person.id)}` : ''}`.trim(), text: text.slice(t.start, t.ende) }));
     ende = t.ende;
   }
   teile.push(text.slice(ende));
@@ -75,7 +76,21 @@ const farbQuelle = (m) => m?.author_id ?? (m?.bot_slug ? 'klasse8tbot' : null);
 
 function avatar(id, name, klasse = '', bot = false) {
   const mitPunkt = id && !bot && chat.person(id);
-  return avatarKnoten(id, name, { klasse: `avatar--nachricht ${klasse}`.trim(), bot, kinder: [mitPunkt && statusPunkt(id)] });
+  const a = avatarKnoten(id, name, { klasse: `avatar--nachricht ${klasse}`.trim(), bot, kinder: [mitPunkt && statusPunkt(id)] });
+  // Antippen öffnet das Profil (für Tastatur und Screenreader gibt es den Namen als Knopf)
+  if (mitPunkt) { a.classList.add('avatar--profil'); a.addEventListener('click', (e) => { e.stopPropagation(); haptik('tipp'); profilOeffnen(id); }); }
+  return a;
+}
+
+/** Name über einer Nachricht: bei Personen ein Knopf zum Profil (Admins rot, Moderation grün, sonst bunt), bei Bots Text. */
+function nameKnoten(quelle, name, klasse = 'blase__name', tag = 'span') {
+  const person = quelle && chat.person(quelle);
+  if (!person) return el(tag, { class: klasse, style: { '--farbe': farbeFuer(quelle ?? 'klasse8tbot') }, text: name });
+  const f = nameFarbe(quelle);
+  return el('button', {
+    class: `${klasse} name-knopf ${f.klasse}`.trim(), type: 'button', style: f.style, text: name, 'aria-label': `Profil von ${name}`,
+    onclick: (e) => { e.stopPropagation(); haptik('tipp'); profilOeffnen(quelle); },
+  });
 }
 
 // ---------------------------------------------------------------- Hauptteil
@@ -372,7 +387,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     // Kopfzeile wie in Discord: Name und Uhrzeit; bei Folgenachrichten derselben Person steht die Uhrzeit unten rechts.
     if (!gruppiert) {
       inhalt.push(el('div', { class: 'blase__kopf' }, [
-        el('span', { class: 'blase__name', style: { '--farbe': farbeFuer(farbQuelle(msg)) } }, [name]),
+        nameKnoten(msg.bot_slug ? null : msg.author_id, name),
         msg.bot_slug && el('span', { class: 'blase__marke', text: 'BOT' }),
         el('time', { class: 'blase__zeit', datetime: msg.created_at, text: hm(msg.created_at) }),
       ]));
@@ -447,7 +462,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       avatar(m.author_id, name, 'avatar--faden'),
       el('div', { class: 'antwort__inhalt' }, [
         el('div', { class: 'antwort__kopf' }, [
-          el('strong', { class: 'blase__name', style: { '--farbe': farbeFuer(farbQuelle(m)) }, text: name }),
+          nameKnoten(m.bot_slug ? null : m.author_id, name),
           el('time', { class: 'blase__zeit', datetime: m.created_at, text: hm(m.created_at) }),
           m.edited_at && !geloescht && el('span', { class: 'blase__zeit', text: 'bearbeitet' }),
         ]),

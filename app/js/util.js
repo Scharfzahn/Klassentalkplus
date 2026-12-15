@@ -68,3 +68,14 @@ export function farbeFuer(id) {
   h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16;
   return FARBEN[(h >>> 0) % FARBEN.length];
 }
+
+// Namensfarben ohne Rot und Grün (die gehören Admins und Moderation), bunt für alle anderen.
+const NAMEN_FARBEN = ['#5865f2', '#c2410c', '#b4326e', '#0e7490', '#7c3aed', '#a16207', '#2563eb', '#a21caf'];
+
+/** Stabile bunte Namensfarbe pro Person (ohne Rot/Grün). */
+export function buntFarbe(id) {
+  const k = farbeFuer(id); // gleiche Streuung wie beim Avatar, nur andere Palette
+  let h = 0;
+  for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return NAMEN_FARBEN[h % NAMEN_FARBEN.length];
+}

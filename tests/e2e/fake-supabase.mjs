@@ -8,7 +8,9 @@ export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, r
 
 export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehler = null }) {
   const b = {
-    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [] },
+    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [], badge: [] },
+    badges: [],            // Tabelle badges (Migration 0012); leer = Migration noch nicht eingespielt → die App läuft ohne Badges
+    profilBadges: [],      // Tabelle profile_badges: { profile_id, badge_key }
     bots: [                // Tabelle bots (Migrationen 0001 und 0009)
       { slug: 'wuerfel', command: 'würfel', aliases: ['wuerfel'], description: 'Würfelt eine Zahl (Standard: 1–6).', usage: '/würfel [Seiten]', min_role: 'member', enabled: false }, // seit Migration 0010 abgeschaltet,
       { slug: 'umfrage', command: 'umfrage', aliases: [], description: 'Startet eine Umfrage mit bis zu 6 Antworten.', usage: '/umfrage [anonym] Frage? | Antwort 1 | Antwort 2', min_role: 'member', enabled: true },
@@ -339,9 +341,10 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
       if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
       // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
-      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
       // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
       if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
+      if (typeof aenderung.bio === 'string' && aenderung.bio.length > 300) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });
       const ziele = filtern(b.leute, u.searchParams).filter((p) => p.id === b.ich.id);
       for (const z of ziele) { Object.assign(z, aenderung); b.push('profiles', 'UPDATE', z); }
       return route.fulfill({ status: 204, headers: cors });
@@ -419,6 +422,27 @@ export async function installieren(ctx, sbHost, b) {
         b.aufrufe.kanal.push(['DELETE', ziele.map((z) => z.id)]);
         return route.fulfill({ status: 204, headers: cors });
       }
+    }
+    if (u.pathname === '/rest/v1/badges' && req.method() === 'GET') {
+      if (!b.badges.length) return json(404, { code: '42P01', message: 'relation "public.badges" does not exist' });
+      return json(200, b.badges.map((z) => spalten(z, auswahl)));
+    }
+    if (u.pathname === '/rest/v1/profile_badges' && req.method() === 'GET') {
+      if (!b.badges.length) return json(404, { code: '42P01', message: 'relation "public.profile_badges" does not exist' });
+      return json(200, b.profilBadges.map((z) => spalten(z, auswahl)));
+    }
+    if (u.pathname === '/rest/v1/rpc/give_badge' || u.pathname === '/rest/v1/rpc/take_badge') {
+      const { target, badge } = req.postDataJSON();
+      const geben = u.pathname.endsWith('give_badge');
+      b.aufrufe.badge.push({ art: geben ? 'give' : 'take', target, badge });
+      if (b.ich.role !== 'admin') return json(403, { code: '42501', message: `Nur Admins dürfen Badges ${geben ? 'vergeben' : 'entziehen'}.` });
+      if (geben) {
+        if (!b.leute.some((x) => x.id === target)) return json(404, { code: 'P0002', message: 'Person nicht gefunden.' });
+        if (!b.badges.some((x) => x.key === badge)) return json(404, { code: 'P0002', message: 'Badge nicht gefunden.' });
+        if (!b.profilBadges.some((x) => x.profile_id === target && x.badge_key === badge)) b.profilBadges.push({ profile_id: target, badge_key: badge });
+      } else b.profilBadges = b.profilBadges.filter((x) => !(x.profile_id === target && x.badge_key === badge));
+      b.push('profile_badges', 'INSERT', { profile_id: target, badge_key: badge });
+      return json(200, null);
     }
     if (u.pathname === '/rest/v1/rpc/set_role') {
       const { target, new_role } = req.postDataJSON();

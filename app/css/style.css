@@ -734,3 +734,55 @@ select.feld { appearance: auto; }
 .lokal-hinweis { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; color: var(--text-2); font-size: .82rem; }
 .lokal-hinweis__weg { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; padding: 4px 10px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--fehler) 12%, transparent); color: var(--fehler); font: inherit; font-weight: 600; cursor: pointer; transition: transform .15s var(--ease-spring); }
 .lokal-hinweis__weg:active { transform: scale(.94); }
+
+/* ---- Rollenfarben: Admins rot, Moderation grün, alle anderen bunt (Grundfarbe je Person in --farbe) ---- */
+:root { --rolle-admin: #c4161c; --rolle-mod: #1a7f45; }
+@media (prefers-color-scheme: dark) { :root:not([data-modus="hell"]) { --rolle-admin: #ff6b6e; --rolle-mod: #4cc27b; } }
+:root[data-modus="dunkel"] { --rolle-admin: #ff6b6e; --rolle-mod: #4cc27b; }
+.name--admin { color: var(--rolle-admin) !important; }
+.name--mod { color: var(--rolle-mod) !important; }
+.profil-name { font-weight: 600; color: color-mix(in srgb, var(--farbe, var(--primaer)) 62%, var(--text)); }
+.erwaehnung.name--admin { background: color-mix(in srgb, var(--rolle-admin) 14%, transparent); }
+.erwaehnung.name--mod { background: color-mix(in srgb, var(--rolle-mod) 14%, transparent); }
+.name-knopf { border: 0; background: none; padding: 0; margin: 0; font: inherit; font-weight: 600; font-size: .98rem; text-align: left; cursor: pointer; }
+.name-knopf:hover { text-decoration: underline; }
+.avatar--profil { cursor: pointer; }
+.profil-rolle--admin { color: var(--rolle-admin) !important; font-weight: 600; }
+.profil-rolle--moderator { color: var(--rolle-mod) !important; font-weight: 600; }
+
+/* ---- Mitglieder: ganze Zeile ist ein Knopf zum Profil ---- */
+.mitglied { padding: 0; }
+.mitglied__knopf { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 4px 8px; border: 0; border-radius: var(--radius); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.mitglied__knopf:hover { background: var(--hover); }
+.mitglied__text { flex: 1; }
+.mitglied__badges { display: flex; gap: 2px; flex: none; }
+
+/* ---- Badges ---- */
+.badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.badge { --b: var(--primaer); display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; border: 1px solid color-mix(in srgb, var(--b) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--b) 14%, transparent); color: color-mix(in srgb, var(--b) 70%, var(--text)); font: inherit; font-size: .8rem; font-weight: 600; }
+.badge .ico { width: 1.15em; height: 1.15em; }
+.badge--klein { padding: 2px; border-color: transparent; background: none; }
+.badge--klein .ico { width: 1.1em; height: 1.1em; }
+.badge--primaer { --b: var(--primaer); } .badge--gruen { --b: #1f8a4c; } .badge--rot { --b: #d1292d; }
+.badge--gelb { --b: #b7791f; } .badge--blau { --b: #3b6fe0; } .badge--lila { --b: #7c3aed; }
+.badge--knopf { cursor: pointer; opacity: .6; }
+.badge--knopf.badge--an { opacity: 1; background: color-mix(in srgb, var(--b) 28%, transparent); }
+.badge--knopf:disabled { cursor: default; }
+
+/* ---- Bio ---- */
+.bio__feld { padding: 10px 14px; width: 100%; resize: vertical; min-height: 84px; font: inherit; }
+.bio__zeile { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.bio__zaehler { color: var(--text-2); flex: none; }
+.bio__vorschau { padding: 8px 10px; border-radius: var(--radius); background: var(--flaeche-2); }
+.bio__vorschau-titel { display: block; margin-bottom: 4px; color: var(--text-2); font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
+.profil-ansicht { display: flex; flex-direction: column; gap: 10px; }
+.profil__spiel .ico { width: 1.1em; height: 1.1em; margin-right: 4px; vertical-align: -.2em; }
+.markdown { overflow-wrap: anywhere; line-height: 1.4; }
+.markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre { margin: 0 0 6px; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown ul, .markdown ol { padding-left: 22px; }
+.markdown blockquote { padding-left: 10px; border-left: 3px solid var(--linie); color: var(--text-2); }
+.markdown code { padding: 0 4px; border-radius: 4px; background: var(--flaeche-2); font-size: .9em; }
+.markdown pre { padding: 8px 10px; border-radius: var(--radius); background: var(--flaeche-2); overflow-x: auto; }
+.markdown pre code { padding: 0; background: none; }
+.markdown a { color: var(--link); }

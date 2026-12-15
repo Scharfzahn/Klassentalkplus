@@ -23,9 +23,9 @@ function zeitText(wert) {
 const stummBis = (p) => (p.muted_until && new Date(p.muted_until) > new Date() ? p.muted_until : null);
 
 /** Öffnet die Verwaltung. Gibt die Funktion zum Schließen zurück. */
-export function verwaltungOeffnen() {
+export function verwaltungOeffnen({ person = null } = {}) {
   let tab = 'personen';
-  let ansicht = { art: 'liste' }; // liste | person (id) | kanal (id oder null = neu)
+  let ansicht = person ? { art: 'person', id: person } : { art: 'liste' }; // liste | person (id) | kanal (id oder null = neu)
   let zu = () => {};
 
   const inhalt = el('div', { class: 'verw__inhalt' });

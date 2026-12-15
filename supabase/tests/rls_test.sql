@@ -611,6 +611,57 @@ begin
   delete from public.stickers;
 end $$;
 
+\echo === Bio und Badges ===
+do $$
+declare
+  admin constant text := 'a0000000-0000-0000-0000-000000000001';
+  mod   constant text := 'a0000000-0000-0000-0000-000000000002';
+  berta constant text := 'a0000000-0000-0000-0000-000000000003';
+  carla constant text := 'a0000000-0000-0000-0000-000000000004';
+begin
+  perform t.login(berta::uuid);
+  update public.profiles set bio = 'Ich mag **Mathe**.' where id = auth.uid();
+  perform t.eq('Eigene Bio setzen', (select bio from public.profiles where id = auth.uid()), 'Ich mag **Mathe**.');
+  perform t.eq('Bio ist für andere sichtbar', (select bio from public.profiles where id = berta::uuid), 'Ich mag **Mathe**.');
+  perform t.fails('Bio über 300 Zeichen abgelehnt',
+    'update public.profiles set bio = repeat(''x'', 301) where id = auth.uid()', 'bio_check');
+  update public.profiles set bio = repeat('x', 300) where id = auth.uid();
+  perform t.eq('Bio mit genau 300 Zeichen erlaubt', (select char_length(bio) from public.profiles where id = auth.uid()), 300);
+  update public.profiles set bio = null where id = auth.uid();
+  perform t.eq('Bio leeren', (select bio from public.profiles where id = auth.uid()), null::text);
+  update public.profiles set bio = 'Hallo' where id = carla::uuid;
+  perform t.root();
+  perform t.eq('Fremde Bio lässt sich nicht ändern', (select bio from public.profiles where id = carla::uuid), null::text);
+
+  perform t.login(berta::uuid);
+  perform t.eq('Mitglied sieht die Badge-Liste', (select count(*) >= 4 from public.badges), true);
+  perform t.fails('Mitglied darf kein Badge vergeben', format('select public.give_badge(%L, ''helfer'')', berta), 'Nur Admins');
+  perform t.fails('Direktes Einfügen verboten',
+    format('insert into public.profile_badges (profile_id, badge_key) values (%L, ''helfer'')', berta), 'permission denied');
+  perform t.login(mod::uuid);
+  perform t.fails('Moderation darf kein Badge vergeben', format('select public.give_badge(%L, ''helfer'')', berta), 'Nur Admins');
+
+  perform t.login(admin::uuid);
+  perform public.give_badge(berta::uuid, 'helfer');
+  perform public.give_badge(berta::uuid, 'helfer'); -- doppelt ist harmlos
+  perform public.give_badge(berta::uuid, 'klassensprecher');
+  perform t.eq('Admin vergibt Badges', (select count(*) from public.profile_badges where profile_id = berta::uuid), 2::bigint);
+  perform t.fails('Unbekanntes Badge abgelehnt', format('select public.give_badge(%L, ''gibtsnicht'')', berta), 'nicht gefunden');
+  perform t.fails('Unbekannte Person abgelehnt', 'select public.give_badge(gen_random_uuid(), ''helfer'')', 'nicht gefunden');
+  perform t.login(carla::uuid);
+  perform t.eq('Alle sehen die Badges', (select count(*) from public.profile_badges where profile_id = berta::uuid), 2::bigint);
+  perform t.fails('Mitglied darf kein Badge entziehen', format('select public.take_badge(%L, ''helfer'')', berta), 'Nur Admins');
+  perform t.fails('Direktes Löschen verboten', 'delete from public.profile_badges', 'permission denied');
+  perform t.login(admin::uuid);
+  perform public.take_badge(berta::uuid, 'helfer');
+  perform t.eq('Admin entzieht Badge', (select count(*) from public.profile_badges where profile_id = berta::uuid), 1::bigint);
+  perform t.root();
+  delete from public.profile_badges;
+  perform t.anon();
+  perform t.fails('Ohne Anmeldung keine Badges', 'select * from public.badges', 'permission denied');
+  perform t.root();
+end $$;
+
 \echo === Datenschutz: Export und Löschen ===
 do $$
 declare j jsonb; mid uuid;
