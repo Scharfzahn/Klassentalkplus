@@ -79,6 +79,25 @@ try {
     await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).waitFor();
     assert.equal(await dlg(page).locator('textarea').count(), 0, 'nach dem Speichern wieder nur die Bio');
     assert.equal(await dlg(page).locator('.bio strong').textContent(), 'Welt', 'gerenderte Bio sichtbar');
+    // Code antippen kopiert ihn
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).click();
+    await dlg(page).getByLabel('Meine Bio bearbeiten').fill('Mein Code: `npm test` und\n\n```\nzeile 1\nzeile 2\n```');
+    await dlg(page).getByRole('button', { name: 'Bio speichern' }).click();
+    await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).waitFor();
+    const codes = dlg(page).locator('.bio .code-kopieren');
+    assert.equal(await codes.count(), 2);
+    await codes.first().click();
+    await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Kopiert')));
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'npm test', 'Inline-Code kopiert');
+    await codes.nth(1).focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => navigator.clipboard.readText().then((t) => t === 'zeile 1\nzeile 2'));
+    ok('Code antippen kopiert (Inline und Block, auch per Tastatur)');
+    await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).click();
+    await dlg(page).getByLabel('Meine Bio bearbeiten').fill('Hallo **Welt**');
+    await dlg(page).getByRole('button', { name: 'Bio speichern' }).click();
+    await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).waitFor();
     await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).click();
     assert.equal(await dlg(page).getByLabel('Meine Bio bearbeiten').inputValue(), 'Hallo **Welt**', 'Markdown-Text im Editor');
     await dlg(page).getByRole('button', { name: 'Abbrechen' }).click();

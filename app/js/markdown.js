@@ -2,7 +2,7 @@
 // Es entsteht nie HTML-Text: erst ein Baum (parse), daraus echte DOM-Knoten (rendern). Rohes HTML bleibt Text,
 // Bilder gibt es nicht, Links nur mit http/https.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { el } from './util.js';
+import { el, haptik, toast } from './util.js';
 
 const MAX_TIEFE = 3;
 
@@ -86,6 +86,27 @@ export function parse(text) {
   return bloecke;
 }
 
+/** Text in die Zwischenablage; meldet das Ergebnis kurz (Antippen von Code kopiert ihn). */
+async function kopieren(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    haptik('erfolg');
+    toast('Kopiert.', 'ok');
+  } catch {
+    haptik('fehler');
+    toast('Kopieren nicht möglich.', 'fehler');
+  }
+}
+
+/** Code-Element, das beim Antippen (oder Enter/Leertaste) seinen Text kopiert. */
+function codeKnoten(text, tag = 'code') {
+  return el(tag, {
+    class: 'code-kopieren', role: 'button', tabindex: '0', title: 'Antippen zum Kopieren', 'aria-label': `Code kopieren: ${text.slice(0, 60)}`, text,
+    onclick: (e) => { e.stopPropagation(); kopieren(text); },
+    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); kopieren(text); } },
+  });
+}
+
 function knoten(k) {
   if (typeof k === 'string') {
     // Zeilenumbruch im Absatz bleibt ein Umbruch
@@ -94,7 +115,7 @@ function knoten(k) {
   }
   const kinder = k.kinder ? k.kinder.flatMap(knoten) : [];
   switch (k.art) {
-    case 'code': return el('code', { text: k.text });
+    case 'code': return codeKnoten(k.text);
     case 'fett': return el('strong', {}, kinder);
     case 'kursiv': return el('em', {}, kinder);
     case 'unter': return el('u', {}, kinder);
@@ -110,7 +131,7 @@ export function rendern(text) {
   for (const b of parse(text)) {
     if (b.art === 'absatz') wurzel.append(el('p', {}, b.kinder.flatMap(knoten)));
     else if (b.art === 'zitat') wurzel.append(el('blockquote', {}, b.kinder.flatMap(knoten)));
-    else if (b.art === 'code') wurzel.append(el('pre', {}, [el('code', { text: b.text })]));
+    else if (b.art === 'code') wurzel.append(el('pre', {}, [codeKnoten(b.text)]));
     else wurzel.append(el(b.geordnet ? 'ol' : 'ul', {}, b.punkte.map((p) => el('li', {}, p.flatMap(knoten)))));
   }
   return wurzel;

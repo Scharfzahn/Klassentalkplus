@@ -786,3 +786,7 @@ select.feld { appearance: auto; }
 .markdown pre { padding: 8px 10px; border-radius: var(--radius); background: var(--flaeche-2); overflow-x: auto; }
 .markdown pre code { padding: 0; background: none; }
 .markdown a { color: var(--link); }
+
+.code-kopieren { cursor: copy; }
+.code-kopieren:hover { background: color-mix(in srgb, var(--primaer) 16%, var(--flaeche-2)); }
+.code-kopieren:focus-visible { outline: 2px solid var(--primaer); outline-offset: 1px; }

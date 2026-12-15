@@ -89,7 +89,7 @@ export function bioEditor() {
     knoten.append(
       el('label', { for: 'bio-feld' }, [el('h4', { text: 'Meine Bio bearbeiten' })]),
       feld,
-      el('div', { class: 'bio__zeile' }, [el('small', { class: 'verw-hilfe', text: 'Markdown: **fett**, *kursiv*, __unterstrichen__, ~~durchgestrichen~~, `Code`, [Text](https://…), - Liste, > Zitat' }), zaehler]),
+      el('div', { class: 'bio__zeile' }, [el('small', { class: 'verw-hilfe', text: 'Markdown: **fett**, *kursiv*, __unterstrichen__, ~~durchgestrichen~~, `Code` (Antippen kopiert), [Text](https://…), - Liste, > Zitat' }), zaehler]),
       vorschau, fehler,
       el('div', { class: 'verw-knoepfe' }, [
         speichern,
