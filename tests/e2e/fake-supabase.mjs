@@ -148,7 +148,9 @@ function multipartDatei(body, contentType) {
   return { daten: Buffer.alloc(0), mime: null };
 }
 
-const ERLAUBTE_AUDIO = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/aac'];
+// Bucket chat-files (Migrationen 0001 und 0014): Bilder, Audio, Videos, PDF, Text, Office; 25 MB
+const ERLAUBTE_AUDIO = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/aac', 'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'text/plain',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'];
 
 export const PRESENCE_TOPIC = 'realtime:klassentalk-presence';
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -247,6 +249,7 @@ export async function installieren(ctx, sbHost, b) {
         const spanne = /bytes=(\d*)-(\d*)/.exec(req.headers().range ?? '');
         const gesamt = datei.daten.length;
         const kopf = { ...cors, 'content-type': datei.mime ?? 'application/octet-stream', 'accept-ranges': 'bytes' };
+        if (u.searchParams.has('download')) kopf['content-disposition'] = `attachment; filename="${u.searchParams.get('download')}"`;
         if (spanne) {
           const von = spanne[1] === '' ? gesamt - Number(spanne[2]) : Number(spanne[1]);
           const bis = spanne[1] !== '' && spanne[2] !== '' ? Math.min(Number(spanne[2]), gesamt - 1) : gesamt - 1;
@@ -264,7 +267,7 @@ export async function installieren(ctx, sbHost, b) {
         const rang = { member: 1, moderator: 2, admin: 3 };
         if (uid !== b.ich.id || !kanal || rang[b.ich.role] < rang[kanal.min_write_role] || (b.ich.muted_until && b.ich.muted_until > new Date().toISOString())) return storageFehler(403, 'new row violates row-level security policy');
         if (!ERLAUBTE_AUDIO.includes(String(mime).split(';')[0])) return json(400, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type not supported' });
-        if (daten.length > 10 * 1024 * 1024) return storageFehler(413, 'The object exceeded the maximum allowed size');
+        if (daten.length > 25 * 1024 * 1024) return storageFehler(413, 'The object exceeded the maximum allowed size');
         if (b.speicher.has(pfad)) return storageFehler(409, 'The resource already exists');
         b.speicher.set(pfad, { daten, mime });
         return json(200, { Key: `chat-files/${pfad}`, Id: randomUUID() });
@@ -484,6 +487,10 @@ export async function installieren(ctx, sbHost, b) {
           if (rest > 0) return json(400, { code: 'P0001', message: `Sticker-Pause: bitte noch ${rest} Sekunden warten.` });
         }
         if (neu.kind === 'sticker' && !b.sticker.some((x) => x.id === neu.sticker_id)) return json(409, { code: '23503', message: 'insert or update on table "messages" violates foreign key constraint "messages_sticker_id_fkey"' });
+        if (neu.kind === 'image' || neu.kind === 'file') {
+          if (!neu.attachment_path || !neu.attachment_path.startsWith(`${b.ich.id}/${neu.channel_id}/`)) return json(400, { code: '23514', message: 'Ungültiger Dateipfad.' });
+          if (!b.speicher.has(neu.attachment_path)) return json(400, { code: '23514', message: 'Test: Datei fehlt im Speicher' });
+        }
         if (neu.kind === 'voice') {
           if (!neu.attachment_path || !neu.duration_ms || neu.duration_ms < 1 || neu.duration_ms > 600000 || (neu.waveform?.length ?? 0) > 120) return json(400, { code: '23514', message: 'new row for relation "messages" violates check constraint' });
           if (!neu.attachment_path.startsWith(`${b.ich.id}/${neu.channel_id}/`)) return json(400, { code: '23514', message: 'Ungültiger Dateipfad.' });
@@ -532,7 +539,7 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.geloescht.push(mid);
       const pfad = m && !m.deleted_at ? (m.attachment_path ?? null) : null;
       if (m) {
-        Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: b.ich.id, attachment_path: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null });
+        Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: b.ich.id, attachment_path: null, attachment_name: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null });
         b.push('messages', 'UPDATE', m);
       }
       return json(200, pfad); // wie die echte Funktion: der Browser entfernt die Datei

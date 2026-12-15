@@ -6,7 +6,7 @@ import { botAufrufen, eventAufrufen, sb } from './auth.js';
 
 export const SEITE = 50;
 export const MAX_LAENGE = 4000;
-const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_mime, attachment_size, duration_ms, waveform, sticker_id, payload, tally';
+const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_name, attachment_mime, attachment_size, duration_ms, waveform, sticker_id, payload, tally';
 const KANAL = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
 const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
 const PERSON_MITTE = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
@@ -313,6 +313,20 @@ export async function sendeSprache(kanalId, { pfad, mime, groesse, dauerMs, well
     .insert({
       channel_id: kanalId, kind: 'voice', attachment_path: pfad, attachment_mime: mime, attachment_size: groesse,
       duration_ms: dauerMs, waveform: wellenform, reply_to: antwortAuf,
+    })
+    .select(NACHRICHT).single();
+  if (error) throw Object.assign(new Error(fehlerText(error, 'Senden hat nicht geklappt.')), { ursache: error });
+  einsortieren(data);
+  melden('nachricht', { msg: data, neu: true, eigen: true });
+  return data;
+}
+
+/** Bild, Video oder Datei einfügen, nachdem sie im Storage liegt (siehe dateien.js). Videos und Dateien sind Art „file“. */
+export async function sendeAnhang(kanalId, { art, pfad, mime, name, groesse, text }, antwortAuf = null) {
+  const { data, error } = await sb.from('messages')
+    .insert({
+      channel_id: kanalId, kind: art === 'bild' ? 'image' : 'file', body: text?.trim() ? text.trim() : null,
+      attachment_path: pfad, attachment_name: name, attachment_mime: mime, attachment_size: groesse, reply_to: antwortAuf,
     })
     .select(NACHRICHT).single();
   if (error) throw Object.assign(new Error(fehlerText(error, 'Senden hat nicht geklappt.')), { ursache: error });
@@ -661,7 +675,7 @@ export async function loeschen(id) {
   if (error) throw new Error(fehlerText(error, 'Löschen hat nicht geklappt.'));
   const m = state.index.get(id);
   if (m) {
-    Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: state.meId, attachment_path: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null, sticker_id: null, payload: null, tally: {} });
+    Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: state.meId, attachment_path: null, attachment_name: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null, sticker_id: null, payload: null, tally: {} });
     melden('nachricht', { msg: m, neu: false, eigen: true });
   }
   // Die Datenbank gibt den Dateipfad zurück, löschen kann nur die Storage-API: sonst bleiben Waisen im Speicher.

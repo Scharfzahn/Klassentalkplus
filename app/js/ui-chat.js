@@ -15,7 +15,9 @@ import { icon, kanalIcon } from './icons.js';
 import { alleStoppen, spielerAbgleichen, spracheEingabe, sprachPlayer, sprachText } from './ui-sprache.js';
 import { stickerBlatt, stickerKnoten, stickerText } from './ui-sticker.js';
 import { eventKnoten, umfrageKnoten, vorschlagsliste } from './ui-bots.js';
-import { nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
+import { badgeSymbole, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
+import { anhangEingabe, anhangKnoten } from './ui-dateien.js';
+import { anhangText } from './dateien.js';
 import { el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -35,7 +37,7 @@ function tagText(iso) {
 }
 const kurz = (t, n = 90) => (t.length > n ? `${t.slice(0, n).trimEnd()} …` : t).replace(/\s+/g, ' ');
 /** Kurztext einer Nachricht für Zitate und Antwort-Banner (Sprachnachrichten haben keinen Text). */
-const vorschau = (m, n) => (m.kind === 'poll' ? kurz(`${m.payload?.event ? 'Termin' : 'Umfrage'}: ${m.payload?.question ?? m.body ?? ''}`, n) : m.kind === 'voice' ? sprachText(m) : m.kind === 'sticker' ? stickerText(m) : kurz(m.body ?? '', n));
+const vorschau = (m, n) => (m.kind === 'poll' ? kurz(`${m.payload?.event ? 'Termin' : 'Umfrage'}: ${m.payload?.question ?? m.body ?? ''}`, n) : m.kind === 'voice' ? sprachText(m) : m.kind === 'sticker' ? stickerText(m) : m.kind === 'image' || m.kind === 'file' ? kurz(`${anhangText(m)}${m.body ? ` – ${m.body}` : ''}`, n) : kurz(m.body ?? '', n));
 
 const LINK = /\bhttps?:\/\/[^\s<>"']+/gi;
 /** Text mit anklickbaren Links (nur http/https), sonst reiner Text. */
@@ -221,7 +223,8 @@ export function chatStarten(wurzel, { beiKonto }) {
     const vorschlaege = vorschlagsliste(feld, () => ansicht?.modus.art !== 'bearbeiten');
     const fuss = el('footer', { class: 'eingabe' }, [vorschlaege.liste, banner, form, gesperrt]);
 
-    leeren(haupt).append(el('div', { class: 'chat ansicht' }, [kopf, verlaufEl, pille, fuss]));
+    const chatEl = el('div', { class: 'chat ansicht' }, [kopf, verlaufEl, pille, fuss]);
+    leeren(haupt).append(chatEl);
     ansicht = { verlauf: verlaufEl, pille, titel, feld, sendeKnopf, stickerKnopf, banner, form, gesperrt, gerendert: new Set(), neuZaehler: 0, modus: { art: 'neu' }, laeuft: false, laedtAlt: false, geladen: false, timer: null, faden: new Set(), entwuerfe: new Map(), vorschlaege };
     zeichneKopf();
     zeichneEingabe();
@@ -232,11 +235,20 @@ export function chatStarten(wurzel, { beiKonto }) {
       antwortId: () => (ansicht?.modus.art === 'antwort' ? ansicht.modus.msg.id : null),
       modusArt: () => ansicht?.modus.art ?? 'neu',
       beiGesendet: () => { if (ansicht) setzeModus({ art: 'neu' }); },
+      anhangDa: () => !!ansicht?.anhang && (ansicht.anhang.hat() || ansicht.anhang.laeuft()),
     });
     form.append(sprache.mikro);
     fuss.insertBefore(sprache.leiste, form);
     ansicht.sprache = sprache;
     abbau.push(() => { sprache.beenden(); alleStoppen(); });
+
+    // Bilder, Videos und Dateien: Büroklammer neben dem Feld, Vorschau über der Eingabe, Einfügen und Ziehen
+    const anhang = anhangEingabe({ kanal: () => kanal, feld, ziel: chatEl, beiAenderung: () => ansicht?.sprache?.aktualisieren() });
+    form.insertBefore(anhang.knopf, feld);
+    form.append(anhang.eingabe);
+    fuss.insertBefore(anhang.leiste, form);
+    ansicht.anhang = anhang;
+    abbau.push(() => anhang.beenden());
 
     const autosize = () => { feld.style.height = 'auto'; feld.style.height = `${Math.min(feld.scrollHeight, 150)}px`; sprache.aktualisieren(); vorschlaege.aktualisieren(); };
     feld.addEventListener('input', autosize);
@@ -302,6 +314,8 @@ export function chatStarten(wurzel, { beiKonto }) {
     leeren(b);
     b.hidden = modus.art === 'neu';
     ansicht.stickerKnopf.hidden = modus.art === 'bearbeiten';
+    ansicht.anhang?.sperren(modus.art === 'bearbeiten');
+    if (modus.art === 'bearbeiten') ansicht.anhang?.leeren();
     if (modus.art !== 'neu') {
       const m = modus.msg;
       b.append(
@@ -335,11 +349,22 @@ export function chatStarten(wurzel, { beiKonto }) {
   async function abschicken() {
     if (!ansicht || ansicht.laeuft) return;
     const text = ansicht.feld.value;
-    if (!text.trim()) return;
+    const mitAnhang = ansicht.anhang?.hat() && ansicht.modus.art !== 'bearbeiten';
+    if (!text.trim() && !mitAnhang) return;
+    if (ansicht.anhang?.laeuft()) return;
     ansicht.laeuft = true;
     ansicht.sendeKnopf.disabled = true;
     const { modus } = ansicht;
     try {
+      if (mitAnhang) { // Bild/Video/Datei, der Text im Feld wird zur Bildunterschrift
+        const m = await ansicht.anhang.senden({ text, antwortAuf: modus.art === 'antwort' ? modus.msg.id : null });
+        if (!ansicht || !m) return; // abgebrochen: Text und Anhang bleiben
+        ansicht.feld.value = '';
+        ansicht.autosize();
+        setzeModus({ art: 'neu' });
+        haptik('erfolg');
+        return;
+      }
       if (modus.art !== 'bearbeiten' && chat.istBefehl(text)) {
         const antwort = await chat.befehl(kanal.id, text); // der Bot legt seine Nachricht selbst in den Kanal
         if (!ansicht) return;
@@ -388,6 +413,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (!gruppiert) {
       inhalt.push(el('div', { class: 'blase__kopf' }, [
         nameKnoten(msg.bot_slug ? null : msg.author_id, name),
+        !msg.bot_slug && badgeSymbole(msg.author_id),
         msg.bot_slug && el('span', { class: 'blase__marke', text: 'BOT' }),
         el('time', { class: 'blase__zeit', datetime: msg.created_at, text: hm(msg.created_at) }),
       ]));
@@ -396,6 +422,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     inhalt.push(geloescht
       ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
       : msg.kind === 'voice' ? sprachPlayer(msg)
+        : msg.kind === 'image' || msg.kind === 'file' ? el('div', { class: 'anhang-blase' }, [anhangKnoten(msg), msg.body && el('div', { class: 'blase__text' }, textKnoten(msg.body))])
         : msg.kind === 'sticker' ? stickerKnoten(msg)
         : msg.kind === 'poll' ? (msg.payload?.event ? eventKnoten(msg) : umfrageKnoten(msg))
         : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
@@ -463,6 +490,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       el('div', { class: 'antwort__inhalt' }, [
         el('div', { class: 'antwort__kopf' }, [
           nameKnoten(m.bot_slug ? null : m.author_id, name),
+          !m.bot_slug && badgeSymbole(m.author_id),
           el('time', { class: 'blase__zeit', datetime: m.created_at, text: hm(m.created_at) }),
           m.edited_at && !geloescht && el('span', { class: 'blase__zeit', text: 'bearbeitet' }),
         ]),
@@ -696,6 +724,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (art === 'leute' && ansicht) { zeichneEingabe(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
     if (art === 'verbindung') zeichneVerbindung();
     if ((art === 'stimmen') && ansicht?.geladen) zeichneVerlauf();
+    if (art === 'badges' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'sticker' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'nachricht' && ansicht?.geladen) {
       const betrifft = d.nachgeholt ? d.nachgeholt === kanal.id : d.msg?.channel_id === kanal.id;

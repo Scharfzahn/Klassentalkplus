@@ -409,11 +409,13 @@ select.feld { appearance: auto; }
 
 /* ---------- Profil ---------- */
 .profil { display: flex; flex-direction: column; gap: 10px; }
-.profil__banner { height: 80px; border-radius: 10px; background: var(--farbe); }
-.profil__kopf { display: flex; align-items: flex-end; gap: 14px; margin: -44px 8px 0; }
+.profil__kopf { display: flex; align-items: center; gap: 16px; margin: 4px 4px 2px; }
 .profil__aendern { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; font: inherit; }
 .profil__aendern[disabled] { cursor: default; }
-.profil__aendern:hover .profil__name { min-width: 0; display: flex; flex-direction: column; align-self: flex-start; margin-top: 52px; }
+.profil__name { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.profil__namezeile { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.name-badges { display: inline-flex; align-items: center; gap: 1px; flex: none; }
+.blase__kopf .name-badges, .antwort__kopf .name-badges { align-self: center; margin-left: -2px; }
 .profil__name strong { font-size: 1.15rem; overflow-wrap: anywhere; }
 .profil__name small { color: var(--text-2); }
 .profil__aktionen { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -791,3 +793,38 @@ select.feld { appearance: auto; }
 .code-kopieren { cursor: copy; }
 .code-kopieren:hover { background: color-mix(in srgb, var(--primaer) 16%, var(--flaeche-2)); }
 .code-kopieren:focus-visible { outline: 2px solid var(--primaer); outline-offset: 1px; }
+
+/* ---- Bilder, Videos, Dateien ---- */
+.eingabe__anhang { flex: none; }
+.chat--ziehen::after { content: 'Zum Senden loslassen'; position: absolute; inset: 8px; z-index: 15; display: grid; place-items: center; border: 2px dashed var(--primaer); border-radius: 14px; background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--primaer); font-weight: 600; pointer-events: none; }
+.chat { position: relative; }
+.anhang { display: flex; align-items: center; gap: 10px; margin: 0 12px 6px; padding: 8px 10px; border-radius: var(--radius); background: var(--flaeche-2); }
+.anhang[hidden] { display: none; }
+.anhang__bild { flex: none; width: 48px; height: 48px; border-radius: 8px; object-fit: cover; }
+.anhang__symbol { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 8px; background: var(--hover); font-size: 1.4rem; }
+.anhang__text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.anhang__text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92rem; }
+.anhang__text small { color: var(--text-2); }
+.anhang-blase { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.medium { position: relative; display: block; width: min(100%, 320px); aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--flaeche-2); }
+.medium--bild { cursor: zoom-in; }
+.medium--video { aspect-ratio: 16 / 9; background: #000; }
+.medium__bild, .medium__video { width: 100%; height: 100%; display: block; object-fit: cover; }
+.medium__video { object-fit: contain; }
+.medium--laedt::after { content: ''; position: absolute; inset: 0; background: rgb(128 128 128 / .16); animation: puls 1.2s ease-in-out infinite; }
+.medium--fehler::after { content: 'Nicht verfügbar'; position: absolute; inset: 0; display: grid; place-items: center; animation: none; background: var(--flaeche-2); color: var(--text-2); font-size: .85rem; }
+@keyframes puls { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .medium--laedt::after { animation: none; } }
+.datei { display: flex; align-items: center; gap: 12px; width: min(100%, 320px); padding: 10px 12px; border: 1px solid var(--linie); border-radius: 10px; background: var(--flaeche-2); }
+.datei__symbol { flex: none; font-size: 1.6rem; color: var(--primaer); display: grid; }
+.datei__text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.datei__text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92rem; }
+.datei__text small { color: var(--text-2); }
+.datei__laden { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--hover); color: inherit; font-size: 1.1rem; cursor: pointer; }
+.datei__laden:hover { background: var(--aktiv); }
+.gross { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: rgb(0 0 0 / .92); touch-action: pan-y; }
+.gross__leiste { display: flex; align-items: center; gap: 8px; padding: 10px 12px; color: #fff; }
+.gross__name { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gross__knopf { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgb(255 255 255 / .14); color: #fff; font-size: 1.2rem; cursor: pointer; }
+.gross__knopf:hover { background: rgb(255 255 255 / .26); }
+.gross__bild { flex: 1; min-height: 0; width: 100%; object-fit: contain; }

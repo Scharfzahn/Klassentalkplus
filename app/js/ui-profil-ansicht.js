@@ -9,7 +9,7 @@ import * as status from './status.js';
 import { blatt } from './ui.js';
 import { verwaltungOeffnen } from './ui-admin.js';
 import { statusPunkt, statusUntertitel } from './ui-status.js';
-import { buntFarbe, el, farbeFuer, haptik, leeren, toast } from './util.js';
+import { buntFarbe, el, haptik, leeren, toast } from './util.js';
 
 const ROLLEN = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
 
@@ -28,6 +28,14 @@ export function badgePille(b, { nurSymbol = false } = {}) {
     class: `badge badge--${b.color}${nurSymbol ? ' badge--klein' : ''}`, title: `${b.name}${b.description ? ` – ${b.description}` : ''}`,
     ...(nurSymbol ? { role: 'img', 'aria-label': `Badge ${b.name}` } : {}),
   }, [badgeIcon(b), !nurSymbol && el('span', { text: b.name })]);
+}
+
+/** Kleine Badge-Symbole direkt neben dem Namen (wie Rollen-Symbole in Discord); null, wenn die Person keine hat. */
+export function badgeSymbole(id, max = 3) {
+  const badges = id ? chat.badgesVon(id) : [];
+  if (!badges.length) return null;
+  return el('span', { class: 'name-badges', role: 'group', 'aria-label': `Badges: ${badges.map((b) => b.name).join(', ')}` },
+    badges.slice(0, max).map((b) => badgePille(b, { nurSymbol: true })));
 }
 
 // ---------------------------------------------------------------- Eigene Bio
@@ -120,11 +128,13 @@ export function profilOeffnen(id) {
     const f = nameFarbe(p.id);
     const badges = chat.badgesVon(p.id);
     inhalt.append(
-      el('div', { class: 'profil__banner', style: { '--farbe': farbeFuer(p.id) }, 'aria-hidden': 'true' }),
       el('div', { class: 'profil__kopf' }, [
         avatarKnoten(p.id, p.display_name, { klasse: 'avatar--gross', kinder: [statusPunkt(p.id)] }),
         el('div', { class: 'profil__name' }, [
-          el('strong', { class: `profil-name ${f.klasse}`.trim(), style: f.style, text: p.display_name + (ich ? ' (du)' : '') }),
+          el('div', { class: 'profil__namezeile' }, [
+            el('strong', { class: `profil-name ${f.klasse}`.trim(), style: f.style, text: p.display_name + (ich ? ' (du)' : '') }),
+            badgeSymbole(p.id, 6),
+          ]),
           el('small', { class: `profil-rolle profil-rolle--${p.role}`, text: ROLLEN[p.role] ?? p.role }),
           el('small', { class: sub.spiel ? 'profil__spiel' : null }, sub.knoten),
         ]),

@@ -17,7 +17,7 @@ const PEGEL_BALKEN = 28;
  * opt: { kanal(), feld, sendeKnopf, fuss, antwortId(), modusArt(), beiGesendet() }
  * Rückgabe: { mikro, leiste, aktualisieren(), beenden() }
  */
-export function spracheEingabe({ kanal, feld, sendeKnopf, fuss, antwortId, modusArt, beiGesendet }) {
+export function spracheEingabe({ kanal, feld, sendeKnopf, fuss, antwortId, modusArt, beiGesendet, anhangDa = () => false }) {
   let zustand = 'ruhe';       // ruhe | startet | aufnahme | fertig | sendet | fehler
   let a = null;               // laufende Aufnahme
   let ergebnis = null;        // fertige Aufnahme (wartet aufs Senden oder Wiederholen)
@@ -32,7 +32,7 @@ export function spracheEingabe({ kanal, feld, sendeKnopf, fuss, antwortId, modus
 
   /** Mikrofon statt Senden, solange das Eingabefeld leer ist (wie bei Messengern). */
   function aktualisieren() {
-    const mikroDa = !feld.value.trim() && modusArt() !== 'bearbeiten';
+    const mikroDa = !feld.value.trim() && modusArt() !== 'bearbeiten' && !anhangDa();
     mikro.hidden = !mikroDa;
     sendeKnopf.hidden = mikroDa;
   }

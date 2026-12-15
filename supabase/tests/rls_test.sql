@@ -346,6 +346,11 @@ end $$;
 
 \echo === Storage ===
 do $$ begin
+  perform t.eq('Bucket chat-files: Bilder, Videos, PDF erlaubt, bis 25 MB',
+    (select file_size_limit = 26214400 and allowed_mime_types @> array['image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'audio/webm']
+       from storage.buckets where id = 'chat-files'), true);
+  perform t.eq('Bucket chat-files: keine ausführbaren Dateien, kein HTML',
+    (select not (allowed_mime_types && array['text/html', 'application/x-msdownload', 'application/javascript', 'image/svg+xml']) from storage.buckets where id = 'chat-files'), true);
   perform t.login('a0000000-0000-0000-0000-000000000003');
   insert into storage.objects (bucket_id, name) values ('chat-files', 'a0000000-0000-0000-0000-000000000003/' || t.ch_all() || '/ok.png');
   perform t.eq('Upload in eigenen Ordner', (select count(*) from storage.objects), 1::bigint);

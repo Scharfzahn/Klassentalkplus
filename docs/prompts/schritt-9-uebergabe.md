@@ -43,20 +43,11 @@ Braucht: neue WerMachtWas-SQL `docs/wermachtwas/update-22-…sql` (z. B. `bridge
 WerMachtWas-SQL-Editor ein – als Codeblock im Chat geben), Parser (`_shared/befehle.ts`: Aufgaben optional), Edge Function `event` erweitern,
 Kartenvariante in `app/js/ui-bots.js`, Vorschläge in `chat.js`. Das Schema von WerMachtWas liegt lesbar unter `Scharfzahn/WerMachtWas` (per `add_repo` anhängen).
 
-### 9c: Bilder, Videos und Dateien senden und anzeigen (neu)
-Im Schema ist vieles vorbereitet: `message_kind` kennt `image` und `file`, `messages.attachment_path`, privater Bucket `chat-files`
-(10 MB; Bilder, Audio, PDF, Text, Office; Pfad `<autor-id>/<kanal-id>/<uuid>.<endung>`, signierte Links), Upload-Muster in `app/js/sprache.js`
-(wie Sprachnachrichten). **Videos fehlen noch**: `message_kind` hat kein `video` und der Bucket erlaubt keine `video/*`-Typen.
-Dafür neue Migration `0014_videos.sql` (`alter type … add value 'video'`, Bucket-Typen `video/mp4`, `video/webm`, `video/quicktime`, Größe z. B. 25 MB,
-Check-Constraints/RLS prüfen) – **erst nach Rückfrage mit konkretem „Ja“ einspielen**. Die Push-Migration (9d) wird dann `0015`. Die Oberfläche kann es noch **nicht**. Vorschlag:
-* Büroklammer-Knopf (SVG-Icon, kein Emoji) in der Eingabe: Bild, Video oder Datei wählen, auch Einfügen per Zwischenablage und Ziehen (breit).
-* Bilder vor dem Hochladen verkleinern (max. ca. 1600 px, JPEG/WebP), EXIF/GPS **entfernen** (Datenschutz); Fortschritt/Abbruch; Größen- und Typprüfung vor dem Senden.
-* Videos: im Browser nicht umkodieren; Größe/Typ prüfen, zu große mit klarer Meldung ablehnen; Vorschaubild aus dem ersten Frame (Canvas) vor dem Hochladen
-  als zweite Datei ablegen; Wiedergabe mit `<video controls playsinline preload="metadata">`, signierte Links erneuern, nie automatisch abspielen.
-* Anzeige: Bild als Vorschau in der Blase (Lazy-Load, signierte Links erneuern), Antippen öffnet eine Großansicht (Wischen/Esc zum Schließen, Fokusfalle);
-  Dateien als Karte mit Symbol, Name, Größe und Download. Löschen wie bei Sprachnachrichten (Datei im Bucket mit löschen, `chat.js` ~615).
-* Rechte weiter nur per RLS (Rolle darf schreiben, Kanal lesbar); Stummgeschaltete dürfen nichts hochladen. Service-Worker: Bilder und Videos nicht dauerhaft cachen.
-* Test im nachgebauten Supabase (`tests/e2e/fake-supabase.mjs`: Storage-Upload/Signierung ergänzen), `tests/e2e/dateien.mjs` neu; RLS-Tests für den Bucket prüfen.
+### 9c: Bilder, Videos und Dateien – **fertig** (Videos warten auf Migration 0014)
+Umgesetzt in `app/js/dateien.js` (prüfen, Bilder auf 1600 px verkleinern ohne EXIF/GPS, hochladen, Links, Download), `app/js/ui-dateien.js`
+(Büroklammer, Vorschau, Einfügen/Ziehen, Bild/Video/Datei in der Blase, Großansicht), `chat.sendeAnhang`; Test `tests/e2e/dateien.mjs`.
+Videos sind Nachrichten der Art `file` mit Typ `video/*` (keine neue Enum-Art nötig). Offen: **Migration `0014_videos.sql`** (Bucket erlaubt video/mp4, webm, quicktime, 25 MB) nach „Ja“ einspielen.
+Ideen: Vorschaubild für Videos, echter Fortschrittsbalken, mehrere Dateien auf einmal.
 
 ### 9d: Push-Benachrichtigungen (8c; Noah: „das Push machen wir danach“)
 Vorbild ist der Schulplaner (`Scharfzahn/Schulplaner-`: web-push, Service-Worker-Events `push`/`notificationclick`, Abos pro Gerät, Einstellungen je Konto).
