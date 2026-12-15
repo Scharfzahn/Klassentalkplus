@@ -63,7 +63,10 @@ try {
     b.leute.find((p) => p.id === LENA.id).role = 'moderator';
     const { page } = await oeffnen(b);
     await page.getByRole('button', { name: 'Mein Konto' }).click();
-    const feld = dlg(page).getByLabel('Meine Bio');
+    assert.equal(await dlg(page).locator('textarea').count(), 0, 'zuerst nur die Bio, kein Markdown-Feld');
+    await dlg(page).getByText('Noch keine Bio.').waitFor();
+    await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).click();
+    const feld = dlg(page).getByLabel('Meine Bio bearbeiten');
     await feld.fill('Hallo **Welt**');
     assert.equal(await dlg(page).locator('.bio__vorschau strong').textContent(), 'Welt');
     assert.match(await dlg(page).locator('.bio__zaehler').textContent(), /^14 \/ 300$/);
@@ -73,7 +76,14 @@ try {
     assert.equal(b.leute.find((p) => p.id === NOAH.id).bio, 'Hallo **Welt**');
     assert.equal(b.aufrufe.profil.at(-1).daten.bio, 'Hallo **Welt**');
     await foto(page, 'profil-bio-bearbeiten');
-    ok('Eigene Bio: Vorschau, Zähler, Speichern');
+    await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).waitFor();
+    assert.equal(await dlg(page).locator('textarea').count(), 0, 'nach dem Speichern wieder nur die Bio');
+    assert.equal(await dlg(page).locator('.bio strong').textContent(), 'Welt', 'gerenderte Bio sichtbar');
+    await dlg(page).getByRole('button', { name: 'Bio bearbeiten' }).click();
+    assert.equal(await dlg(page).getByLabel('Meine Bio bearbeiten').inputValue(), 'Hallo **Welt**', 'Markdown-Text im Editor');
+    await dlg(page).getByRole('button', { name: 'Abbrechen' }).click();
+    assert.equal(await dlg(page).locator('textarea').count(), 0);
+    ok('Eigene Bio: erst nur Text, „Bio bearbeiten“ zeigt Markdown, Vorschau, Zähler, Speichern, Abbrechen');
     await page.keyboard.press('Escape');
 
     // Namen im Chat: Moderation grün, Admin rot, Name öffnet das Profil

@@ -30,49 +30,79 @@ export function badgePille(b, { nurSymbol = false } = {}) {
   }, [badgeIcon(b), !nurSymbol && el('span', { text: b.name })]);
 }
 
-// ---------------------------------------------------------------- Bio bearbeiten
-/** Editor für die eigene Bio mit Zeichenzähler und Vorschau. Gibt { knoten } zurück. */
+// ---------------------------------------------------------------- Eigene Bio
+/**
+ * Eigene Bio: zeigt zuerst nur den fertigen Text und einen Knopf „Bio bearbeiten“.
+ * Erst dort erscheint der Markdown-Text zum Ändern (mit Zeichenzähler und Vorschau). Gibt { knoten } zurück.
+ */
 export function bioEditor() {
-  const ich = chat.ich();
-  const feld = el('textarea', {
-    class: 'feld bio__feld', id: 'bio-feld', rows: '4', maxlength: String(chat.BIO_MAX), spellcheck: 'true',
-    placeholder: 'Schreib etwas über dich … mit **fett**, *kursiv*, Listen und Links.',
-  });
-  feld.value = ich?.bio ?? '';
-  const zaehler = el('small', { class: 'bio__zaehler', 'aria-live': 'polite' });
-  const vorschau = el('div', { class: 'bio__vorschau', 'aria-live': 'polite' });
-  const speichern = el('button', { class: 'btn btn--primaer', type: 'button', text: 'Bio speichern' });
-  const fehler = el('p', { class: 'meldung meldung--fehler', role: 'alert', hidden: true });
+  const knoten = el('section', { class: 'verw-abschnitt bio' });
+  let bearbeiten = false;
 
-  const aktualisieren = () => {
-    const n = feld.value.length;
-    zaehler.textContent = `${n} / ${chat.BIO_MAX}`;
-    leeren(vorschau);
-    if (feld.value.trim()) vorschau.append(el('small', { class: 'bio__vorschau-titel', text: 'Vorschau' }), rendern(feld.value));
-    speichern.disabled = feld.value.trim() === (chat.ich()?.bio ?? '');
+  const zeichneAnsicht = () => {
+    const bio = chat.ich()?.bio;
+    knoten.append(
+      el('h4', { text: 'Meine Bio' }),
+      bio ? rendern(bio) : el('p', { class: 'verw-hilfe', text: 'Noch keine Bio.' }),
+      el('button', {
+        class: 'btn btn--voll', type: 'button', text: 'Bio bearbeiten',
+        onclick: () => { haptik('tipp'); bearbeiten = true; zeichne(); knoten.querySelector('textarea')?.focus(); },
+      }),
+    );
   };
-  feld.addEventListener('input', aktualisieren);
-  speichern.addEventListener('click', async () => {
-    speichern.disabled = true;
-    fehler.hidden = true;
-    try {
-      await chat.bioSetzen(feld.value);
-      haptik('erfolg');
-      toast('Bio gespeichert.', 'ok');
-    } catch (e) {
-      haptik('fehler');
-      fehler.textContent = e.message;
-      fehler.hidden = false;
-    }
+
+  const zeichneEditor = () => {
+    const feld = el('textarea', {
+      class: 'feld bio__feld', id: 'bio-feld', rows: '4', maxlength: String(chat.BIO_MAX), spellcheck: 'true',
+      placeholder: 'Schreib etwas über dich … mit **fett**, *kursiv*, Listen und Links.',
+    });
+    feld.value = chat.ich()?.bio ?? '';
+    const zaehler = el('small', { class: 'bio__zaehler', 'aria-live': 'polite' });
+    const vorschau = el('div', { class: 'bio__vorschau', 'aria-live': 'polite' });
+    const speichern = el('button', { class: 'btn btn--primaer', type: 'button', text: 'Bio speichern' });
+    const fehler = el('p', { class: 'meldung meldung--fehler', role: 'alert', hidden: true });
+    const aktualisieren = () => {
+      zaehler.textContent = `${feld.value.length} / ${chat.BIO_MAX}`;
+      leeren(vorschau);
+      if (feld.value.trim()) vorschau.append(el('small', { class: 'bio__vorschau-titel', text: 'Vorschau' }), rendern(feld.value));
+      vorschau.hidden = !feld.value.trim();
+      speichern.disabled = feld.value.trim() === (chat.ich()?.bio ?? '');
+    };
+    feld.addEventListener('input', aktualisieren);
+    speichern.addEventListener('click', async () => {
+      speichern.disabled = true;
+      fehler.hidden = true;
+      try {
+        await chat.bioSetzen(feld.value);
+        haptik('erfolg');
+        toast('Bio gespeichert.', 'ok');
+        bearbeiten = false;
+        zeichne();
+      } catch (e) {
+        haptik('fehler');
+        fehler.textContent = e.message;
+        fehler.hidden = false;
+        speichern.disabled = false;
+      }
+    });
     aktualisieren();
-  });
-  aktualisieren();
-  const knoten = el('section', { class: 'verw-abschnitt bio' }, [
-    el('label', { for: 'bio-feld' }, [el('h4', { text: 'Meine Bio' })]),
-    feld,
-    el('div', { class: 'bio__zeile' }, [el('small', { class: 'verw-hilfe', text: 'Markdown: **fett**, *kursiv*, ~~durchgestrichen~~, `Code`, [Text](https://…), - Liste, > Zitat' }), zaehler]),
-    vorschau, fehler, speichern,
-  ]);
+    knoten.append(
+      el('label', { for: 'bio-feld' }, [el('h4', { text: 'Meine Bio bearbeiten' })]),
+      feld,
+      el('div', { class: 'bio__zeile' }, [el('small', { class: 'verw-hilfe', text: 'Markdown: **fett**, *kursiv*, ~~durchgestrichen~~, `Code`, [Text](https://…), - Liste, > Zitat' }), zaehler]),
+      vorschau, fehler,
+      el('div', { class: 'verw-knoepfe' }, [
+        speichern,
+        el('button', { class: 'btn', type: 'button', text: 'Abbrechen', onclick: () => { bearbeiten = false; zeichne(); } }),
+      ]),
+    );
+  };
+
+  function zeichne() {
+    leeren(knoten);
+    if (bearbeiten) zeichneEditor(); else zeichneAnsicht();
+  }
+  zeichne();
   return { knoten };
 }
 
@@ -143,7 +173,7 @@ export function profilOeffnen(id) {
     klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { abos.forEach((f) => f()); },
   });
   // Zeichnen erst, wenn sich etwas Sichtbares ändert; ein halb getipptes Bio-Feld darf dabei nicht verloren gehen.
-  const neuZeichnen = () => { if (!inhalt.contains(document.activeElement) || document.activeElement?.tagName !== 'TEXTAREA') zeichne(); };
+  const neuZeichnen = () => { if (!inhalt.querySelector('textarea')) zeichne(); };
   const abos = [status.beobachten(neuZeichnen), chat.beobachten((art) => { if (art === 'badges' || art === 'leute') neuZeichnen(); })];
   zeichne();
   return zu;
