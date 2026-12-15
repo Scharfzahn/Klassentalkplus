@@ -4,10 +4,10 @@
 // Eingetragen wird mit der Schulplaner-Kennung der Person, in WerMachtWas erscheint sie dadurch verifiziert (✓).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { RANG } from '../_shared/befehle.ts';
 import { corsHeaders, herkunftOk, json, kleinesJson } from '../_shared/http.ts';
 import { WmwFehler, wmwConfig, wmwRpc } from '../_shared/wmw.ts';
 
+const RANG = { member: 1, moderator: 2, admin: 3 } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uidVon = (sub: string) => `sp:${sub.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`; // wie _bridge_uid in WerMachtWas
 

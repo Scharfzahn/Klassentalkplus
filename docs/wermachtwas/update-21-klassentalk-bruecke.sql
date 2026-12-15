@@ -12,7 +12,7 @@ create table if not exists public.bridge_config (
 );
 alter table public.bridge_config enable row level security;
 revoke all on public.bridge_config from anon, authenticated;
-insert into public.bridge_config(id, key_hash) values (1, '90583423755476e8c17a8453ac3861c639095e44ef54ec1db8f2bd7e473ef6f9')
+insert into public.bridge_config(id, key_hash) values (1, '92af0565db7d0cf3d49c464f8fcc91d005090cf5d068681f6ded099605c55b8f')
   on conflict (id) do update set key_hash = excluded.key_hash;
 
 create or replace function public._bridge_check(p_key text)

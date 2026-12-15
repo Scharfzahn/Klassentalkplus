@@ -1,5 +1,5 @@
 // Brücke zu WerMachtWas (eigenes Supabase-Projekt): ruft dessen Funktionen bridge_event_* auf.
-// Zugang steht in Edge-Function-Secrets: WMW_URL, WMW_KEY (Publishable Key), WMW_SECRET (gemeinsames Geheimnis),
+// Zugang: Edge-Function-Secret WMW_SECRET (gemeinsames Geheimnis); optional WMW_URL, WMW_KEY (Standard: WerMachtWas-Projekt),
 // WMW_SERVER (Link-Name des Servers, Standard klasse8t), WMW_SEITE (Adresse der Seite, für den Link „Zur Liste“).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -12,7 +12,12 @@ export class WmwFehler extends Error {
 
 export function wmwConfig(): WmwConfig {
   const g = (n: string) => Deno.env.get(n) ?? '';
-  const c = { url: g('WMW_URL'), key: g('WMW_KEY'), secret: g('WMW_SECRET'), server: g('WMW_SERVER') || 'klasse8t', seite: g('WMW_SEITE') || 'https://scharfzahn.github.io/WerMachtWas' };
+  // URL und Publishable Key von WerMachtWas sind öffentlich (stehen auch in dessen index.html); nur WMW_SECRET ist geheim.
+  const c = {
+    url: g('WMW_URL') || 'https://ndfbdzylcuvedkxkigjo.supabase.co',
+    key: g('WMW_KEY') || 'sb_publishable__p8wCd0JTOK4xg79BuE4Gw_P2IV5qV_',
+    secret: g('WMW_SECRET'), server: g('WMW_SERVER') || 'klasse8t', seite: g('WMW_SEITE') || 'https://scharfzahn.github.io/WerMachtWas',
+  };
   if (!c.url || !c.key || !c.secret) throw new WmwFehler('WerMachtWas ist noch nicht verbunden.', 503);
   return c;
 }
