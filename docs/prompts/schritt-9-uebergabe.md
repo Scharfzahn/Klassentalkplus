@@ -26,7 +26,7 @@ Chat, Rollen/Rechte (RLS), Status und Lesebestätigung, Sprachnachrichten, Stick
 Noah hat bestätigt: `/event` **funktioniert jetzt** (das Secret war mit dem falschen Konto angelegt).
 
 ## Schritt 9 (gemeinsamer Auftrag von Noah: „das ganze Zeugs, plus Bilder, Videos und Dateien“, dazu Profile mit Badges und Bio)
-**9e ist fertig** (Profile, Bio, Badges, Rollenfarben; Migration `0012` ist am 15.12.2026 in Supabase eingespielt). Reihenfolge laut Noah: als Nächstes 9c, dann 9b; danach 9a und 9d. Setze offene Teile nacheinander um, jeden Teil einzeln mit Noah abstimmen, committen und berichten (README-Stand-Tabelle um „9“ ergänzen).
+**9e ist fertig** (Profile, Bio, Badges, Rollenfarben; Migrationen `0012` und `0013` (Bio bis 600 Zeichen) sind am 15.12.2026 in Supabase eingespielt). Reihenfolge laut Noah: als Nächstes 9c, dann 9b; danach 9a und 9d. Setze offene Teile nacheinander um, jeden Teil einzeln mit Noah abstimmen, committen und berichten (README-Stand-Tabelle um „9“ ergänzen).
 
 ### 9a: Gedrückt halten statt Tippen für das Aktionsblatt (angefragt, noch nicht umgesetzt)
 Heute öffnet ein einfaches Tippen auf eine Nachricht das Aktionsblatt (Löschen usw.) – bei Karten wie dem Termin stört das.
