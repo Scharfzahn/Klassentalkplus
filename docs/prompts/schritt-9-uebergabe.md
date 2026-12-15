@@ -40,11 +40,10 @@ Heute öffnet ein einfaches Tippen auf eine Nachricht das Aktionsblatt (Löschen
   `contextmenu` auf Touch unterdrücken, CSS `-webkit-touch-callout: none` an `.blase`. Wischen (Gelesen von / Antworten) darf nicht kaputtgehen.
 * Kleiner E2E-Test (`pointerdown` mit `pointerType: 'touch'`, 600 ms warten), `VERSION` → `kf-v22`, Doku-Zeile (README „Bedienung“ nennt noch Antippen).
 
-### 9b: Eintragliste für `/event` ohne Aufgaben – **Code fertig, Einspielen offen**
+### 9b: Eintragliste für `/event` ohne Aufgaben – **fertig und live** (WMW-Update 22 eingespielt, Edge Functions `bot` v4 und `event` v3 am 15.12.2026 bereitgestellt)
 Umgesetzt: Parser (Aufgaben optional), `bot.ts`/`bot/index.ts` (`bridge_list_create`), `event/index.ts` (Aktionen `add`/`remove`, Stand über `bridge_list_state`),
 Karte `eintragslisteKnoten` in `app/js/ui-bots.js`, `chat.eintragHinzufuegen/-Entfernen`; Test in `tests/e2e/bots.mjs`. WerMachtWas-SQL:
-`docs/wermachtwas/update-22-klassentalk-eintragliste.sql` (Noah spielt sie selbst im WerMachtWas-SQL-Editor ein). **Offen:** Edge Functions `bot` und `event`
-neu bereitstellen (braucht Noahs „Ja“) und Update 22 in WerMachtWas.
+`docs/wermachtwas/update-22-klassentalk-eintragliste.sql` (Noah spielt sie selbst im WerMachtWas-SQL-Editor ein).
 
 ### 9c: Bilder, Videos und Dateien – **fertig**
 Umgesetzt in `app/js/dateien.js` (prüfen, Bilder auf 1600 px verkleinern ohne EXIF/GPS, hochladen, Links, Download), `app/js/ui-dateien.js`
