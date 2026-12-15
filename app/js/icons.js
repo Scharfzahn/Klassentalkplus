@@ -9,6 +9,9 @@ const NS = 'http://www.w3.org/2000/svg';
 // Form: [Tag, Attribute, Füllung?]   Füllung: 'duo' (weich) | 'voll' (deckend, ohne Kontur)
 const FORMEN = {
   antworten: [['path', { d: 'M9.5 5 4 10.5 9.5 16' }], ['path', { d: 'M4 10.5h9a7 7 0 0 1 7 7V19' }]],
+  suche: [['circle', { cx: 11, cy: 11, r: 6.5 }, 'duo'], ['path', { d: 'm16 16 4.5 4.5' }]],
+  pin: [['path', { d: 'M9 4h6l-1 6 3 3v1.5H7V13l3-3z' }, 'duo'], ['path', { d: 'M12 14.5V20' }]],
+  weiterleiten: [['path', { d: 'M14.5 5 20 10.5 14.5 16' }], ['path', { d: 'M20 10.5h-9a7 7 0 0 0-7 7V19' }]],
   kopieren: [['rect', { x: 8.5, y: 8.5, width: 12, height: 12, rx: 3 }, 'duo'], ['path', { d: 'M15.5 8.5V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v5.5a3 3 0 0 0 3 3h1.5' }]],
   bearbeiten: [['path', { d: 'M4 20h4.2L19.3 8.9a2.9 2.9 0 0 0-4.1-4.1L4 16v4z' }, 'duo'], ['path', { d: 'm13.5 6.5 4 4' }]],
   loeschen: [['path', { d: 'M6 7.5 7 19a2 2 0 0 0 2 1.9h6a2 2 0 0 0 2-1.9l1-11.5z' }, 'duo'], ['path', { d: 'M4 7.5h16M9.5 7.5V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2.5M10 11.5v5M14 11.5v5' }]],

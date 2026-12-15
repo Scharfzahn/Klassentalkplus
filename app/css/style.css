@@ -833,3 +833,23 @@ select.feld { appearance: auto; }
 .gross__knopf { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgb(255 255 255 / .14); color: #fff; font-size: 1.2rem; cursor: pointer; }
 .gross__knopf:hover { background: rgb(255 255 255 / .26); }
 .gross__bild { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+
+/* Anpinnen, Suche, Weiterleiten */
+.blase__pin { display: inline-flex; align-items: center; gap: 2px; color: var(--orange); }
+.blase__pin .ico { width: .95em; height: .95em; }
+.knopf-rund--pin { color: var(--orange); }
+.nachricht--spring .blase { animation: spring-hell 1.8s ease-out; }
+@keyframes spring-hell { 0%, 30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primaer) 55%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.treffer-liste { display: grid; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.treffer-zeile { display: flex; align-items: center; gap: 4px; }
+.treffer-zeile .treffer { flex: 1; }
+.treffer { display: grid; gap: 2px; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 10px; cursor: pointer; font: inherit; color: var(--text); background: var(--flaeche-2); }
+.treffer:hover, .treffer:active { background: var(--aktiv); }
+.treffer__kopf { display: flex; justify-content: space-between; gap: 8px; font-size: .85rem; }
+.treffer__kopf time { color: var(--text-2); }
+.treffer__text { overflow-wrap: anywhere; font-size: .92rem; color: var(--text-2); }
+.treffer-leer { margin: 8px 0; color: var(--text-2); text-align: center; }
+.suche__feld { width: 100%; margin-bottom: 8px; }
+/* Gedrückthalten auf dem Handy: kein System-Menü, keine Textmarkierung mitten im Halten */
+.blase--aktiv, .antwort--aktiv { -webkit-touch-callout: none; }
+@media (pointer: coarse) { .blase--aktiv, .antwort--aktiv { -webkit-user-select: none; user-select: none; } }

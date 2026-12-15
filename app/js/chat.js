@@ -29,6 +29,7 @@ export const state = {
   einstellungen: { sticker_pause_s: 0, sticker_upload_members: false }, // Tabelle app_settings (Migration 0008); ohne sie gelten diese vorsichtigen Standardwerte
   badges: [],              // Katalog der Abzeichen (Tabelle badges, Migration 0012)
   traeger: new Map(),       // Person-ID → Liste von Badge-Schlüsseln (Tabelle profile_badges)
+  pins: new Map(),          // Kanal-ID → [{ message_id, pinned_at }] angepinnte Nachrichten (Tabelle pins, Migration 0015)
 };
 
 const lauscher = new Set();
@@ -162,7 +163,7 @@ export async function stummSchalten(id, bis) {
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;
-  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges()]);
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins()]);
   echtzeitStarten();
 }
 
@@ -192,6 +193,54 @@ export async function ladeBadges() {
   for (const z of t.data) m.set(z.profile_id, [...(m.get(z.profile_id) ?? []), z.badge_key]);
   state.traeger = m;
   melden('badges');
+}
+
+// ---------------------------------------------------------------- Anpinnen, Suchen, Weiterleiten
+/** Angepinnte Nachrichten laden; fehlt Migration 0015 noch, gibt es keine. */
+export async function ladePins() {
+  const { data, error } = await sb.from('pins').select('message_id, channel_id, pinned_at').order('pinned_at', { ascending: false });
+  const m = new Map();
+  if (!error) for (const p of data) m.set(p.channel_id, [...(m.get(p.channel_id) ?? []), { message_id: p.message_id, pinned_at: p.pinned_at }]);
+  state.pins = m;
+  melden('pins');
+}
+export const pinsVon = (kanalId) => state.pins.get(kanalId) ?? [];
+export const istAngepinnt = (msgId) => [...state.pins.values()].some((l) => l.some((p) => p.message_id === msgId));
+export const darfAnpinnen = () => RANG[ich()?.role] >= RANG.moderator;
+
+/** Moderation/Admin: Nachricht anpinnen (an = true) oder lösen. */
+export async function pinSetzen(msgId, an) {
+  const { error } = await sb.rpc('set_pin', { msg: msgId, pin: an });
+  if (error) throw new Error(/Nur Moderation|Höchstens 10/.test(error.message) ? error.message : 'Anpinnen hat nicht geklappt.');
+  await ladePins();
+}
+
+/** Die angepinnten Nachrichten eines Kanals (neueste Pins zuerst); nicht geladene werden einzeln geholt. */
+export async function ladeAngepinnte(kanalId) {
+  const ids = pinsVon(kanalId).map((p) => p.message_id);
+  const fehlend = ids.filter((id) => !state.index.has(id));
+  if (fehlend.length) {
+    const { data } = await sb.from('messages').select(NACHRICHT).in('id', fehlend);
+    for (const m of data ?? []) state.index.set(m.id, m);
+  }
+  return ids.map((id) => state.index.get(id)).filter((m) => m && !m.deleted_at);
+}
+
+/** Nachrichten eines Kanals durchsuchen (Text enthält …), neueste zuerst. */
+export async function suchen(kanalId, text) {
+  const t = text.trim();
+  if (t.length < 2) return [];
+  const muster = `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const { data, error } = await sb.from('messages').select(NACHRICHT).eq('channel_id', kanalId).is('deleted_at', null)
+    .ilike('body', muster).order('created_at', { ascending: false }).limit(30);
+  if (error) throw new Error('Die Suche hat nicht geklappt.');
+  return data;
+}
+
+/** Textnachricht in einen anderen Kanal weiterleiten (mit Hinweis, von wem sie stammt). */
+export async function weiterleiten(msg, kanalId) {
+  const von = msg.bot_slug ? 'Klasse8TBot' : (person(msg.author_id)?.display_name ?? 'jemandem');
+  return senden(kanalId, `↪ Weitergeleitet von ${von}\n${msg.body}`);
 }
 
 /** Abzeichen einer Person (nur bekannte), in der Reihenfolge des Katalogs. */
@@ -748,6 +797,7 @@ function echtzeitStarten() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (p) => personEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'stickers' }, () => ladeSticker())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profile_badges' }, () => ladeBadges())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'pins' }, () => ladePins())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => ladeEinstellungen())
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') {
@@ -776,7 +826,7 @@ export function stoppen() {
   clearTimeout(markierTimer);
   ausstehend = null;
   aktiv = null;
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();
   termine.clear();

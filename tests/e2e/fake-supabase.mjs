@@ -10,6 +10,7 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
   const b = {
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [], badge: [] },
     badges: [],            // Tabelle badges (Migration 0012); leer = Migration noch nicht eingespielt → die App läuft ohne Badges
+    pins: [],              // Tabelle pins (Migration 0015): { message_id, channel_id, pinned_at }
     profilBadges: [],      // Tabelle profile_badges: { profile_id, badge_key }
     bots: [                // Tabelle bots (Migrationen 0001 und 0009)
       { slug: 'wuerfel', command: 'würfel', aliases: ['wuerfel'], description: 'Würfelt eine Zahl (Standard: 1–6).', usage: '/würfel [Seiten]', min_role: 'member', enabled: false }, // seit Migration 0010 abgeschaltet,
@@ -164,6 +165,8 @@ function filtern(zeilen, params) {
     if (op === 'eq') r = r.filter((z) => String(z[k]) === wert);
     else if (op === 'lt') r = r.filter((z) => z[k] < wert);
     else if (op === 'gt') r = r.filter((z) => z[k] > wert);
+    else if (op === 'is') r = r.filter((z) => (wert === 'null' ? z[k] == null : String(z[k]) === wert));
+    else if (op === 'ilike') { const t = wert.replace(/^%|%$/g, '').replace(/\\([\\%_])/g, '$1').toLowerCase(); r = r.filter((z) => String(z[k] ?? '').toLowerCase().includes(t)); }
     else if (op === 'in') { const ids = wert.replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')); r = r.filter((z) => ids.includes(String(z[k]))); }
   }
   const order = params.get('order');
@@ -445,6 +448,18 @@ export async function installieren(ctx, sbHost, b) {
         if (!b.profilBadges.some((x) => x.profile_id === target && x.badge_key === badge)) b.profilBadges.push({ profile_id: target, badge_key: badge });
       } else b.profilBadges = b.profilBadges.filter((x) => !(x.profile_id === target && x.badge_key === badge));
       b.push('profile_badges', 'INSERT', { profile_id: target, badge_key: badge });
+      return json(200, null);
+    }
+    if (u.pathname === '/rest/v1/pins' && req.method() === 'GET') return json(200, b.pins.map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/rpc/set_pin') {
+      const { msg, pin } = req.postDataJSON();
+      b.aufrufe.pins = [...(b.aufrufe.pins ?? []), { msg, pin }];
+      if (b.ich.role === 'member') return json(403, { code: '42501', message: 'Nur Moderation und Admins dürfen anpinnen.' });
+      const m = b.nachrichten.find((x) => x.id === msg && !x.deleted_at);
+      if (!m) return json(404, { code: 'P0002', message: 'Nachricht nicht gefunden.' });
+      b.pins = b.pins.filter((x) => x.message_id !== msg);
+      if (pin) b.pins.push({ message_id: msg, channel_id: m.channel_id, pinned_at: new Date().toISOString() });
+      b.push('pins', 'INSERT', { message_id: msg });
       return json(200, null);
     }
     if (u.pathname === '/rest/v1/rpc/set_role') {

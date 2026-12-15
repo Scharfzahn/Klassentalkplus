@@ -18,6 +18,7 @@ import { eventKnoten, umfrageKnoten, vorschlagsliste } from './ui-bots.js';
 import { badgeSymbole, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { anhangEingabe, anhangKnoten } from './ui-dateien.js';
 import { anhangText } from './dateien.js';
+import { angepinntBlatt, halten, klickIstTouch, suchBlatt, weiterleitenBlatt } from './ui-werkzeuge.js';
 import { el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -201,9 +202,15 @@ export function chatStarten(wurzel, { beiKonto }) {
       [el('div', { class: 'laden-klein' }, [el('div', { class: 'kringel' })])]);
     const pille = el('button', { class: 'neu-pille', type: 'button', hidden: true, onclick: () => { scrollUnten(true); } });
     const titel = el('div', { class: 'chat-kopf__text' });
+    const pinKnopf = el('button', {
+      class: 'knopf-rund knopf-rund--pin', type: 'button', hidden: true, 'aria-label': 'Angepinnte Nachrichten', title: 'Angepinnt',
+      onclick: () => { haptik('tipp'); angepinntBlatt(kanal, (m) => vorschau(m, 120), springeZu, (m) => chat.pinSetzen(m.id, false)); },
+    }, [icon('pin')]);
     const kopf = el('header', { class: 'leiste leiste--chat' }, [
       el('a', { class: 'zurueck', href: '#/', 'aria-label': 'Zurück zu den Kanälen', onclick: () => haptik('tipp') }, [icon('zurueck')]),
       titel,
+      pinKnopf,
+      el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Im Kanal suchen', title: 'Suchen', onclick: () => { haptik('tipp'); suchBlatt(kanal, (m) => vorschau(m, 120), springeZu); } }, [icon('suche')]),
       mitgliederKnopf(),
     ]);
 
@@ -225,9 +232,10 @@ export function chatStarten(wurzel, { beiKonto }) {
 
     const chatEl = el('div', { class: 'chat ansicht' }, [kopf, verlaufEl, pille, fuss]);
     leeren(haupt).append(chatEl);
-    ansicht = { verlauf: verlaufEl, pille, titel, feld, sendeKnopf, stickerKnopf, banner, form, gesperrt, gerendert: new Set(), neuZaehler: 0, modus: { art: 'neu' }, laeuft: false, laedtAlt: false, geladen: false, timer: null, faden: new Set(), entwuerfe: new Map(), vorschlaege };
+    ansicht = { verlauf: verlaufEl, pille, titel, pinKnopf, feld, sendeKnopf, stickerKnopf, banner, form, gesperrt, gerendert: new Set(), neuZaehler: 0, modus: { art: 'neu' }, laeuft: false, laedtAlt: false, geladen: false, timer: null, faden: new Set(), entwuerfe: new Map(), vorschlaege };
     zeichneKopf();
     zeichneEingabe();
+    pinsZeigen();
 
     // Sprachnachrichten: Mikrofon statt Senden bei leerem Feld, Aufnahmeleiste über der Eingabe
     const sprache = spracheEingabe({
@@ -437,6 +445,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       ]));
     }
     const metaTeile = [
+      chat.istAngepinnt(msg.id) && !geloescht && el('span', { class: 'blase__pin', title: 'Angepinnt' }, [icon('pin'), ' angepinnt']),
       msg.edited_at && !geloescht && el('span', { text: 'bearbeitet' }),
       gruppiert && el('time', { datetime: msg.created_at, text: hm(msg.created_at) }),
       !msg.lokal && hakenKnoten(msg, kanal),
@@ -447,9 +456,11 @@ export function chatStarten(wurzel, { beiKonto }) {
     const blase = el('div', {
       class: `blase${aktionen ? ' blase--aktiv' : ''}`, tabindex: aktionen ? '0' : null, role: aktionen ? 'button' : null,
       'aria-label': aktionen ? `Nachricht von ${name}, Aktionen öffnen` : null,
-      onclick: aktionen ? (e) => { if (!e.target.closest('.faden, .umfrage')) oeffneAktionen(msg); } : null,
+      // Maus und Tastatur: Klick/Enter öffnet das Blatt; Touch und Stift: Gedrückthalten (siehe halten())
+      onclick: aktionen ? (e) => { if (!klickIstTouch(e) && !e.target.closest('.faden, .umfrage')) oeffneAktionen(msg); } : null,
       onkeydown: aktionen ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === blase) { e.preventDefault(); oeffneAktionen(msg); } } : null,
     }, inhalt.filter(Boolean));
+    if (aktionen) halten(blase, () => oeffneAktionen(msg));
     const zeile = el('article', {
       class: `nachricht${eigen ? ' nachricht--eigen' : ''}${gruppiert ? ' nachricht--gleich' : ''}${neu ? ' nachricht--neu' : ''}${msg.bot_slug ? ' nachricht--bot' : ''}${msg.lokal ? ' nachricht--lokal' : ''}${chat.erwaehntMich(msg) ? ' nachricht--erwaehnt' : ''}`,
       'data-id': msg.id,
@@ -480,10 +491,10 @@ export function chatStarten(wurzel, { beiKonto }) {
     const name = autorName(m);
     const geloescht = !!m.deleted_at;
     const aktionen = !geloescht && aktionenFuer(m).length > 0;
-    return el('div', {
+    const knoten = el('div', {
       class: `antwort${aktionen ? ' antwort--aktiv' : ''}`, 'data-id': m.id, tabindex: aktionen ? '0' : null, role: aktionen ? 'button' : null,
       'aria-label': aktionen ? `Antwort von ${name}, Aktionen öffnen` : null,
-      onclick: aktionen ? () => oeffneAktionen(m) : null,
+      onclick: aktionen ? (e) => { if (!klickIstTouch(e)) oeffneAktionen(m); } : null,
       onkeydown: aktionen ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); oeffneAktionen(m); } } : null,
     }, [
       avatar(m.author_id, name, 'avatar--faden'),
@@ -498,6 +509,8 @@ export function chatStarten(wurzel, { beiKonto }) {
           : el('div', { class: 'blase__text' }, textKnoten(m.body ?? '')),
       ]),
     ]);
+    if (aktionen) halten(knoten, () => oeffneAktionen(m));
+    return knoten;
   }
 
   /** Antwort-Faden unter einer Ankündigung: Kopf zum Auf-/Zuklappen, die Antworten und (wenn erlaubt) ein Eingabefeld. */
@@ -678,6 +691,23 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (ansicht) ansicht.laedtAlt = false;
   }
 
+  /** Zu einer Nachricht springen (auch wenn sie älter ist: bis zu 15 Seiten nachladen) und kurz hervorheben. */
+  async function springeZu(id) {
+    if (!ansicht) return;
+    const finde = () => ansicht?.verlauf.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    let n = 0;
+    while (!finde() && n++ < 15 && ansicht && chat.verlauf(kanal.id).mehrAlt) {
+      try { if (!(await chat.ladeAeltere(kanal.id))) break; } catch { break; }
+      zeichneVerlauf();
+    }
+    const z = finde();
+    if (!z) { toast('Die Nachricht ist nicht mehr zu finden.'); return; }
+    z.scrollIntoView({ block: 'center', behavior: reduziert() ? 'auto' : 'smooth' });
+    z.classList.add('nachricht--spring');
+    setTimeout(() => z.classList.remove('nachricht--spring'), 1800);
+  }
+  const pinsZeigen = () => { if (ansicht) ansicht.pinKnopf.hidden = chat.pinsVon(kanal.id).length === 0; };
+
   // ---- Aktionen an Nachrichten
   function aktionenFuer(msg) {
     const a = [];
@@ -691,6 +721,16 @@ export function chatStarten(wurzel, { beiKonto }) {
         tu: async () => {
           try { await chat.stickerKopieren(sticker); toast(`„${sticker.name}“ ist jetzt in deinen Stickern.`, 'ok'); haptik('erfolg'); } catch (e) { toast(e.message, 'fehler'); haptik('fehler'); }
         },
+      });
+    }
+    if (msg.kind === 'text' && msg.body && !msg.bot_slug && chat.state.kanaele.some((k) => chat.darfSchreiben(k))) {
+      a.push({ text: 'Weiterleiten', symbol: icon('weiterleiten'), ton: 'var(--violett)', tu: () => weiterleitenBlatt(msg) });
+    }
+    if (chat.darfAnpinnen() && !msg.reply_to) {
+      const an = chat.istAngepinnt(msg.id);
+      a.push({
+        text: an ? 'Nicht mehr anpinnen' : 'Anpinnen', symbol: icon('pin'), ton: 'var(--orange)',
+        tu: async () => { try { await chat.pinSetzen(msg.id, !an); haptik('erfolg'); toast(an ? 'Nicht mehr angepinnt.' : 'Angepinnt.', 'ok'); } catch (e) { toast(e.message, 'fehler'); haptik('fehler'); } },
       });
     }
     if (msg.body) {
@@ -731,6 +771,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     }
     if (art === 'leute' && ansicht) { zeichneEingabe(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
     if (art === 'verbindung') zeichneVerbindung();
+    if (art === 'pins' && ansicht) { pinsZeigen(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
     if ((art === 'stimmen') && ansicht?.geladen) zeichneVerlauf();
     if (art === 'badges' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'sticker' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();

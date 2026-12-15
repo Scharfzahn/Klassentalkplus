@@ -141,3 +141,7 @@ Online/offline und das aktuell gespielte Spiel laufen über Realtime Presence �
 **@-Erwähnungen:** Reine Oberfläche, ohne Datenbankänderung. Der Text enthält `@Anzeigename`; der Browser erkennt bekannte Namen (längster zuerst, Namen mit Leerzeichen gehen auch), hebt sie hervor und markiert Nachrichten, die mich erwähnen. Die Vorschlagsliste (`erwaehnungVorschlaege` in `chat.js`, Anzeige in `ui-bots.js`) erscheint beim Tippen von „@“ an der Schreibmarke. Push-Benachrichtigung bei Erwähnung kommt mit 8c.
 
 **Bio und Badges (Migration 0012):** `profiles.bio` (Markdown, höchstens 600 Zeichen (Migration 0013, vorher 300); gespeichert wird nur Text, gerendert wird im Browser ohne HTML). `badges` (feste Liste: Schlüssel, Name, Beschreibung, Symbol aus `app/js/icons.js`, Farbwort) und `profile_badges` (Person ↔ Badge); lesen dürfen alle Mitglieder, vergeben und entziehen nur Admins über `give_badge(target, badge)` / `take_badge(target, badge)` (kein direktes Schreiben).
+
+
+## Angepinnte Nachrichten (Migration 0015)
+Tabelle `pins (message_id, channel_id, pinned_by, pinned_at)`: lesen darf, wer den Kanal lesen darf; schreiben nur über `set_pin(msg, pin)` (Moderation/Admins, höchstens 10 je Kanal). Die Nachricht selbst bleibt unverändert. Realtime ist eingeschaltet.

@@ -667,6 +667,31 @@ begin
   perform t.root();
 end $$;
 
+\echo === Anpinnen ===
+do $$
+declare
+  mod   constant text := 'a0000000-0000-0000-0000-000000000002';
+  berta constant text := 'a0000000-0000-0000-0000-000000000003';
+  m uuid;
+begin
+  perform t.root();
+  select id into m from public.messages where deleted_at is null and channel_id in (select id from public.channels where min_read_role = 'member') limit 1;
+  perform t.login(berta::uuid);
+  perform t.fails('Mitglied darf nicht anpinnen', format('select public.set_pin(%L, true)', m), 'Nur Moderation');
+  perform t.fails('Direktes Einfügen in pins verboten', format('insert into public.pins (message_id, channel_id) select id, channel_id from public.messages where id = %L', m), 'permission denied');
+  perform t.login(mod::uuid);
+  perform public.set_pin(m, true);
+  perform public.set_pin(m, true); -- doppelt ist harmlos
+  perform t.eq('Moderation pinnt an', (select count(*) from public.pins where message_id = m), 1::bigint);
+  perform t.login(berta::uuid);
+  perform t.eq('Alle im Kanal sehen den Pin', (select count(*) from public.pins where message_id = m), 1::bigint);
+  perform t.login(mod::uuid);
+  perform public.set_pin(m, false);
+  perform t.eq('Moderation löst den Pin', (select count(*) from public.pins where message_id = m), 0::bigint);
+  perform t.fails('Unbekannte Nachricht abgelehnt', 'select public.set_pin(gen_random_uuid(), true)', 'nicht gefunden');
+  perform t.root();
+end $$;
+
 \echo === Datenschutz: Export und Löschen ===
 do $$
 declare j jsonb; mid uuid;
