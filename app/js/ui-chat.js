@@ -66,7 +66,8 @@ function mitErwaehnungen(text) {
   let ende = 0;
   for (const t of treffer) {
     teile.push(text.slice(ende, t.start));
-    teile.push(el('span', { class: `erwaehnung${t.person?.id === chat.state.meId ? ' erwaehnung--ich' : ''}${t.person ? ` ${chat.rollenKlasse(t.person.id)}` : ''}`.trim(), text: text.slice(t.start, t.ende) }));
+    const ich = t.person?.id === chat.state.meId || (t.gruppe && chat.gruppeMeintMich(t.gruppe));
+    teile.push(el('span', { class: `erwaehnung${ich ? ' erwaehnung--ich' : ''}${t.person ? ` ${chat.rollenKlasse(t.person.id)}` : ''}${t.gruppe ? ' erwaehnung--gruppe' : ''}`.trim(), text: text.slice(t.start, t.ende) }));
     ende = t.ende;
   }
   teile.push(text.slice(ende));
@@ -228,11 +229,12 @@ export function chatStarten(wurzel, { beiKonto }) {
     const form = el('div', { class: 'eingabe__zeile' }, [stickerKnopf, feld, sendeKnopf]);
     const gesperrt = el('p', { class: 'eingabe__gesperrt', hidden: true });
     const vorschlaege = vorschlagsliste(feld, () => ansicht?.modus.art !== 'bearbeiten');
-    const fuss = el('footer', { class: 'eingabe' }, [vorschlaege.liste, banner, form, gesperrt]);
+    const tippt = el('div', { class: 'tippt', role: 'status', 'aria-live': 'polite' });
+    const fuss = el('footer', { class: 'eingabe' }, [vorschlaege.liste, banner, tippt, form, gesperrt]);
 
     const chatEl = el('div', { class: 'chat ansicht' }, [kopf, verlaufEl, pille, fuss]);
     leeren(haupt).append(chatEl);
-    ansicht = { verlauf: verlaufEl, pille, titel, pinKnopf, feld, sendeKnopf, stickerKnopf, banner, form, gesperrt, gerendert: new Set(), neuZaehler: 0, modus: { art: 'neu' }, laeuft: false, laedtAlt: false, geladen: false, timer: null, faden: new Set(), entwuerfe: new Map(), vorschlaege };
+    ansicht = { verlauf: verlaufEl, pille, titel, pinKnopf, tippt, feld, sendeKnopf, stickerKnopf, banner, form, gesperrt, gerendert: new Set(), neuZaehler: 0, modus: { art: 'neu' }, laeuft: false, laedtAlt: false, geladen: false, timer: null, faden: new Set(), entwuerfe: new Map(), vorschlaege };
     zeichneKopf();
     zeichneEingabe();
     pinsZeigen();
@@ -260,6 +262,8 @@ export function chatStarten(wurzel, { beiKonto }) {
 
     const autosize = () => { feld.style.height = 'auto'; feld.style.height = `${Math.min(feld.scrollHeight, 150)}px`; sprache.aktualisieren(); vorschlaege.aktualisieren(); };
     feld.addEventListener('input', autosize);
+    // „schreibt gerade …“ für die anderen (nicht bei Befehlen, nicht beim Bearbeiten)
+    feld.addEventListener('input', () => { if (feld.value.trim() && !/^\s*\//.test(feld.value) && ansicht?.modus.art !== 'bearbeiten') chat.tippenMelden(kanal.id); });
     feld.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer: coarse)').matches) {
         e.preventDefault();
@@ -707,6 +711,13 @@ export function chatStarten(wurzel, { beiKonto }) {
     z.classList.add('nachricht--spring');
     setTimeout(() => z.classList.remove('nachricht--spring'), 1800);
   }
+  /** „Lena schreibt …“ unter dem Verlauf (nur der geöffnete Kanal). */
+  function tipptZeigen() {
+    if (!ansicht) return;
+    const n = chat.tipptGerade(kanal.id);
+    ansicht.tippt.textContent = !n.length ? '' : n.length === 1 ? `${n[0]} schreibt …` : n.length === 2 ? `${n[0]} und ${n[1]} schreiben …` : n.length === 3 ? `${n[0]}, ${n[1]} und ${n[2]} schreiben …` : 'Mehrere schreiben …';
+    ansicht.tippt.classList.toggle('tippt--an', n.length > 0);
+  }
   const pinsZeigen = () => { if (ansicht) ansicht.pinKnopf.hidden = chat.pinsVon(kanal.id).length === 0; };
 
   // ---- Aktionen an Nachrichten
@@ -772,6 +783,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     }
     if (art === 'leute' && ansicht) { zeichneEingabe(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
     if (art === 'verbindung') zeichneVerbindung();
+    if (art === 'tippen' && ansicht && d?.kanalId === kanal?.id) tipptZeigen();
     if (art === 'pins' && ansicht) { pinsZeigen(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
     if ((art === 'stimmen') && ansicht?.geladen) zeichneVerlauf();
     if (art === 'badges' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();

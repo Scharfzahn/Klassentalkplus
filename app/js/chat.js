@@ -316,6 +316,7 @@ function einsortieren(msg) {
   else { v.liste.push(msg); v.liste.sort(sortiere); }
   state.index.set(msg.id, v.liste.find((m) => m.id === msg.id));
   if (msg.kind === 'sticker' && msg.sticker_id && !stickerNachId(msg.sticker_id)) stickerNachladen(msg.sticker_id);
+  if (i < 0 && tippende.get(msg.channel_id)?.delete(msg.author_id)) melden('tippen', { kanalId: msg.channel_id }); // Nachricht da → „schreibt“ weg
   return i < 0;
 }
 
@@ -518,22 +519,39 @@ export function botVorschlaege(text) {
 
 // ---------------------------------------------------------------- @-Erwähnungen
 const regexEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** @Name im Text (Namen mit Leerzeichen gehen auch): [{ start, ende, person }]. Nur bekannte Namen, längste zuerst. */
+// Sammel-Erwähnungen: @alle (nur Moderation und Admins dürfen damit alle meinen), @Moderation (Moderation und Admins), @Admins
+export const GRUPPEN = [
+  { wort: 'alle', titel: 'alle', text: 'Alle in der Klasse (nur Moderation und Admins)', nur: 'moderator' },
+  { wort: 'moderation', titel: 'Moderation', text: 'Moderation und Admins', nur: null },
+  { wort: 'admins', titel: 'Admins', text: 'Alle Admins', nur: null },
+];
+/** Gehört eine Rolle zur Gruppe? alle = jede Person, moderation = Moderation + Admins, admins = Admins. */
+const inGruppe = (wort, rolle) => (wort === 'alle' ? !!rolle : wort === 'moderation' ? (RANG[rolle] ?? 0) >= RANG.moderator : wort === 'admins' ? rolle === 'admin' : false);
+
+/** @Name im Text (Namen mit Leerzeichen gehen auch): [{ start, ende, person, gruppe }]. Nur bekannte Namen, längste zuerst; Gruppenwörter, wenn niemand so heißt. */
 export function erwaehnungenIn(text) {
   if (!text || !text.includes('@')) return [];
   const leute = [...state.leute.values()].filter((p) => p.display_name);
-  if (!leute.length) return [];
-  const namen = leute.map((p) => p.display_name).sort((a, b) => b.length - a.length);
+  const namen = [...leute.map((p) => p.display_name), ...GRUPPEN.map((g) => g.wort)].sort((a, b) => b.length - a.length);
   const re = new RegExp(`(^|[\\s(])@(${namen.map(regexEsc).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
   return [...text.matchAll(re)].map((m) => {
     const start = m.index + m[1].length;
     const name = m[2].toLowerCase();
-    return { start, ende: start + 1 + m[2].length, person: leute.find((p) => p.display_name.toLowerCase() === name) };
+    const person = leute.find((p) => p.display_name.toLowerCase() === name);
+    const gruppe = person ? null : GRUPPEN.find((g) => g.wort === name)?.wort ?? null;
+    return { start, ende: start + 1 + m[2].length, person, gruppe };
   });
 }
-/** Erwähnt die Nachricht mich (und stammt nicht von mir)? */
-export const erwaehntMich = (msg) => !!msg && msg.kind === 'text' && msg.author_id !== state.meId && !msg.deleted_at
-  && erwaehnungenIn(msg.body).some((e) => e.person?.id === state.meId);
+/** Erwähnt die Nachricht mich (und stammt nicht von mir)? Gruppen zählen nur, wenn ich dazugehöre; @alle nur von Moderation/Admins. */
+export const erwaehntMich = (msg) => {
+  if (!msg || msg.kind !== 'text' || msg.author_id === state.meId || msg.deleted_at) return false;
+  const rolle = ich()?.role;
+  const autor = RANG[person(msg.author_id)?.role] ?? 0;
+  return erwaehnungenIn(msg.body).some((e) => e.person?.id === state.meId
+    || (e.gruppe && inGruppe(e.gruppe, rolle) && (e.gruppe !== 'alle' || autor >= RANG.moderator)));
+};
+/** Gehört die Gruppe (aus einer Erwähnung) zu mir? Für die Hervorhebung im Text. */
+export const gruppeMeintMich = (wort) => inGruppe(wort, ich()?.role);
 /**
  * Vorschläge beim Tippen von „@“ (vor der Schreibmarke): Personen, deren Name so anfängt. Eintrag wie bei botVorschlaege,
  * zusätzlich `cursor` = wohin die Schreibmarke nach dem Einfügen kommt.
@@ -545,13 +563,17 @@ export function erwaehnungVorschlaege(text, caret = text.length) {
   const teil = vor.slice(at + 1);
   if (teil.length > 30 || /[\n@]/.test(teil)) return [];
   const klein = teil.toLowerCase();
-  return [...state.leute.values()]
+  const meinRang = RANG[ich()?.role] ?? 0;
+  const gruppen = GRUPPEN.filter((g) => g.wort.startsWith(klein) && meinRang >= (g.nur ? RANG[g.nur] : 0))
+    .map((g) => ({ titel: g.titel, text: g.text, sende: false, einfuegen: `${vor.slice(0, at)}@${g.titel} ${text.slice(caret)}`, cursor: at + g.titel.length + 2 }));
+  const leute = [...state.leute.values()]
     .filter((p) => p.id !== state.meId && p.display_name && p.display_name.toLowerCase().startsWith(klein))
-    .sort((a, b) => a.display_name.localeCompare(b.display_name, 'de')).slice(0, 6)
+    .sort((a, b) => a.display_name.localeCompare(b.display_name, 'de'))
     .map((p) => ({
       titel: p.display_name, text: ROLLEN_TEXT[p.role] ?? '', sende: false,
       einfuegen: `${vor.slice(0, at)}@${p.display_name} ${text.slice(caret)}`, cursor: at + p.display_name.length + 2,
     }));
+  return [...gruppen, ...leute].slice(0, 6);
 }
 
 /** Antwort von Klasse8TBot, die nur ich sehe (wie bei Discord): lebt nur im Browser, nichts wird gespeichert. */
@@ -803,8 +825,46 @@ export async function einstellungSetzen(felder) {
 let live = null;
 let warGetrennt = false;
 
+// ---------------------------------------------------------------- „schreibt gerade …“ (flüchtig über Echtzeit-Broadcast, nichts wird gespeichert)
+const TIPP_MS = 5000;      // so lange gilt „schreibt“ nach dem letzten Signal
+const TIPP_ALLE_MS = 2500; // höchstens alle so viele ms ein Signal senden
+let tippKanal = null;
+let tippBereit = false;
+let tippLetztes = 0;
+const tippende = new Map(); // Kanal-ID → Map(Personen-ID → Ablaufzeit)
+/** Namen der Personen, die in diesem Kanal gerade schreiben (ohne mich). */
+export function tipptGerade(kanalId) {
+  const jetzt = Date.now();
+  const m = tippende.get(kanalId);
+  if (!m) return [];
+  for (const [id, bis] of m) if (bis <= jetzt) m.delete(id);
+  return [...m.keys()].map((id) => person(id)?.display_name).filter(Boolean).sort((a, b) => a.localeCompare(b, 'de'));
+}
+/** Ich tippe gerade in diesem Kanal: andere sehen „… schreibt“ (höchstens alle 2,5 s ein Signal). */
+export function tippenMelden(kanalId) {
+  const jetzt = Date.now();
+  if (!tippBereit || !tippKanal || !state.meId || jetzt - tippLetztes < TIPP_ALLE_MS) return;
+  tippLetztes = jetzt;
+  tippKanal.send({ type: 'broadcast', event: 'tippt', payload: { k: kanalId, u: state.meId } }).catch(() => {});
+}
+function tippenEmpfangen(p) {
+  const k = p?.k; const u = p?.u;
+  if (typeof k !== 'string' || typeof u !== 'string' || u === state.meId || !person(u) || !kanalNachId(k)) return; // nur Bekannte
+  const m = tippende.get(k) ?? tippende.set(k, new Map()).get(k);
+  m.set(u, Date.now() + TIPP_MS);
+  melden('tippen', { kanalId: k });
+  setTimeout(() => melden('tippen', { kanalId: k }), TIPP_MS + 100);
+}
+function tippenStarten() {
+  if (tippKanal) return;
+  tippKanal = sb.channel('klassentalk-tippen', { config: { broadcast: { self: false } } })
+    .on('broadcast', { event: 'tippt' }, ({ payload }) => tippenEmpfangen(payload))
+    .subscribe((status) => { tippBereit = status === 'SUBSCRIBED'; });
+}
+
 function echtzeitStarten() {
   if (live) return;
+  tippenStarten();
   live = sb.channel('klassentalk-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => nachrichtEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, () => { ladeKanaele(); ladeUngelesen(); })
@@ -836,6 +896,8 @@ let hoertZu = false;
 export function stoppen() {
   if (live) sb.removeChannel(live);
   live = null;
+  if (tippKanal) sb.removeChannel(tippKanal);
+  tippKanal = null; tippBereit = false; tippende.clear();
   warGetrennt = false;
   clearTimeout(markierTimer);
   ausstehend = null;

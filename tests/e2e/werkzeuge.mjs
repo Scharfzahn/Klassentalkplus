@@ -2,7 +2,7 @@
 // Start: node tests/e2e/werkzeuge.mjs   (Bildschirmfotos nach $KF_SHOTS, wenn gesetzt)
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
-import { EMANUEL, NOAH, csp, daten, foto, ok, oeffnen, beenden, verlauf } from './umgebung.mjs';
+import { EMANUEL, LENA, NOAH, csp, daten, foto, ok, oeffnen, beenden, verlauf } from './umgebung.mjs';
 
 let fehler = 0;
 const dlg = (page) => page.getByRole('dialog');
@@ -12,6 +12,7 @@ const warteBis = async (fn, text, ms = 8000) => {
   assert.fail(`Zeitüberschreitung: ${text}`);
 };
 const kanal = async (page) => { await page.getByRole('link', { name: /allgemein/ }).click(); await page.locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor(); };
+const feld = (page) => page.getByLabel('Nachricht schreiben');
 const blase = (page, text) => verlauf(page).locator('.blase', { hasText: text });
 
 /** Echtes Halten per Touch (CDP): drücken, ms warten, loslassen. */
@@ -166,6 +167,83 @@ try {
     assert.deepEqual(csp(probleme), []);
     ok('Link-Vorschau: Karte mit Titel und Beschreibung, nur ein Abruf je Adresse, keine Karte ohne Ergebnis');
     await ctx.close();
+  }
+
+  // 7) „schreibt gerade …“: Anzeige von anderen (Namen, Ablauf, weg bei Nachricht), eigenes Signal gedrosselt und nicht bei Befehlen
+  {
+    const b = daten();
+    const { ctx, page } = await oeffnen(b);
+    await kanal(page);
+    const zeile = page.locator('.tippt');
+    assert.equal((await zeile.textContent()).trim(), '', 'zuerst nichts');
+    await warteBis(() => b.sockets.size > 0, 'Verbindung steht');
+    await page.waitForTimeout(400); // Broadcast-Kanal ist beigetreten
+    b.fremdTippt('c-allgemein', LENA.id);
+    await page.getByText('Lena schreibt …').waitFor();
+    b.fremdTippt('c-allgemein', EMANUEL.id);
+    await page.getByText('Emanuel und Lena schreiben …').waitFor();
+    b.fremdTippt('c-hausaufgaben', LENA.id); // anderer Kanal: keine Anzeige hier
+    b.nachrichten.push({ id: 'm-t1', channel_id: 'c-allgemein', author_id: LENA.id, bot_slug: null, kind: 'text', body: 'Fertig getippt', reply_to: null, created_at: new Date().toISOString(), edited_at: null, deleted_at: null, deleted_by: null });
+    b.push('messages', 'INSERT', b.nachrichten.at(-1));
+    await page.getByText('Emanuel schreibt …').waitFor();
+    assert.equal(await page.getByText(/Lena schreibt/).count(), 0, 'nach der Nachricht ist Lena nicht mehr „am Schreiben“');
+    await foto(page, 'werkzeuge-tippt');
+    // Eigenes Tippen: Signal, gedrosselt, nicht für Befehle
+    const feld = page.getByLabel('Nachricht schreiben');
+    await feld.click();
+    await page.keyboard.type('Hallo zusammen');
+    await warteBis(() => (b.aufrufe.broadcast ?? []).length >= 1, 'eigenes Signal');
+    assert.deepEqual(b.aufrufe.broadcast[0].payload, { k: 'c-allgemein', u: NOAH.id });
+    assert.equal(b.aufrufe.broadcast.length, 1, 'gedrosselt: nur ein Signal in 2,5 Sekunden');
+    await feld.fill('');
+    await page.waitForTimeout(2700);
+    const vorher = b.aufrufe.broadcast.length;
+    await page.keyboard.type('/hilfe');
+    await page.waitForTimeout(300);
+    assert.equal(b.aufrufe.broadcast.length, vorher, 'bei Befehlen kein Signal');
+    ok('Schreibt-gerade: Namen, nur der offene Kanal, weg bei Nachricht, eigenes Signal gedrosselt, nicht bei Befehlen');
+    await ctx.close();
+  }
+
+  // 8) Sammel-Erwähnungen: @alle nur von Moderation/Admins, @Moderation/@Admins nach Rolle, Vorschläge je nach Rolle
+  {
+    const mk = (id, von, body) => ({ id, channel_id: 'c-allgemein', author_id: von.id, bot_slug: null, kind: 'text', body, reply_to: null, created_at: new Date(Date.now() - 2 * 60_000).toISOString(), edited_at: null, deleted_at: null, deleted_by: null });
+    // als Mitglied (Noah): Admin schreibt @alle → ich bin gemeint; Lena (Mitglied) schreibt @alle → nicht; @Moderation/@Admins gelten nicht für mich
+    {
+      const b = daten();
+      b.nachrichten.push(mk('m-g1', EMANUEL, 'Hallo @alle, Elternabend!'), mk('m-g2', LENA, 'Hey @alle schaut her'), mk('m-g3', EMANUEL, 'Nur @Admins bitte'), mk('m-g4', LENA, 'Hilfe @Moderation'));
+      const { ctx, page } = await oeffnen(b);
+      await kanal(page);
+      const hervor = (t) => verlauf(page).locator('article.nachricht--erwaehnt', { hasText: t });
+      await hervor('Elternabend').waitFor();
+      assert.equal(await hervor('schaut her').count(), 0, '@alle von einem Mitglied zählt nicht');
+      assert.equal(await hervor('Nur @Admins').count(), 0, '@Admins betrifft kein Mitglied');
+      assert.equal(await hervor('Hilfe @Moderation').count(), 0, '@Moderation betrifft kein Mitglied');
+      await feld(page).fill('@');
+      const liste = page.getByRole('listbox', { name: 'Vorschläge' });
+      await liste.getByRole('option', { name: /^Moderation/ }).waitFor();
+      assert.equal(await liste.getByRole('option', { name: /^alle/ }).count(), 0, 'Mitglied bekommt @alle nicht vorgeschlagen');
+      await liste.getByRole('option', { name: /^Admins/ }).click();
+      assert.equal(await feld(page).inputValue(), '@Admins ');
+      ok('Sammel-Erwähnungen (Mitglied): @alle nur von Moderation/Admins, @Moderation/@Admins nur für die Gemeinten, kein @alle vorgeschlagen');
+      await ctx.close();
+    }
+    // als Admin (Emanuel): Lena schreibt @Admins und @Moderation → ich bin gemeint; @alle von Lena nicht; @alle wird mir vorgeschlagen
+    {
+      const b = daten(EMANUEL);
+      b.nachrichten.push(mk('m-g5', LENA, 'Brauche @Admins'), mk('m-g6', LENA, 'Hallo @Moderation'), mk('m-g7', LENA, 'Alle hört zu @alle'));
+      const { ctx, page } = await oeffnen(b);
+      await kanal(page);
+      const hervor = (t) => verlauf(page).locator('article.nachricht--erwaehnt', { hasText: t });
+      await hervor('Brauche').waitFor();
+      await hervor('Hallo @Moderation').waitFor();
+      assert.equal(await hervor('Alle hört zu').count(), 0, '@alle von einem Mitglied zählt auch für Admins nicht');
+      await feld(page).fill('@al');
+      await page.getByRole('listbox', { name: 'Vorschläge' }).getByRole('option', { name: /^alle/ }).waitFor();
+      await foto(page, 'werkzeuge-sammel');
+      ok('Sammel-Erwähnungen (Admin): @Admins und @Moderation gemeint, @alle von Mitgliedern nicht, @alle wird vorgeschlagen');
+      await ctx.close();
+    }
   }
 } catch (e) {
   fehler = 1;

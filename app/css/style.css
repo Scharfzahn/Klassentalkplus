@@ -861,3 +861,8 @@ select.feld { appearance: auto; }
 .vorschau__seite { color: var(--text-2); }
 .vorschau__titel { color: var(--link); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .vorschau__text { font-size: .88rem; color: var(--text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* „schreibt gerade …“ und Sammel-Erwähnungen */
+.tippt { min-height: 0; height: 0; overflow: hidden; padding: 0 16px; font-size: .8rem; color: var(--text-2); font-style: italic; transition: height .15s var(--ease); }
+.tippt--an { height: 20px; }
+.erwaehnung--gruppe { font-weight: 700; }

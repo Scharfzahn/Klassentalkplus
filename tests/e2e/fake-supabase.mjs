@@ -54,6 +54,8 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
       st.delete(key);
       b.praesenzDiff(topic, { joins: {}, leaves: { [key]: { metas } } });
     },
+    /** Fremde Person tippt (Broadcast „tippt“ im Kanal klassentalk-tippen) */
+    fremdTippt: (kanalId, userId) => { for (const s of b.sockets) s.broadcastSenden('realtime:klassentalk-tippen', 'tippt', { k: kanalId, u: userId }); },
     praesenzDiff(topic, diff) {
       for (const s of b.sockets) s.praesenzSenden(topic, 'presence_diff', diff);
     },
@@ -587,6 +589,10 @@ export async function installieren(ctx, sbHost, b) {
       const k = verbindung.kanaele.get(topic);
       if (k?.praesenz) sende(k.joinRef, null, topic, event, payload);
     };
+    verbindung.broadcastSenden = (topic, event, payload) => {
+      const k = verbindung.kanaele.get(topic);
+      if (k) sende(k.joinRef, null, topic, 'broadcast', { type: 'broadcast', event, payload });
+    };
     verbindung.schliessen = () => ws.close({ code: 1011, reason: 'Test: Verbindung gekappt' });
     b.sockets.add(verbindung);
     ws.onClose(() => {
@@ -594,7 +600,16 @@ export async function installieren(ctx, sbHost, b) {
       for (const k of verbindung.kanaele.values()) for (const key of k.getrackt) b.praesenzEntfernen(k.topic, key);
     });
     ws.onMessage((roh) => {
-      const [joinRef, ref, topic, event, payload] = JSON.parse(String(roh));
+      let teile;
+      if (typeof roh !== 'string' && roh[0] === 3) { // Binärer Broadcast (Realtime-Serializer v2: kind 3 = userBroadcastPush)
+        const [, jl, rl, tl, el, ml, kodierung] = roh;
+        let o = 7;
+        const lies = (n) => { const t = roh.subarray(o, o + n).toString('utf8'); o += n; return t; };
+        const joinRef = lies(jl); const ref = lies(rl); const topic = lies(tl); const ev = lies(el); lies(ml);
+        const nutz = roh.subarray(o).toString('utf8');
+        teile = [joinRef, ref, topic, 'broadcast', { type: 'broadcast', event: ev, payload: kodierung === 1 ? JSON.parse(nutz) : nutz }];
+      } else teile = JSON.parse(String(roh));
+      const [joinRef, ref, topic, event, payload] = teile;
       const antworte = (response = {}) => sende(joinRef, ref, topic, 'phx_reply', { status: 'ok', response });
       if (event === 'phx_join') {
         const aenderungen = payload?.config?.postgres_changes ?? [];
@@ -621,6 +636,8 @@ export async function installieren(ctx, sbHost, b) {
         for (const key of k?.getrackt ?? []) b.praesenzEntfernen(topic, key);
         verbindung.kanaele.delete(topic);
         antworte();
+      } else if (event === 'broadcast') {
+        b.aufrufe.broadcast = [...(b.aufrufe.broadcast ?? []), { topic, event: payload?.event, payload: payload?.payload }];
       } else if (event === 'heartbeat' || event === 'access_token') antworte();
     });
   });
