@@ -5,9 +5,12 @@
 --    Lesen dürfen alle Mitglieder, ändern nur Admins und nur über set_app_setting() (prüft Schlüssel und Werte).
 -- 2) Sticker-Pause: höchstens ein Sticker pro Person innerhalb von `sticker_pause_s` Sekunden (Standard 60; 0 = aus).
 --    Zählt auch gelöschte Sticker-Nachrichten mit, sonst ließe sich die Pause durch Löschen umgehen.
--- 3) Sticker: Mitglieder dürfen eigene hinzufügen (solange `sticker_upload_members` an ist), in ihren eigenen Ordner
---    <ich>/<uuid>.<endung> im Bucket "stickers". Löschen: eigene Sticker, die Moderation alle.
---    Höchstens 40 Sticker pro Mitglied (Admins ohne Grenze).
+-- 3) Sticker gehören der Person, die sie hinzufügt (z. B. aus WhatsApp). Es gibt KEINE gemeinsame Sammlung:
+--    Jede Person sieht in ihrer Auswahl nur die eigenen. Schickt jemand einen Sticker in einen Kanal, sehen alle,
+--    die den Kanal lesen dürfen, das Bild (die Zeile ist dann für sie lesbar) und können ihn als eigene Kopie
+--    übernehmen. Hinzufügen: in den eigenen Ordner <ich>/<uuid>.<endung> im Bucket "stickers", solange
+--    `sticker_upload_members` an ist (Admins immer). Höchstens 40 pro Mitglied (Admins ohne Grenze).
+--    Löschen: eigene Sticker; die Moderation, was in lesbaren Nachrichten steckt.
 
 -- ---------------------------------------------------------------------------
 -- 1) Einstellungen
@@ -116,6 +119,15 @@ end $$;
 -- ---------------------------------------------------------------------------
 -- 3) Sticker von allen
 -- ---------------------------------------------------------------------------
+-- Sehen: eigene Sticker + Sticker, die in einer Nachricht stecken, die ich lesen darf.
+drop policy stickers_select on public.stickers;
+create policy stickers_select on public.stickers for select to authenticated
+  using (
+    uploaded_by = (select auth.uid())
+    or exists (select 1 from public.messages m
+               where m.sticker_id = stickers.id and private.can_read_channel(m.channel_id)));
+create index messages_sticker_idx on public.messages (sticker_id) where sticker_id is not null;
+
 drop policy stickers_admin_insert on public.stickers;
 create policy stickers_insert on public.stickers for insert to authenticated
   with check (
@@ -138,6 +150,12 @@ begin
 end $$;
 create trigger stickers_before_insert before insert on public.stickers
   for each row execute function public.stickers_before_insert();
+
+-- Auflisten nur im eigenen Ordner, sonst könnte jedes Mitglied die Dateien aller anderen finden.
+-- (Das Bild selbst lädt jeder über die öffentliche Adresse, die nur kennt, wer die Nachricht sieht.)
+drop policy stickers_files_select on storage.objects;
+create policy stickers_files_select on storage.objects for select to authenticated
+  using (bucket_id = 'stickers' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 drop policy stickers_files_insert on storage.objects;
 create policy stickers_files_insert on storage.objects for insert to authenticated

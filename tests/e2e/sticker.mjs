@@ -27,7 +27,7 @@ async function bild(page, farbe = '#f0b132', typ = 'image/png', px = 400) {
 const mitSticker = (b, name, extra = {}) => {
   const id = randomUUID();
   const pfad = `${randomUUID()}.png`;
-  const satz = { id, name, path: pfad, uploaded_by: EMANUEL.id, created_at: new Date().toISOString(), ...extra };
+  const satz = { id, name, path: pfad, uploaded_by: NOAH.id, created_at: new Date().toISOString(), ...extra };
   b.sticker.push(satz);
   b.push('stickers', 'INSERT', satz); // die App lädt den Katalog bei jeder Änderung neu
   return { id, pfad };
@@ -80,7 +80,7 @@ try {
     await dlg.getByRole('button', { name: 'Daumen hoch senden' }).waitFor();
     assert.equal(await dlg.getByRole('listitem').count(), 2);
     assert.equal(await dlg.getByRole('button', { name: 'Sticker hinzufügen' }).count(), 1, 'Mitglieder dürfen hinzufügen (Einstellung an)');
-    assert.equal(await dlg.getByRole('button', { name: 'Verwalten' }).count(), 0, 'nichts Eigenes, keine Moderation → nichts zu verwalten');
+    assert.equal(await dlg.getByRole('button', { name: 'Verwalten' }).count(), 1, 'meine eigene Sammlung lässt sich verwalten');
     await foto(page, 'sticker-auswahl');
     await dlg.getByRole('button', { name: 'Daumen hoch senden' }).click();
     await blatt(page).waitFor({ state: 'detached' });
@@ -125,7 +125,7 @@ try {
   {
     const b = daten();
     const { ctx, page } = await oeffnen(b);
-    const s = mitSticker(b, 'Alt');
+    const s = mitSticker(b, 'Alt', { uploaded_by: LENA.id }); // Lenas Sticker: gehört ihr, ist für mich nur im Chat sichtbar
     b.speicher.set(`stickers:${s.pfad}`, { daten: await pngDaten(page, '#0e7490'), mime: 'image/png' });
     await page.reload();
     await page.getByRole('navigation', { name: 'Kanäle' }).waitFor();
@@ -135,19 +135,19 @@ try {
     b.fremdeNachricht({ channel_id: 'c-allgemein', author_id: LENA.id, kind: 'sticker', sticker_id: s.id, body: null });
     await v.locator('img[alt="Sticker: Alt"]').waitFor();
     // Admin löscht den Sticker → Nachricht zeigt den Platzhalter
-    b.sticker.splice(0, 1);
+    b.sticker.splice(b.sticker.findIndex((x) => x.id === s.id), 1);
     b.nachrichten.find((m) => m.sticker_id === s.id).sticker_id = null;
     b.push('stickers', 'DELETE', { id: s.id }, { id: s.id });
     b.push('messages', 'UPDATE', b.nachrichten.find((m) => m.kind === 'sticker'));
     await v.getByText('Dieser Sticker ist nicht mehr verfügbar.').waitFor();
     // Neuer Sticker live im geöffneten Blatt
     await page.getByRole('button', { name: 'Sticker auswählen' }).click();
-    await blatt(page).getByText(/Noch keine Sticker/).waitFor();
-    const neu = { id: randomUUID(), name: 'Frisch', path: `${randomUUID()}.png`, uploaded_by: EMANUEL.id, created_at: new Date().toISOString() };
+    await blatt(page).getByText(/noch keine Sticker/i).waitFor();
+    const neu = { id: randomUUID(), name: 'Frisch', path: `${NOAH.id}/${randomUUID()}.png`, uploaded_by: NOAH.id, created_at: new Date().toISOString() };
     b.sticker.push(neu);
     b.push('stickers', 'INSERT', neu);
     await blatt(page).getByRole('button', { name: 'Frisch senden' }).waitFor();
-    ok('Live: fremder Sticker erscheint, gelöschter wird zum Platzhalter, neuer Sticker taucht im offenen Blatt auf');
+    ok('Live: fremder Sticker erscheint (auch ohne eigene Sammlung), gelöschter wird zum Platzhalter, neuer eigener Sticker taucht im offenen Blatt auf');
     await ctx.close();
   }
 
@@ -159,7 +159,7 @@ try {
     await verlauf(page).locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor();
     await page.getByRole('button', { name: 'Sticker auswählen' }).click();
     const dlg = blatt(page);
-    await dlg.getByText(/Noch keine Sticker. Füge den ersten hinzu/).waitFor();
+    await dlg.getByText(/noch keine Sticker. Füge den ersten hinzu/i).waitFor();
     const eingabe = dlg.locator('input[type=file]');
 
     // kein Bild
@@ -212,7 +212,7 @@ try {
     await page.getByRole('dialog').filter({ hasText: 'Sticker löschen?' }).getByRole('button', { name: 'Löschen' }).click();
     await warteBis(() => b.sticker.length === 0, 'Sticker gelöscht');
     await warteBis(() => b.aufrufe.stickerEntfernt.includes(up.pfad), 'Datei entfernt');
-    await dlg.getByText(/Noch keine Sticker/).waitFor();
+    await dlg.getByText(/noch keine Sticker/i).waitFor();
     assert.deepEqual(csp(probleme), []);
     ok('Admin: Verwalten → Löschen mit Rückfrage, Zeile und Datei sind weg');
     await ctx.close();
@@ -224,12 +224,13 @@ try {
     const b = daten();
     b.einstellungen.sticker_pause_s = 0;
     const { ctx, page, probleme } = await oeffnen(b);
-    const fremd = mitSticker(b, 'Von Emanuel');
+    const fremd = mitSticker(b, 'Von Emanuel', { uploaded_by: EMANUEL.id }); // gehört Emanuel: nicht in meiner Sammlung
     await page.getByRole('link', { name: /allgemein/ }).click();
     await verlauf(page).locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor();
     await page.getByRole('button', { name: 'Sticker auswählen' }).click();
     const dlg = blatt(page);
-    await dlg.getByRole('button', { name: 'Von Emanuel senden' }).waitFor();
+    await dlg.getByText(/noch keine Sticker/i).waitFor();
+    assert.equal(await dlg.getByRole('button', { name: 'Von Emanuel senden' }).count(), 0, 'fremde Sticker sind nicht in meiner Auswahl');
     const eingabe = dlg.locator('input[type=file]');
 
     const wa = async (farbe, n = 512) => (await bild(page, farbe, 'image/webp', n));
@@ -257,22 +258,21 @@ try {
     assert.deepEqual(b.sticker.filter((x) => x.uploaded_by === NOAH.id).map((x) => x.name).sort(), ['Grüner Kreis', 'thumbs up 2']);
     ok('WhatsApp-Import: mehrere .webp-Dateien, Namen aus Dateinamen, Doppelte/Fremdes übersprungen, erst nach Bestätigung hochgeladen');
 
-    // Verwalten: nur eigene löschbar, fremde ausgegraut
+    // Verwalten: nur meine Sammlung; fremde Sticker tauchen gar nicht auf
     await dlg.getByRole('button', { name: 'Verwalten' }).click();
-    assert.equal(await dlg.getByRole('button', { name: 'Von Emanuel löschen' }).isDisabled(), true, 'fremder Sticker nicht löschbar');
+    assert.equal(await dlg.getByRole('button', { name: 'Von Emanuel löschen' }).count(), 0, 'fremder Sticker nicht in meiner Liste');
     await dlg.getByRole('button', { name: 'Grüner Kreis löschen' }).click();
     await page.getByRole('dialog').filter({ hasText: 'Sticker löschen?' }).getByRole('button', { name: 'Löschen' }).click();
     await warteBis(() => b.sticker.length === 2, 'eigener Sticker gelöscht');
     assert.ok(b.sticker.some((x) => x.id === fremd.id), 'fremder blieb');
-    ok('Mitglied kann nur eigene Sticker löschen');
+    ok('Mitglied verwaltet nur die eigene Sammlung (fremder Sticker bleibt unberührt)');
 
     // Admin schaltet Upload für Mitglieder ab → Knopf verschwindet live
     await dlg.getByRole('button', { name: 'Fertig' }).click();
     await dlg.getByRole('button', { name: 'Sticker hinzufügen' }).waitFor();
     b.einstellungSetzen('sticker_upload_members', false);
     await dlg.getByRole('button', { name: 'Sticker hinzufügen' }).waitFor({ state: 'detached' });
-    await dlg.getByText(/Admins können welche hinzufügen|Noch keine/).count();
-    assert.deepEqual(csp(probleme), []);
+        assert.deepEqual(csp(probleme), []);
     ok('Upload für Mitglieder aus → "Sticker hinzufügen" verschwindet live');
     await ctx.close();
   }
@@ -343,11 +343,70 @@ try {
     await ctx.close();
   }
 
+  // 8) Sticker anderer übernehmen: Bild ist im Chat für alle sichtbar, aber keine gemeinsame Sammlung
+  {
+    const b = daten();
+    const { ctx, page, probleme } = await oeffnen(b);
+    const bytes = await pngDaten(page, '#e11d48');
+    // Lenas Sticker: Zeile gehört ihr, Datei liegt in ihrem Ordner
+    const lenasSticker = (name) => {
+      const pfad = `${LENA.id}/${randomUUID()}.png`;
+      const x = mitSticker(b, name, { uploaded_by: LENA.id, path: pfad });
+      b.speicher.set(`stickers:${pfad}`, { daten: bytes, mime: 'image/png' });
+      return { id: x.id, pfad };
+    };
+    const lenas = lenasSticker('Fremd');
+    await page.getByRole('link', { name: /allgemein/ }).click();
+    const v = verlauf(page);
+    await v.locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor();
+    b.fremdeNachricht({ channel_id: 'c-allgemein', author_id: LENA.id, kind: 'sticker', sticker_id: lenas.id, body: null });
+    const bild = v.locator('img[alt="Sticker: Fremd"]');
+    await bild.waitFor();
+    // nicht in meiner Auswahl
+    await page.getByRole('button', { name: 'Sticker auswählen' }).click();
+    await blatt(page).getByText(/noch keine Sticker/i).waitFor();
+    assert.equal(await blatt(page).getByRole('button', { name: 'Fremd senden' }).count(), 0);
+    await page.keyboard.press('Escape');
+    await blatt(page).waitFor({ state: 'detached' });
+    // übernehmen
+    await v.locator('article', { has: page.locator('img[alt="Sticker: Fremd"]') }).locator('.blase').click();
+    await blatt(page).getByRole('button', { name: 'Zu meinen Stickern' }).click();
+    await warteBis(() => b.sticker.some((x) => x.uploaded_by === NOAH.id && x.name === 'Fremd'), 'Kopie angelegt');
+    const kopie = b.sticker.find((x) => x.uploaded_by === NOAH.id);
+    assert.equal(kopie.path, `${NOAH.id}/${lenas.pfad.split('/').pop()}`, 'Datei liegt im eigenen Ordner, Dateiname bleibt');
+    assert.deepEqual(b.speicher.get(`stickers:${kopie.path}`).daten, bytes, 'Kopie hat dieselben Bytes');
+    assert.ok(b.sticker.some((x) => x.id === lenas.id && x.uploaded_by === LENA.id), 'Original gehört weiter Lena');
+    await page.getByText(/ist jetzt in deinen Stickern/).waitFor();
+    await page.getByRole('button', { name: 'Sticker auswählen' }).click();
+    await blatt(page).getByRole('button', { name: 'Fremd senden' }).waitFor();
+    await page.keyboard.press('Escape');
+    await blatt(page).waitFor({ state: 'detached' });
+    // zweites Mal: keine Aktion mehr
+    await v.locator('article', { has: page.locator('img[alt="Sticker: Fremd"]') }).locator('.blase').click();
+    await blatt(page).getByRole('button', { name: 'Antworten' }).waitFor();
+    assert.equal(await blatt(page).getByRole('button', { name: 'Zu meinen Stickern' }).count(), 0, 'schon in meiner Sammlung');
+    await page.keyboard.press('Escape');
+    await blatt(page).waitFor({ state: 'detached' });
+    // Admins haben das Hinzufügen abgeschaltet → freundliche Meldung statt Kopie
+    const zweiter = lenasSticker('Zweiter');
+    b.einstellungSetzen('sticker_upload_members', false);
+    b.fremdeNachricht({ channel_id: 'c-allgemein', author_id: LENA.id, kind: 'sticker', sticker_id: zweiter.id, body: null });
+    const bild2 = v.locator('img[alt="Sticker: Zweiter"]');
+    await bild2.waitFor();
+    await v.locator('article', { has: page.locator('img[alt="Sticker: Zweiter"]') }).locator('.blase').click();
+    await blatt(page).getByRole('button', { name: 'Zu meinen Stickern' }).click();
+    await page.getByText('Sticker hinzufügen ist gerade nur für Admins erlaubt.').waitFor();
+    assert.equal(b.sticker.filter((x) => x.uploaded_by === NOAH.id).length, 1, 'nichts kopiert');
+    assert.deepEqual(csp(probleme), []);
+    ok('Sticker anderer: im Chat sichtbar, nicht in meiner Auswahl, „Zu meinen Stickern“ kopiert Datei + Zeile, kein zweites Mal, Sperre freundlich');
+    await ctx.close();
+  }
+
   // 4) Dunkel + breit: Fotos
   {
     const b = daten();
     const { ctx, page } = await oeffnen(b, { breit: true, dunkel: true });
-    const s = mitSticker(b, 'Dunkel');
+    const s = mitSticker(b, 'Dunkel', { uploaded_by: LENA.id });
     b.speicher.set(`stickers:${s.pfad}`, { daten: await pngDaten(page, '#5865f2'), mime: 'image/png' });
     await page.getByRole('link', { name: /allgemein/ }).click();
     await verlauf(page).locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor();

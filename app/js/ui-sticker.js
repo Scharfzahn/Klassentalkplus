@@ -1,6 +1,7 @@
-// Sticker: Anzeige in Nachrichten, Auswahl-Blatt (antippen = senden), Sticker-Pause und Hinzufügen
+// Sticker: Anzeige in Nachrichten, Auswahl-Blatt mit MEINER Sammlung (antippen = senden), Sticker-Pause und Hinzufügen
 // (einzelne Bilder oder ganze Pakete aus WhatsApp: .webp-Dateien und .wastickers).
 // Die Bilder liegen im öffentlichen Bucket "stickers" (png/webp/gif, höchstens 512 KB) im Ordner der Person.
+// Jede Person hat ihre eigene Sammlung; wer einen Sticker im Chat sieht, kann ihn als Kopie übernehmen (siehe ui-chat.js).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
 import { icon } from './icons.js';
@@ -89,7 +90,7 @@ export const stickerText = (msg) => `Sticker${chat.stickerNachId(msg.sticker_id)
 // ---------------------------------------------------------------- Auswahl-Blatt
 /**
  * Auswahl-Blatt. `beiWahl(sticker)` wird beim Antippen gerufen (das Blatt schließt vorher).
- * „Hinzufügen“ für alle, solange die Admins es erlauben; „Verwalten“ (Antippen löscht nach Rückfrage) für eigene Sticker bzw. die Moderation.
+ * Zeigt nur meine eigenen Sticker. „Hinzufügen“, solange die Admins es erlauben; „Verwalten“: Antippen löscht nach Rückfrage.
  */
 export function stickerBlatt({ beiWahl }) {
   const raster = el('div', { class: 'sticker-raster', role: 'list', 'aria-label': 'Sticker' });
@@ -121,7 +122,7 @@ export function stickerBlatt({ beiWahl }) {
   function zeichne() {
     leeren(raster);
     leeren(wurzel);
-    const liste = chat.state.sticker;
+    const liste = chat.meineSticker();
     for (const s of liste) {
       const weg = verwalten && loeschbar(s);
       raster.append(el('div', { role: 'listitem' }, [el('button', {
@@ -140,14 +141,16 @@ export function stickerBlatt({ beiWahl }) {
     }
     const darfNeu = chat.darfStickerHinzufuegen();
     leer.hidden = liste.length > 0;
-    leer.textContent = darfNeu ? 'Noch keine Sticker. Füge den ersten hinzu – oder importiere deine aus WhatsApp.' : 'Noch keine Sticker. Admins können welche hinzufügen.';
+    leer.textContent = darfNeu
+      ? 'Du hast noch keine Sticker. Füge den ersten hinzu – oder importiere deine aus WhatsApp. Du kannst auch Sticker aus dem Chat übernehmen: antippen → „Zu meinen Stickern“.'
+      : 'Du hast noch keine Sticker. Hinzufügen ist gerade nur für Admins erlaubt – übernehmen kannst du Sticker aus dem Chat aber auch nicht. Frag die Admins.';
     leeren(verwaltenKnopf).append(verwalten ? 'Fertig' : 'Verwalten');
     verwaltenKnopf.hidden = !!neu || !liste.some(loeschbar);
     wurzel.append(pauseZeile, leer, raster);
     if (neu) wurzel.append(neuFormular());
     else if (darfNeu) {
       wurzel.append(el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { meldungSetzen(''); eingabe.click(); } }, [icon('plus'), 'Sticker hinzufügen']));
-      wurzel.append(el('p', { class: 'verw-hilfe', text: 'Aus WhatsApp: Wähle mehrere .webp-Dateien oder ein .wastickers-Paket aus. Die Sticker sind dann für alle in der Klasse sichtbar.' }));
+      wurzel.append(el('p', { class: 'verw-hilfe', text: 'Aus WhatsApp: Wähle mehrere .webp-Dateien oder ein .wastickers-Paket aus. Deine Sammlung sieht nur du. Schickst du einen Sticker, sehen ihn alle im Kanal und können ihn für sich übernehmen.' }));
     }
     pauseZeichnen();
   }
@@ -195,7 +198,7 @@ export function stickerBlatt({ beiWahl }) {
   }
 
   function loeschen(s) {
-    bestaetigen('Sticker löschen?', `„${s.name}“ wird für alle gelöscht. Frühere Nachrichten zeigen dann „nicht mehr verfügbar“.`, 'Löschen', async () => {
+    bestaetigen('Sticker löschen?', `„${s.name}“ wird aus deiner Sammlung gelöscht. Nachrichten, in denen du ihn geschickt hast, zeigen dann „nicht mehr verfügbar“. Kopien anderer bleiben.`, 'Löschen', async () => {
       try { await chat.stickerLoeschen(s); haptik('erfolg'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); throw e; }
     });
   }
