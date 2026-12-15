@@ -308,8 +308,11 @@ export async function installieren(ctx, sbHost, b) {
       return req.method() === 'GET' ? json(200, Object.entries(b.einstellungen).map(([key, value]) => ({ key, value }))) : json(403, { code: '42501', message: 'permission denied for table app_settings' });
     }
     if (u.pathname === '/rest/v1/stickers') {
-      if (req.method() === 'GET') return antwort(filtern(b.sticker, u.searchParams).map((z) => spalten(z, auswahl)));
+      // RLS (Migration 0008): eigene Sticker + Sticker, die in einer Nachricht stecken, die ich lesen darf – keine gemeinsame Sammlung
       const rang = { member: 1, moderator: 2, admin: 3 };
+      const sichtbar = () => b.sticker.filter((z) => z.uploaded_by === b.ich.id
+        || b.nachrichten.some((m) => m.sticker_id === z.id && rang[b.ich.role] >= rang[b.kanaele.find((k) => k.id === m.channel_id)?.min_read_role ?? 'member']));
+      if (req.method() === 'GET') return antwort(filtern(sichtbar(), u.searchParams).map((z) => spalten(z, auswahl)));
       if (req.method() === 'POST') {
         const neu = req.postDataJSON();
         const darf = neu.uploaded_by === b.ich.id && String(neu.path).startsWith(`${b.ich.id}/`) && (b.ich.role === 'admin' || b.einstellungen.sticker_upload_members);
@@ -324,7 +327,7 @@ export async function installieren(ctx, sbHost, b) {
         return route.fulfill({ status: 201, headers: cors });
       }
       if (req.method() === 'DELETE') {
-        for (const z of filtern(b.sticker, u.searchParams)) {
+        for (const z of filtern(sichtbar(), u.searchParams)) {
           if (rang[b.ich.role] < rang.moderator && z.uploaded_by !== b.ich.id) continue; // RLS: wirkungslos
           b.sticker.splice(b.sticker.indexOf(z), 1);
           b.push('stickers', 'DELETE', { id: z.id }, { id: z.id });

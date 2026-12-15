@@ -60,7 +60,7 @@ Ausnahmen mit `set null`: Antworten auf gelöschte Nachrichten, `muted_by`, `cre
 | `channel_reads` | eigene; fremde nur, wenn die Person Lesebestätigungen teilt | nur `mark_read()` |
 | `message_reads` (Ankündigungen) | eigene; Autor und Moderation alle | nur `mark_read()` |
 | `poll_votes` | offene Umfragen: wer den Kanal lesen darf; **anonyme** Umfragen (`payload.anonymous`): nur die eigene Stimme | nur `vote()` (1 Stimme, änderbar) |
-| `stickers` | alle Mitglieder | einfügen: Admins; Mitglieder nur solange `sticker_upload_members` an ist, nur eigene Zeile/eigener Ordner, höchstens 40 pro Person. Löschen: eigene, Moderation alle |
+| `stickers` | **eigene** Sticker + Sticker, die in einer Nachricht stecken, die ich lesen darf (keine gemeinsame Sammlung) | einfügen: nur als eigene Zeile/in den eigenen Ordner; Admins immer, Mitglieder solange `sticker_upload_members` an ist, höchstens 40 pro Person (Admins ohne Grenze). Löschen: eigene; Moderation, was in lesbaren Nachrichten steckt |
 | `bots` | alle Mitglieder | nur Admins |
 | `app_settings` | alle Mitglieder | nur Admins, nur über `set_app_setting()` (Schlüssel und Werte werden geprüft) |
 | `push_subscriptions`, `channel_prefs` | nur eigene | nur eigene |
@@ -91,7 +91,7 @@ Grundregeln:
 | --- | --- | --- | --- |
 | `chat-files` | privat (signierte Links) | `<autor-id>/<kanal-id>/<uuid>.<endung>` | 10 MB; Bilder, Audio, PDF, Text, Office |
 | `avatars` | öffentliche Adresse (nicht erratbarer Dateiname); Auflisten nur für Mitglieder | `<profil-id>/<uuid>.webp/jpg/png` | 256 KB; nur der eigene Ordner |
-| `stickers` | öffentlich lesbar (nur Sticker, nichts Privates) | `<profil-id>/<uuid>.png/webp/gif` | 512 KB; Upload nur in den eigenen Ordner (Admins immer, Mitglieder solange `sticker_upload_members` an ist); Löschen: eigener Ordner oder Moderation |
+| `stickers` | öffentliche Adresse (nicht erratbarer Dateiname); **Auflisten** nur im eigenen Ordner | `<profil-id>/<uuid>.png/webp/gif` | 512 KB; Upload nur in den eigenen Ordner (Admins immer, Mitglieder solange `sticker_upload_members` an ist); Löschen: eigener Ordner |
 
 Hochladen darf nur, wer im Kanal schreiben darf (und nicht stumm ist) – in den **eigenen** Ordner.
 Lesen darf, wer den Kanal lesen darf. Löschen: eigene Dateien oder Moderation.
@@ -104,6 +104,8 @@ samt Anhängen, Reaktionen, Lesezeiger, Push-Abos (Browser-Adresse + Schlüssel)
 Das Profilbild ist freiwillig und wird nur gespeichert, wenn man selbst eines hochlädt (Beim Konto-Löschen wird es entfernt).
 **Nicht** gespeichert: E-Mail, IP-Adressen, „zuletzt online“, Geräte-Kennungen.
 Online/offline und das aktuell gespielte Spiel laufen über Realtime Presence – flüchtig, nichts davon landet in der Datenbank. Gespeichert ist nur der Schalter `share_activity`.
+
+**Sticker gehören der Person (Migration 0008):** Es gibt keine gemeinsame Sammlung. In der Auswahl erscheinen nur die eigenen Sticker (z. B. aus WhatsApp importiert). Schickt jemand einen Sticker, wird seine Zeile für alle lesbar, die die Nachricht lesen dürfen – sie sehen das Bild und können ihn per „Zu meinen Stickern“ als eigene Kopie übernehmen (die App kopiert die Datei in den eigenen Ordner, der Dateiname bleibt; danach ist es ein unabhängiger Sticker). Löscht jemand seinen Sticker, zeigen seine Nachrichten „nicht mehr verfügbar“; Kopien anderer bleiben.
 
 **Einstellungen und Sticker-Pause (Migration 0008):** `app_settings` hält zwei Schalter für die ganze Klasse: `sticker_pause_s` (0–3600, Standard 60; höchstens ein Sticker pro Person in dieser Zeit, gelöschte Sticker-Nachrichten zählen mit) und `sticker_upload_members` (Standard an). Die Pause prüft der Einfüge-Trigger `messages_before_insert` nur für Personen, nicht für Bots (Service-Rolle). Die Tabelle ist im Echtzeit-Kanal, die App zeigt Änderungen sofort.
 

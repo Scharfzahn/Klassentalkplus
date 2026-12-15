@@ -594,6 +594,15 @@ export function chatStarten(wurzel, { beiKonto }) {
     const a = [];
     const schreiben = chat.darfSchreiben(kanal);
     if (kannAntwortenAuf(msg)) a.push({ text: 'Antworten', symbol: icon('antworten'), ton: 'var(--blau)', tu: () => antwortStarten(msg) });
+    const sticker = msg.kind === 'sticker' && !msg.deleted_at ? chat.stickerNachId(msg.sticker_id) : null;
+    if (sticker && !chat.stickerHatKopie(sticker)) {
+      a.push({
+        text: 'Zu meinen Stickern', symbol: icon('plus'), ton: 'var(--ok)',
+        tu: async () => {
+          try { await chat.stickerKopieren(sticker); toast(`„${sticker.name}“ ist jetzt in deinen Stickern.`, 'ok'); haptik('erfolg'); } catch (e) { toast(e.message, 'fehler'); haptik('fehler'); }
+        },
+      });
+    }
     if (msg.body) {
       a.push({ text: 'Text kopieren', symbol: icon('kopieren'), ton: 'var(--akzent)', tu: () => navigator.clipboard?.writeText(msg.body).then(() => toast('Kopiert.', 'ok'), () => toast('Kopieren nicht möglich.', 'fehler')) });
     }

@@ -196,6 +196,7 @@ function einsortieren(msg) {
   if (i >= 0) v.liste[i] = { ...v.liste[i], ...msg };
   else { v.liste.push(msg); v.liste.sort(sortiere); }
   state.index.set(msg.id, v.liste.find((m) => m.id === msg.id));
+  if (msg.kind === 'sticker' && msg.sticker_id && !stickerNachId(msg.sticker_id)) stickerNachladen(msg.sticker_id);
   return i < 0;
 }
 
@@ -281,16 +282,20 @@ export async function ladeEinstellungen() {
 const STICKER = 'id, name, path, uploaded_by, created_at';
 export const STICKER_MAX_BYTES = 524288;
 export const STICKER_MAX_PRO_PERSON = 40;
+/** Sticker aus allen sichtbaren: meine eigenen und die, die in einer Nachricht stecken, die ich lesen darf. */
 export const stickerNachId = (id) => state.sticker.find((s) => s.id === id) ?? null;
 /** Öffentliche Adresse der Sticker-Datei (Bucket "stickers"). */
 export const stickerUrl = (pfad) => sb.storage.from('stickers').getPublicUrl(pfad).data.publicUrl;
-/** Eigene Sticker im Katalog. */
+/** Meine Sammlung (nur diese erscheint in meiner Auswahl – es gibt keine gemeinsame Sammlung). */
 export const meineSticker = () => state.sticker.filter((s) => s.uploaded_by === state.meId);
 /** Darf ich Sticker hinzufügen? Admins immer, sonst nur solange die Admins es erlauben. */
 export const darfStickerHinzufuegen = () => istAdmin() || !!state.einstellungen.sticker_upload_members;
 /** Wie viele eigene Sticker passen noch? (Admins: unbegrenzt) */
 export const stickerPlatz = () => (istAdmin() ? Infinity : Math.max(0, STICKER_MAX_PRO_PERSON - meineSticker().length));
-export const darfStickerLoeschen = (s) => istModeration() || s.uploaded_by === state.meId;
+export const darfStickerLoeschen = (s) => s.uploaded_by === state.meId;
+/** Dateiname ohne Ordner: Kopien behalten ihn, daran erkennt man, ob ich einen Sticker schon habe. */
+const dateiName = (pfad) => pfad.split('/').pop();
+export const stickerHatKopie = (s) => s.uploaded_by === state.meId || state.sticker.some((x) => x.uploaded_by === state.meId && dateiName(x.path) === dateiName(s.path));
 
 /** Sekunden bis zum nächsten erlaubten Sticker (0 = jetzt). Die Datenbank entscheidet; das hier ist nur die Anzeige. */
 export function stickerPauseRest() {
@@ -303,6 +308,16 @@ export function stickerPauseRest() {
   return Math.max(0, Math.ceil((letzte + pause * 1000 - Date.now()) / 1000));
 }
 
+// Ein Sticker, den jemand anderes schickt, ist für mich erst lesbar, wenn die Nachricht da ist: dann einmal neu laden.
+const nachgeladen = new Set();
+let nachladeTimer = null;
+function stickerNachladen(id) {
+  if (nachgeladen.has(id)) return;
+  nachgeladen.add(id);
+  clearTimeout(nachladeTimer);
+  nachladeTimer = setTimeout(ladeSticker, 60);
+}
+
 export async function ladeSticker() {
   try {
     let { data, error } = await sb.from('stickers').select(STICKER).order('created_at').order('id');
@@ -311,6 +326,7 @@ export async function ladeSticker() {
     state.sticker = data.map((s) => ({ uploaded_by: null, ...s }));
     melden('sticker');
   } catch (e) {
+    nachgeladen.clear(); // beim nächsten Mal erneut versuchen
     console.error('Sticker laden:', e.message ?? e);
   }
 }
@@ -327,8 +343,8 @@ export async function sendeSticker(kanalId, stickerId, antwortAuf = null) {
 }
 
 /** Neuen Sticker anlegen: erst die Datei (<meine-id>/<uuid>.<endung>), dann die Zeile – scheitert Letzteres, wird die Datei entfernt. */
-export async function stickerHinzufuegen({ name, blob, endung }) {
-  const pfad = `${state.meId}/${crypto.randomUUID()}.${endung}`;
+export async function stickerHinzufuegen({ name, blob, endung, dateiname = null }) {
+  const pfad = `${state.meId}/${dateiname ?? `${crypto.randomUUID()}.${endung}`}`;
   const { error } = await sb.storage.from('stickers').upload(pfad, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
   if (error) throw new Error(/row-level|Unauthorized/i.test(error.message) ? 'Sticker hinzufügen ist gerade nur für Admins erlaubt.' : 'Das Bild konnte nicht hochgeladen werden.');
   const { error: e2 } = await sb.from('stickers').insert({ name, path: pfad, uploaded_by: state.meId });
@@ -337,6 +353,25 @@ export async function stickerHinzufuegen({ name, blob, endung }) {
     throw new Error(e2.code === '42501' ? 'Sticker hinzufügen ist gerade nur für Admins erlaubt.'
       : /40 Sticker/.test(e2.message) ? e2.message : 'Der Sticker konnte nicht gespeichert werden.');
   }
+}
+
+/** Einen Sticker aus dem Chat als eigene Kopie übernehmen (Datei wird in meinen Ordner kopiert; der Name bleibt). */
+export async function stickerKopieren(sticker) {
+  if (stickerHatKopie(sticker)) throw new Error('Diesen Sticker hast du schon.');
+  if (!darfStickerHinzufuegen()) throw new Error('Sticker hinzufügen ist gerade nur für Admins erlaubt.');
+  if (stickerPlatz() < 1) throw new Error(`Du hast schon ${STICKER_MAX_PRO_PERSON} Sticker. Lösche erst einen.`);
+  let blob;
+  try {
+    const r = await fetch(stickerUrl(sticker.path), { cache: 'force-cache' });
+    if (!r.ok) throw new Error('http');
+    blob = await r.blob();
+  } catch {
+    throw new Error('Der Sticker konnte nicht geladen werden.');
+  }
+  const typ = ({ webp: 'image/webp', png: 'image/png', gif: 'image/gif' })[dateiName(sticker.path).split('.').pop().toLowerCase()];
+  if (!typ) throw new Error('Dieser Sticker lässt sich nicht übernehmen.');
+  await stickerHinzufuegen({ name: sticker.name, blob: blob.type === typ ? blob : blob.slice(0, blob.size, typ), endung: typ.split('/')[1], dateiname: dateiName(sticker.path) });
+  await ladeSticker();
 }
 
 export async function stickerLoeschen(sticker) {
@@ -452,6 +487,7 @@ export function stoppen() {
   ausstehend = null;
   aktiv = null;
   Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
+  nachgeladen.clear();
 }
 
 function nachrichtEreignis(p) {
