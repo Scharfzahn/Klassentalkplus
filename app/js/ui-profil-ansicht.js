@@ -9,7 +9,7 @@ import * as status from './status.js';
 import { blatt } from './ui.js';
 import { verwaltungOeffnen } from './ui-admin.js';
 import { statusPunkt, statusUntertitel } from './ui-status.js';
-import { buntFarbe, el, haptik, leeren, toast } from './util.js';
+import { append, buntFarbe, el, haptik, leeren, toast } from './util.js';
 
 const ROLLEN = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
 
@@ -127,7 +127,7 @@ export function profilOeffnen(id) {
     const sub = statusUntertitel(p.id);
     const f = nameFarbe(p.id);
     const badges = chat.badgesVon(p.id);
-    inhalt.append(
+    append(inhalt, [
       el('div', { class: 'profil__kopf' }, [
         avatarKnoten(p.id, p.display_name, { klasse: 'avatar--gross', kinder: [statusPunkt(p.id)] }),
         el('div', { class: 'profil__name' }, [
@@ -144,7 +144,7 @@ export function profilOeffnen(id) {
         el('h4', { text: 'Badges' }),
         el('div', { class: 'badges', role: 'list' }, badges.map((b) => el('div', { role: 'listitem' }, [badgePille(b)]))),
       ]),
-    );
+    ]);
     if (ich) inhalt.append(bioEditor().knoten);
     else {
       inhalt.append(el('section', { class: 'verw-abschnitt' }, [

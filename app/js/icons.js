@@ -37,6 +37,7 @@ const FORMEN = {
   play: [['path', { d: 'M8 5.6v12.8a1 1 0 0 0 1.5.9l10.2-6.4a1 1 0 0 0 0-1.8L9.5 4.7A1 1 0 0 0 8 5.6z' }, 'voll']],
   pause: [['rect', { x: 6, y: 5, width: 4, height: 14, rx: 1.4 }, 'voll'], ['rect', { x: 14, y: 5, width: 4, height: 14, rx: 1.4 }, 'voll']],
   aufnahme: [['circle', { cx: 12, cy: 12, r: 6.5 }, 'voll']],
+  bildschirm: [['rect', { x: 3, y: 4.5, width: 18, height: 12, rx: 2.5 }, 'duo'], ['path', { d: 'M8.5 20h7M12 16.5V20' }]],
   lautsprecher: [['path', { d: 'M4 9.5v5h3.5l4.5 4v-13l-4.5 4z' }, 'duo'], ['path', { d: 'M15.6 9.2a3.8 3.8 0 0 1 0 5.6M18.2 6.6a7.5 7.5 0 0 1 0 10.8' }]],
   mikroAus: [['rect', { x: 8.5, y: 3, width: 7, height: 12.5, rx: 3.5 }, 'duo'], ['path', { d: 'M5 11.5a7 7 0 0 0 14 0M12 18.5V21M8.5 21h7M4 4l16 16' }]],
   kopfhoerer: [['path', { d: 'M4 15v-3a8 8 0 0 1 16 0v3' }], ['rect', { x: 3, y: 14, width: 4.5, height: 6.5, rx: 2 }, 'duo'], ['rect', { x: 16.5, y: 14, width: 4.5, height: 6.5, rx: 2 }, 'duo']],

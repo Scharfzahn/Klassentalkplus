@@ -20,6 +20,7 @@ function beschreibung(t) {
   const teile = [t.name];
   if (t.ich) teile.push('du');
   if (t.spricht) teile.push('spricht');
+  if (t.teilt) teile.push('teilt den Bildschirm');
   if (t.taub) teile.push('hört nichts');
   else if (t.stumm) teile.push('stummgeschaltet');
   if (!t.ich && t.verbindung && t.verbindung !== 'ok') teile.push(t.verbindung === 'schwach' ? 'schwache Verbindung' : t.verbindung === 'getrennt' ? 'getrennt' : 'verbindet');
@@ -90,6 +91,7 @@ export function sprachOberflaeche(huelle) {
       ul.append(el('li', { class: `sprecher${p.spricht ? ' sprecher--spricht' : ''}`, 'data-pid': p.id, 'aria-label': beschreibung(p) }, [
         avatarKnoten(p.id, p.name, { klasse: 'avatar--faden sprecher__avatar' }),
         el('span', { class: 'sprecher__name', text: p.name }),
+        p.teilt && el('span', { class: 'sprecher__live', 'aria-hidden': 'true' }, [icon('bildschirm')]),
         statusSymbol(p) && el('span', { class: 'sprecher__symbol', 'aria-hidden': 'true' }, [statusSymbol(p)]),
       ]));
     }
@@ -104,6 +106,7 @@ export function sprachOberflaeche(huelle) {
 
   // ---------------------------------------------------------------- Sprachraum-Ansicht
   function ansicht(wurzel, kanal) {
+    const buehne = el('section', { class: 'buehne', hidden: true, 'aria-label': 'Geteilter Bildschirm' });
     const kartenListe = el('ul', { class: 'sprachraum__karten', 'aria-label': 'Im Raum' });
     const leer = el('p', { class: 'sprachraum__leer' });
     const fehler = el('div', { class: 'meldung meldung--fehler sprachraum__fehler', role: 'alert', hidden: true });
@@ -120,7 +123,7 @@ export function sprachOberflaeche(huelle) {
     ]);
     const wuerzel = el('div', { class: 'chat ansicht sprachraum' }, [
       kopf,
-      el('div', { class: 'sprachraum__inhalt' }, [kartenListe, leer, fehler, ansage, steuerung, hinweise]),
+      el('div', { class: 'sprachraum__inhalt' }, [buehne, kartenListe, leer, fehler, ansage, steuerung, hinweise]),
     ]);
     leeren(wurzel).append(wuerzel);
 
@@ -174,6 +177,31 @@ export function sprachOberflaeche(huelle) {
       vorher = ids;
     }
 
+    let buehneVon = null; // Person, deren Bildschirm gerade gezeigt wird
+    function zeichneBuehne() {
+      const b = raum.bildschirm(kanal.id);
+      buehne.hidden = !b;
+      if (!b) { leeren(buehne); buehneVon = null; return; }
+      if (buehneVon !== b.id) {
+        buehneVon = b.id;
+        const video = el('video', { class: 'buehne__video', autoplay: true, muted: true, playsinline: true, 'aria-label': b.ich ? 'Dein geteilter Bildschirm' : `Bildschirm von ${b.name}` });
+        video.muted = true;
+        leeren(buehne).append(
+          video,
+          el('div', { class: 'buehne__leiste' }, [
+            el('span', { class: 'buehne__text' }, [icon('bildschirm'), b.ich ? 'Du teilst deinen Bildschirm' : `${b.name} teilt den Bildschirm`]),
+            el('button', {
+              class: 'btn buehne__voll', type: 'button', 'aria-label': 'Vollbild', title: 'Vollbild',
+              onclick: () => { haptik('tipp'); (video.requestFullscreen ?? video.webkitRequestFullscreen)?.call(video); },
+            }, ['Vollbild']),
+          ]),
+        );
+      }
+      const video = buehne.querySelector('video');
+      if (video.srcObject !== (b.strom ?? null)) { video.srcObject = b.strom ?? null; video.play?.().catch(() => {}); }
+      buehne.classList.toggle('buehne--wartet', !b.strom);
+    }
+
     function fehlerZeigen(text) {
       fehler.textContent = text ?? '';
       fehler.hidden = !text;
@@ -193,7 +221,7 @@ export function sprachOberflaeche(huelle) {
       leeren(steuerung);
       if (hier) {
         const sperreBis = raum.sperreBis(kanal.id, chat.state.meId, 'stumm');
-        steuerung.append(
+        append(steuerung, [
           rundKnopf(z.mikroAn ? 'mikro' : 'mikroAus', z.gesperrtStumm ? 'Stumm (Moderation)' : z.mikroAn ? 'Mikrofon' : 'Stumm', {
             an: !z.mikroAn, druck: !z.mikroAn, deaktiviert: z.status !== 'verbunden' || z.gesperrtStumm,
             onclick: () => { haptik('tipp'); raum.stummUmschalten(); },
@@ -202,8 +230,16 @@ export function sprachOberflaeche(huelle) {
             an: z.taub, druck: z.taub, deaktiviert: z.status !== 'verbunden',
             onclick: () => { haptik('tipp'); raum.taubUmschalten(); },
           }),
+          raum.bildschirmMoeglich() && rundKnopf('bildschirm', z.teilt ? 'Beenden' : 'Bildschirm', {
+            an: z.teilt, druck: z.teilt, deaktiviert: z.status !== 'verbunden',
+            onclick: async () => {
+              haptik('tipp'); fehlerZeigen('');
+              if (z.teilt) { raum.bildschirmBeenden(); return; }
+              try { await raum.bildschirmTeilen(); } catch (e) { haptik('fehler'); fehlerZeigen(e.message); }
+            },
+          }),
           rundKnopf('auflegen', 'Verlassen', { gefahr: true, onclick: () => { haptik('tipp'); raum.verlassen(); } }),
-        );
+        ]);
         if (z.status === 'verbindet') steuerung.append(el('p', { class: 'hinweis', role: 'status', text: 'Verbinde …' }));
         if (z.gesperrtStumm) steuerung.append(el('p', { class: 'hinweis', text: `Die Moderation hat dich stummgeschaltet${sperreBis ? ` (bis ${hm(sperreBis)})` : ''}.` }));
         return;
@@ -231,7 +267,7 @@ export function sprachOberflaeche(huelle) {
       ]);
     }
 
-    const alles = () => { zeichneKarten(); zeichneSteuerung(); };
+    const alles = () => { zeichneKarten(); zeichneBuehne(); zeichneSteuerung(); };
     zeichneHinweise();
     alles();
     const fehlerHoerer = raum.beobachten((art, d) => { if (art === 'fehler') fehlerZeigen(d); });

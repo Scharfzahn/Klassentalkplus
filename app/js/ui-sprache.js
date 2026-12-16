@@ -5,7 +5,7 @@
 import * as chat from './chat.js';
 import * as sprache from './sprache.js';
 import { icon } from './icons.js';
-import { el, haptik, leeren, toast } from './util.js';
+import { append, el, haptik, leeren, toast } from './util.js';
 
 export const sprachText = (m) => `Sprachnachricht (${sprache.mmss(Math.round((m.duration_ms ?? 0) / 1000) * 1000)})`;
 
@@ -58,7 +58,7 @@ export function spracheEingabe({ kanal, feld, sendeKnopf, fuss, antwortId, modus
     if (zustand === 'aufnahme' || zustand === 'fertig') {
       const zeitEl = el('span', { class: 'aufnahme__zeit', text: sprache.mmss(a?.zeit() ?? ergebnis?.dauerMs ?? 0) });
       refs.zeit = zeitEl;
-      leiste.append(
+      append(leiste, [
         knopf('aufnahme__knopf--weg', 'loeschen', 'Aufnahme verwerfen', verwerfen),
         el('div', { class: 'aufnahme__mitte' }, [
           el('span', { class: 'aufnahme__punkt', 'aria-hidden': 'true' }),
@@ -69,7 +69,7 @@ export function spracheEingabe({ kanal, feld, sendeKnopf, fuss, antwortId, modus
         ]),
         zustand === 'aufnahme' && (refs.pause = knopf('aufnahme__knopf--pause', 'pause', 'Pausieren', pausenUmschalten)),
         knopf('aufnahme__knopf--senden', 'senden', 'Aufnahme senden', senden),
-      );
+      ]);
       if (refs.pause) leiste.classList.toggle('aufnahme--pause', !!a?.pausiert());
     } else if (zustand === 'sendet') {
       leiste.append(el('div', { class: 'aufnahme__mitte aufnahme__mitte--sendet' }, [el('div', { class: 'kringel kringel--klein' }), el('span', { text: 'Wird gesendet …' })]));

@@ -23,7 +23,7 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 | 8c. Push-Benachrichtigungen | geplant |
 | 9c. Bilder, Videos und Dateien: Büroklammer, Einfügen und Ziehen, Vorschau vor dem Senden mit Bildunterschrift; Bilder werden auf 1600 px verkleinert und verlieren dabei EXIF/GPS; Bild-Vorschau mit Großansicht, Video-Player, Datei-Karte mit Download; Löschen entfernt auch die Datei | ✅ live (Migration 0014 eingespielt am 15.12.2026; Videos bis 25 MB, Bilder und Dateien bis 10 MB) |
 | 9e. Profile: Tipp auf eine Person (Mitgliederliste, Name oder Bild im Chat) öffnet das Profil mit Bild, Rolle, Status, **Badges** und **Bio** (Markdown, bis 600 Zeichen, sicher gerendert; bearbeiten in „Mein Konto“). Admins vergeben Badges im Profil. Namen: **Admins rot, Moderation grün, alle anderen bunt**. | ✅ live (Migration 0012 eingespielt am 15.12.2026) |
-| 10. Sprachkanäle (Live-Sprachchat wie bei Discord): Admin legt einen Sprachkanal an (Schalter „Sprachkanal“), Beitreten per Klick, WebRTC direkt zwischen den Geräten (bis 8 Personen, nichts wird aufgenommen), Teilnehmer unter dem Kanal, Sprechring, Stumm/Taub, Lautstärke je Person, Leiste „Verbunden“ in jeder Ansicht, Moderation (stummschalten, aus dem Raum entfernen) | ⏳ Code + Tests fertig (Migration `0020`, **noch nicht live eingespielt**); echte Tests übers Internet/Handy stehen aus. Nur STUN (kein TURN) – in Schulnetz/Mobilfunk kann die Verbindung scheitern |
+| 10. Sprachkanäle (Live-Sprachchat wie bei Discord): Admin legt einen Sprachkanal an (Schalter „Sprachkanal“), Beitreten per Klick, WebRTC direkt zwischen den Geräten (bis 8 Personen, nichts wird aufgenommen), Teilnehmer unter dem Kanal, Sprechring, Stumm/Taub, Lautstärke je Person, Leiste „Verbunden“ in jeder Ansicht, Moderation (stummschalten, aus dem Raum entfernen), **Bildschirm teilen** (nur Desktop-Browser, eine Person gleichzeitig, Vollbild-Ansicht), Lebenszeichen gegen „Geister“ in der Teilnehmerliste | ⏳ Code + Tests fertig (Migration `0020`, **noch nicht live eingespielt**); echte Tests übers Internet/Handy stehen aus. Nur STUN (kein TURN) – in Schulnetz/Mobilfunk kann die Verbindung scheitern |
 
 ## Bedienung
 
@@ -73,7 +73,7 @@ node tests/e2e/lesen.mjs                                # Lesebestätigungen
 node tests/e2e/theme.mjs                                # Schulplaner-Knopf, Modus und Farb-Theme, Zocken-Punkt
 node tests/e2e/profil.mjs                               # Profilbild, Spiel-Anzeige, Menü-Griff, Antworten in Ankündigungen
 node tests/e2e/sprache.mjs                              # Sprachnachrichten (Chromium mit Fake-Mikrofon)
-node tests/e2e/sprachraum.mjs                           # Sprachkanäle: echte WebRTC-Verbindung zwischen mehreren Browsern, Moderation
+node tests/e2e/sprachraum.mjs                           # Sprachkanäle: echte WebRTC-Verbindung zwischen mehreren Browsern, Moderation, Bildschirm teilen, Geister, kein „null/false“ als Text
 ```
 
 Braucht nur PostgreSQL (`initdb`, `pg_ctl`, `psql`). Die Tests laufen gegen eine kleine

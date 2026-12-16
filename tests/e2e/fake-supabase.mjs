@@ -733,3 +733,6 @@ function voiceEntfernen(topic, key) {
   st.delete(key);
   for (const v of hub.verbindungen) v.praesenzSenden(topic, 'presence_diff', { joins: {}, leaves: { [key]: { metas } } });
 }
+
+// Für Tests: einen „Geist“ in die Presence setzen (Eintrag ohne Lebenszeichen, wie nach einer abgestürzten Seite)
+hub.geist = (topic, key, meta = {}) => voiceSetzen(topic, key, meta);
