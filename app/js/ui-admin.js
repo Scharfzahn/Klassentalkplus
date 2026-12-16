@@ -166,7 +166,7 @@ export function verwaltungOeffnen({ person = null } = {}) {
           el('span', { class: 'kanal__symbol', 'aria-hidden': 'true', style: { '--ton': kanalTon(k) } }, [kanalIcon(k)]),
           el('span', { class: 'verw-zeile__text' }, [
             el('strong', { text: k.name }),
-            el('small', { text: `Sehen: ${ROLLEN_NAME[k.min_read_role]} · Schreiben: ${ROLLEN_NAME[k.min_write_role]}` }),
+            el('small', { text: `${k.kind === 'voice' ? 'Sprachkanal · ' : ''}Sehen: ${ROLLEN_NAME[k.min_read_role]} · ${k.kind === 'voice' ? 'Sprechen' : 'Schreiben'}: ${ROLLEN_NAME[k.min_write_role]}` }),
           ]),
         ]),
         el('div', { class: 'verw-pfeile' }, [
@@ -191,6 +191,8 @@ export function verwaltungOeffnen({ person = null } = {}) {
     const thema = el('input', { class: 'feld', id: 'verw-thema', maxlength: 200, autocomplete: 'off', value: alt?.topic ?? '' });
     const ankuendigung = el('input', { class: 'schalter', type: 'checkbox', role: 'switch', id: 'verw-ankuendigung' });
     ankuendigung.checked = !!alt?.is_announcement;
+    const sprachSchalter = el('input', { class: 'schalter', type: 'checkbox', role: 'switch', id: 'verw-sprache', disabled: !!alt });
+    sprachSchalter.checked = alt?.kind === 'voice';
     const optionen = (von = 'member') => chat.ROLLEN.filter((r) => chat.RANG[r] >= chat.RANG[von]).map((r) => el('option', { value: r, text: ROLLEN_NAME[r] }));
     const lesen = el('select', { class: 'feld', id: 'verw-lesen' }, optionen());
     const schreiben = el('select', { class: 'feld', id: 'verw-schreiben' }, optionen());
@@ -202,10 +204,23 @@ export function verwaltungOeffnen({ person = null } = {}) {
     schreibenAufbauen(alt?.min_write_role ?? 'member');
     lesen.addEventListener('change', () => schreibenAufbauen(schreiben.value));
     ankuendigung.addEventListener('change', () => { if (ankuendigung.checked && schreiben.value === 'member') schreibenAufbauen('admin'); });
+    const schreibenLabel = el('label', { for: 'verw-schreiben', class: 'verw-label' });
+    const ankuendigungZeile = el('label', { class: 'schalter-zeile', for: 'verw-ankuendigung' }, [
+      el('span', { class: 'verw-zeile__text' }, [el('strong', { text: 'Ankündigungskanal' }), el('small', { text: 'Für wichtige Mitteilungen, mit Lesebestätigung pro Nachricht.' })]),
+      ankuendigung,
+    ]);
+    const artAnzeigen = () => {
+      const ton = sprachSchalter.checked;
+      if (ton) ankuendigung.checked = false;
+      ankuendigungZeile.hidden = ton;
+      schreibenLabel.textContent = ton ? 'Sprechen und Beitreten ab' : 'Schreiben darf ab';
+    };
+    sprachSchalter.addEventListener('change', artAnzeigen);
+    artAnzeigen();
 
     const meldung = el('div', { class: 'meldung meldung--fehler', role: 'alert', hidden: true });
     const speichern = el('button', { class: 'btn btn--primaer btn--voll', type: 'submit', text: alt ? 'Speichern' : 'Kanal anlegen' });
-    const felder = () => ({ name: name.value, topic: thema.value, is_announcement: ankuendigung.checked, min_read_role: lesen.value, min_write_role: schreiben.value });
+    const felder = () => ({ name: name.value, topic: thema.value, is_announcement: ankuendigung.checked, min_read_role: lesen.value, min_write_role: schreiben.value, sprache: sprachSchalter.checked });
 
     const form = el('form', { class: 'verw-form', novalidate: true, onsubmit: async (e) => {
       e.preventDefault();
@@ -226,12 +241,13 @@ export function verwaltungOeffnen({ person = null } = {}) {
       el('label', { for: 'verw-name', class: 'verw-label', text: 'Name' }), name,
       el('p', { class: 'verw-hilfe', text: 'Klein geschrieben, ohne Leerzeichen (z. B. mathe-hausaufgaben).' }),
       el('label', { for: 'verw-thema', class: 'verw-label', text: 'Thema (optional)' }), thema,
-      el('label', { class: 'schalter-zeile', for: 'verw-ankuendigung' }, [
-        el('span', { class: 'verw-zeile__text' }, [el('strong', { text: 'Ankündigungskanal' }), el('small', { text: 'Für wichtige Mitteilungen, mit Lesebestätigung pro Nachricht.' })]),
-        ankuendigung,
+      el('label', { class: 'schalter-zeile', for: 'verw-sprache' }, [
+        el('span', { class: 'verw-zeile__text' }, [el('strong', { text: 'Sprachkanal' }), el('small', { text: alt ? 'Die Art lässt sich nach dem Anlegen nicht ändern.' : 'Zum Live-Sprechen statt Schreiben (ohne Aufnahme).' })]),
+        sprachSchalter,
       ]),
+      ankuendigungZeile,
       el('label', { for: 'verw-lesen', class: 'verw-label', text: 'Sehen darf ab' }), lesen,
-      el('label', { for: 'verw-schreiben', class: 'verw-label', text: 'Schreiben darf ab' }), schreiben,
+      schreibenLabel, schreiben,
       meldung, speichern,
       alt && el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', text: 'Kanal löschen …', onclick: () => loeschen(alt) }),
     ]);

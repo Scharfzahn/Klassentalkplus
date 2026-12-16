@@ -7,7 +7,9 @@ import { botAufrufen, eventAufrufen, sb, vorschauAufrufen } from './auth.js';
 export const SEITE = 50;
 export const MAX_LAENGE = 4000;
 const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_name, attachment_mime, attachment_size, duration_ms, waveform, sticker_id, payload, tally';
-const KANAL = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
+const KANAL_ALT = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
+const KANAL = `${KANAL_ALT}, kind`; // Migration 0020: Sprachkanäle (kind = 'voice')
+let kanalSpalten = KANAL;
 const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
 const PERSON_MITTE = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
 const PERSON_NEU = `${PERSON_MITTE}, bio`; // Migration 0012: Bio
@@ -105,7 +107,7 @@ function kanalFelder(f) {
   const topic = (f.topic ?? '').trim();
   if (topic.length > 200) throw new Error('Das Thema darf höchstens 200 Zeichen haben.');
   if (RANG[f.min_write_role] < RANG[f.min_read_role]) throw new Error('Schreiben darf nicht für mehr Leute offen sein als Lesen.');
-  return { name, topic: topic || null, is_announcement: !!f.is_announcement, min_read_role: f.min_read_role, min_write_role: f.min_write_role };
+  return { name, topic: topic || null, is_announcement: !!f.is_announcement && !f.sprache, min_read_role: f.min_read_role, min_write_role: f.min_write_role };
 }
 const kanalFehler = (e, fallback) => (e?.code === '23505' ? 'Diesen Kanalnamen gibt es schon.'
   : e?.code === '23514' ? 'Die Angaben sind nicht erlaubt.' : fehlerText(e, fallback));
@@ -115,7 +117,7 @@ export async function kanalAnlegen(felder) {
   const position = Math.max(0, ...state.kanaele.map((k) => k.position)) + 1;
   // Bewusst ohne .select(): "insert … returning" prüft die Leseregel schon mitten im Einfügen, wo die neue Zeile
   // für die Regel noch unsichtbar ist – das scheiterte sonst auch bei Admins mit "Das darfst du hier nicht".
-  const { error } = await sb.from('channels').insert({ ...f, position });
+  const { error } = await sb.from('channels').insert({ ...f, position, ...(felder.sprache ? { kind: 'voice' } : {}) });
   if (error) throw new Error(kanalFehler(error, 'Kanal anlegen hat nicht geklappt.'));
   await ladeKanaele();
   return state.kanaele.find((k) => k.name === f.name) ?? null;
@@ -321,7 +323,11 @@ export async function bioSetzen(text) {
 }
 
 export async function ladeKanaele() {
-  const { data, error } = await sb.from('channels').select(KANAL).order('position').order('name');
+  let { data, error } = await sb.from('channels').select(kanalSpalten).order('position').order('name');
+  if (error && kanalSpalten === KANAL) { // Datenbank ohne Migration 0020: ohne Sprachkanäle weiter
+    kanalSpalten = KANAL_ALT;
+    ({ data, error } = await sb.from('channels').select(kanalSpalten).order('position').order('name'));
+  }
   if (error) throw new Error('Kanäle konnten nicht geladen werden.');
   state.kanaele = data;
   melden('kanaele');

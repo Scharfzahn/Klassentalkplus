@@ -873,3 +873,70 @@ select.feld { appearance: auto; }
 
 .aura-hinweis { display: inline-flex; align-items: center; gap: 3px; margin-top: 3px; font-size: .78rem; font-weight: 700; color: var(--ok); }
 .aura-hinweis .ico { width: 1em; height: 1em; }
+
+/* ---------- Sprachkanäle (Schritt 10) ---------- */
+.sprachraum-audio { position: fixed; width: 0; height: 0; overflow: hidden; }
+
+/* Leiste „Verbunden: #Kanal“ – bleibt in jeder Ansicht oben stehen, solange man im Raum ist */
+.huelle-chat--voice { padding-top: calc(48px + env(safe-area-inset-top, 0px)); --sicher-oben: 0px; }
+.huelle-chat--voice .haupt { top: calc(48px + env(safe-area-inset-top, 0px)); }
+@media (min-width: 860px) { .huelle-chat--voice .haupt { top: auto; } }
+.voice-leiste {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 20; height: calc(48px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 8px 0 14px; display: flex; align-items: center; gap: 10px;
+  background: color-mix(in srgb, var(--ok) 20%, var(--seite)); border-bottom: 1px solid var(--linie); color: var(--text);
+  animation: absenken-voice .25s var(--ease) both;
+}
+@keyframes absenken-voice { from { transform: translateY(-100%); } to { transform: none; } }
+.voice-leiste__punkt { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); animation: pulsieren 2s ease-in-out infinite; }
+.voice-leiste--verbindet .voice-leiste__punkt { background: var(--orange); }
+.voice-leiste__text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; color: inherit; text-decoration: none; line-height: 1.2; }
+.voice-leiste__text strong { font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voice-leiste__text small { font-size: .75rem; color: var(--text-2); }
+.voice-leiste__knoepfe { display: flex; gap: 2px; }
+.voice-leiste__knopf { width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--text); display: grid; place-items: center; font-size: 1.25rem; cursor: pointer; transition: background .15s, transform .12s var(--ease); }
+.voice-leiste__knopf:hover { background: var(--aktiv); }
+.voice-leiste__knopf:active { transform: scale(.92); }
+.voice-leiste__knopf[disabled] { opacity: .5; pointer-events: none; }
+.voice-leiste__knopf--an { color: var(--fehler); background: color-mix(in srgb, var(--fehler) 14%, transparent); }
+.voice-leiste__knopf--aus { background: var(--fehler); color: #fff; }
+.voice-leiste__knopf--aus:hover { background: color-mix(in srgb, var(--fehler) 85%, #000); }
+
+/* Teilnehmer unter dem Sprachkanal in der Seitenleiste */
+.kanal__sprecher { list-style: none; margin: 0 0 6px; padding: 0 0 0 40px; display: flex; flex-direction: column; gap: 2px; }
+.sprecher { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: .88rem; color: var(--text-2); animation: aufsteigen .25s var(--ease) both; }
+.sprecher__avatar { --groesse: 22px; font-size: .6rem; transition: box-shadow .12s; }
+.sprecher--spricht .sprecher__avatar { box-shadow: 0 0 0 2px var(--ok); }
+.sprecher--spricht { color: var(--text); }
+.sprecher__name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sprecher__symbol { flex: none; display: grid; color: var(--fehler); }
+.sprecher__symbol .ico { width: 1.05em; height: 1.05em; }
+
+/* Sprachraum-Ansicht */
+.sprachraum__inhalt { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 20px 16px calc(28px + var(--sicher-unten)); overscroll-behavior: contain; }
+.sprachraum__karten { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 760px; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
+.sprachraum__leer { margin: 24px 0 0; color: var(--text-2); text-align: center; }
+.sprachraum__fehler { width: 100%; max-width: 520px; }
+.raumkarte { animation: poppen .28s var(--ease-spring) both; }
+.raumkarte__knopf { box-shadow: inset 0 0 0 1px var(--linie); position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 8px 12px; border: 0; border-radius: 14px; background: var(--flaeche); color: var(--text); font: inherit; cursor: pointer; transition: transform .15s var(--ease-spring), background .15s; }
+.raumkarte__knopf:hover { background: color-mix(in srgb, var(--text) 6%, var(--flaeche)); }
+.raumkarte__knopf:active { transform: scale(.97); }
+.raumkarte__avatar { --groesse: 72px; transition: box-shadow .14s; }
+.raumkarte--spricht .raumkarte__avatar { box-shadow: 0 0 0 4px var(--ok), 0 0 18px color-mix(in srgb, var(--ok) 55%, transparent); }
+.raumkarte--stumm .raumkarte__avatar { opacity: .75; }
+.raumkarte__name { max-width: 100%; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.raumkarte__symbol { position: absolute; top: 10px; right: 12px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--fehler); color: #fff; font-size: .95rem; }
+.raumkarte__symbol .ico { width: 1em; height: 1em; }
+.raumkarte__zustand { font-size: .75rem; color: var(--text-2); }
+.sprachraum__steuerung { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 14px; }
+.sprachraum__beitreten { min-width: 220px; }
+.sprach-knopf { width: 84px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: .78rem; cursor: pointer; }
+.sprach-knopf .ico { box-sizing: content-box; width: 1.5rem; height: 1.5rem; padding: 15px; border-radius: 50%; background: var(--flaeche-2); transition: background .15s, color .15s, transform .12s var(--ease); }
+.sprach-knopf:hover .ico { background: color-mix(in srgb, var(--text) 10%, var(--flaeche-2)); }
+.sprach-knopf:active .ico { transform: scale(.92); }
+.sprach-knopf--an .ico, .sprach-knopf--gefahr .ico { background: var(--fehler); color: #fff; }
+.sprach-knopf[disabled] { opacity: .5; pointer-events: none; }
+.sprachraum__hinweise { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 6px; text-align: center; }
+.sprachraum__steuerung .hinweis { flex-basis: 100%; text-align: center; }
+.bereich { width: 100%; min-height: 44px; accent-color: var(--primaer); }
+@media (prefers-reduced-motion: reduce) { .voice-leiste__punkt { animation: none; } }

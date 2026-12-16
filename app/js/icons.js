@@ -37,6 +37,11 @@ const FORMEN = {
   play: [['path', { d: 'M8 5.6v12.8a1 1 0 0 0 1.5.9l10.2-6.4a1 1 0 0 0 0-1.8L9.5 4.7A1 1 0 0 0 8 5.6z' }, 'voll']],
   pause: [['rect', { x: 6, y: 5, width: 4, height: 14, rx: 1.4 }, 'voll'], ['rect', { x: 14, y: 5, width: 4, height: 14, rx: 1.4 }, 'voll']],
   aufnahme: [['circle', { cx: 12, cy: 12, r: 6.5 }, 'voll']],
+  lautsprecher: [['path', { d: 'M4 9.5v5h3.5l4.5 4v-13l-4.5 4z' }, 'duo'], ['path', { d: 'M15.6 9.2a3.8 3.8 0 0 1 0 5.6M18.2 6.6a7.5 7.5 0 0 1 0 10.8' }]],
+  mikroAus: [['rect', { x: 8.5, y: 3, width: 7, height: 12.5, rx: 3.5 }, 'duo'], ['path', { d: 'M5 11.5a7 7 0 0 0 14 0M12 18.5V21M8.5 21h7M4 4l16 16' }]],
+  kopfhoerer: [['path', { d: 'M4 15v-3a8 8 0 0 1 16 0v3' }], ['rect', { x: 3, y: 14, width: 4.5, height: 6.5, rx: 2 }, 'duo'], ['rect', { x: 16.5, y: 14, width: 4.5, height: 6.5, rx: 2 }, 'duo']],
+  kopfhoererAus: [['path', { d: 'M4 15v-3a8 8 0 0 1 12-6.9M20 12v3' }], ['rect', { x: 3, y: 14, width: 4.5, height: 6.5, rx: 2 }, 'duo'], ['rect', { x: 16.5, y: 14, width: 4.5, height: 6.5, rx: 2 }, 'duo'], ['path', { d: 'M4 4l16 16' }]],
+  auflegen: [['path', { d: 'M3 14.2c4.2-3.8 13.8-3.8 18 0l-1.5 2.8a1 1 0 0 1-1.3.5l-2.8-1.2a1 1 0 0 1-.6-1v-1.5a11.5 11.5 0 0 0-5.6 0V15a1 1 0 0 1-.6 1L5.8 17.3a1 1 0 0 1-1.3-.5z' }, 'duo']],
   raute: [['path', { d: 'M5 9h15M4 15h15M10.2 3.5 8.4 20.5M16.2 3.5l-1.8 17' }]],
   einstellungen: [['path', { d: 'M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20' }], ['circle', { cx: 15, cy: 7, r: 2.5 }], ['circle', { cx: 9, cy: 17, r: 2.5 }]],
   kamera: [['path', { d: 'M4 9a2.5 2.5 0 0 1 2.5-2.5H8L9.3 4.5h5.4L16 6.5h1.5A2.5 2.5 0 0 1 20 9v7.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z' }, 'duo'], ['circle', { cx: 12, cy: 12.6, r: 3.3 }]],
@@ -76,8 +81,8 @@ export function icon(name, { klasse = '' } = {}) {
   return svg;
 }
 
-/** Symbol eines Kanals: Megafon für Ankündigungen, sonst eine Raute (#). */
-export const kanalIcon = (k, opt) => icon(k.is_announcement ? 'megafon' : 'raute', opt);
+/** Symbol eines Kanals: Lautsprecher für Sprachkanäle, Megafon für Ankündigungen, sonst eine Raute (#). */
+export const kanalIcon = (k, opt) => icon(k.kind === 'voice' ? 'lautsprecher' : k.is_announcement ? 'megafon' : 'raute', opt);
 
 /** Kanäle sind einheitlich neutral (wie in Discord): die Farbe kommt aus dem Stil, nicht pro Kanal. */
 export const kanalTon = () => 'var(--text-2)';

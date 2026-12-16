@@ -8,7 +8,7 @@ und sag nach jedem Schritt kurz: was fertig ist und was Noah selbst tun muss. No
 2. `README.md` (Stand-Tabelle) und `docs/schema.md`.
 3. Den passenden Auftrag unter `docs/prompts/`:
    * `schritt-9-uebergabe.md` – Stand und Auftrag zu Schritt 9 (9a, 9b, 9c, 9e fertig; offen: 9d Push) samt aktueller Dauer-Erlaubnisse von Noah.
-   * `schritt-10-sprachchat.md` – Sprachchat (Live-Sprachkanäle mit WebRTC). Planung, noch nichts gebaut. Nächste freie Migration: `0020` (Stand beim Schreiben; mit `ls supabase/migrations` prüfen).
+   * `schritt-10-sprachchat.md` – Sprachchat (Live-Sprachkanäle mit WebRTC). Umgesetzt (Code + Tests), Migration `0020` noch nicht live eingespielt. Nächste freie Migration: `0021` (Stand beim Schreiben; mit `ls supabase/migrations` prüfen).
 
 ## Harte Regeln
 * Keine PRs, kein Force-Push. **Nichts an der Live-Supabase** (Migrationen, Edge Functions, Secrets) ohne vorherige Rückfrage mit konkretem „Ja“.

@@ -863,5 +863,86 @@ do $$ begin
   delete from public.badges where key = 'farbe_test';
 end $$;
 
+\echo == Sprachkanäle (Migration 0020)
+do $$
+declare v uuid; vm uuid; t text;
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; M uuid := 'a0000000-0000-0000-0000-000000000002';
+  B uuid := 'a0000000-0000-0000-0000-000000000005'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+begin
+  -- Berta (…03) ist weiter oben gelöscht worden: Dora (…05) ist ein neues Mitglied
+  insert into auth.users (id, email) values (B, 'd@x');
+  insert into public.profiles (id, sp_id, display_name, role) values (B, 'sp5', 'Dora', 'member');
+  perform t.login(B);
+  perform t.fails('Mitglied darf keinen Sprachkanal anlegen', 'insert into public.channels (name, kind) values (''sprech'', ''voice'')', 'row-level security');
+  perform t.login(A);
+  insert into public.channels (name, kind, position) values ('sprechzimmer', 'voice', 20);
+  insert into public.channels (name, kind, min_read_role, min_write_role, position) values ('mod-runde', 'voice', 'moderator', 'moderator', 21);
+  perform t.fails('Sprachkanal kann keine Ankündigung sein', 'insert into public.channels (name, kind, is_announcement) values (''x'', ''voice'', true)', 'check');
+  perform t.fails('Art ist nach dem Anlegen fest', 'update public.channels set kind = ''text'' where name = ''sprechzimmer''', 'nicht ändern');
+  select id into v from public.channels where name = 'sprechzimmer';
+  select id into vm from public.channels where name = 'mod-runde';
+  perform t.fails('Admin schreibt keinen Text in Sprachkanal', format('insert into public.messages (channel_id, body) values (%L, ''x'')', v), 'keine Nachrichten');
+  perform t.service();
+  perform t.fails('Auch Bots nicht', format('insert into public.messages (channel_id, kind, body, bot_slug) values (%L, ''bot'', ''x'', ''hilfe'')', v), 'keine Nachrichten');
+  perform t.root();
+
+  -- Echtzeit-Zugriff: Presence/Broadcast auf voice:<id> (geprüft wird die Regel, nicht der Realtime-Server)
+  t := 'voice:' || v;
+  perform set_config('realtime.topic', t, false);
+  perform t.login(B);
+  insert into realtime.messages (topic, extension) values (t, 'presence');
+  perform t.eq('Mitglied darf im Sprachkanal beitreten (presence)', (select count(*) from realtime.messages where topic = t), 1::bigint);
+  insert into realtime.messages (topic, extension) values (t, 'broadcast');
+  perform t.fails('Fremde Erweiterung nicht erlaubt', format('insert into realtime.messages (topic, extension) values (%L, ''x'')', t), 'row-level security');
+  perform set_config('realtime.topic', 'voice:' || vm, false);
+  perform t.fails('Mitglied darf nicht in den Mod-Raum', format('insert into realtime.messages (topic, extension) values (%L, ''presence'')', 'voice:' || vm), 'row-level security');
+  perform t.eq('Mitglied sieht im Mod-Raum nichts', (select count(*) from realtime.messages where topic = 'voice:' || vm), 0::bigint);
+  perform set_config('realtime.topic', 'voice:' || (select id from public.channels where name = 'allgemein'), false);
+  perform t.fails('Text-Kanal ist kein Sprachraum', format('insert into realtime.messages (topic, extension) values (%L, ''presence'')', 'voice:' || (select id from public.channels where name = 'allgemein')), 'row-level security');
+  perform set_config('realtime.topic', 'voice:nonsense', false);
+  perform t.fails('Ungültiges Thema', 'insert into realtime.messages (topic, extension) values (''voice:nonsense'', ''presence'')', 'row-level security');
+  perform set_config('realtime.topic', 'voice:' || vm, false);
+  perform t.login(M);
+  insert into realtime.messages (topic, extension) values ('voice:' || vm, 'presence');
+  perform t.eq('Moderation darf in den Mod-Raum', (select count(*) from realtime.messages where topic = 'voice:' || vm), 1::bigint);
+
+  -- Stummgeschaltete Personen (Schritt 4) dürfen nicht beitreten (= sprechen)
+  perform t.login(A);
+  perform public.set_mute(C, now() + interval '1 hour');
+  perform set_config('realtime.topic', t, false);
+  perform t.login(C);
+  perform t.fails('Stummgeschaltete Person darf nicht beitreten', format('insert into realtime.messages (topic, extension) values (%L, ''presence'')', t), 'row-level security');
+  perform t.eq('… sieht aber, wer im Raum ist', (select count(*) from realtime.messages where topic = t), 2::bigint);
+  perform t.login(A);
+  perform public.set_mute(C, null);
+
+  -- Moderation: stumm / raus
+  perform t.login(B);
+  perform t.fails('Mitglied darf nicht moderieren', format('select public.voice_moderieren(%L, %L, ''raus'', 5)', v, C), 'Nur Moderation');
+  perform t.login(M);
+  perform t.fails('Moderation nicht gegen Admin', format('select public.voice_moderieren(%L, %L, ''raus'', 5)', v, A), 'lässt sich nicht');
+  perform t.fails('Nicht gegen sich selbst', format('select public.voice_moderieren(%L, %L, ''stumm'', 5)', v, M), 'lässt sich nicht');
+  perform t.fails('Nur Sprachkanäle', format('select public.voice_moderieren(%L, %L, ''raus'', 5)', (select id from public.channels where name = 'allgemein'), C), 'nicht gefunden');
+  perform t.fails('Dauer begrenzt', format('select public.voice_moderieren(%L, %L, ''raus'', 61)', v, C), 'Dauer');
+  perform public.voice_moderieren(v, C, 'raus', 5);
+  perform public.voice_moderieren(v, B, 'stumm', 10);
+  perform t.eq('Sperren sind gespeichert (stumm + raus)', (select count(*) from public.voice_sperren where channel_id = v), 2::bigint);
+  perform t.login(C);
+  perform t.eq('Auch Mitglieder sehen die Sperren (damit alle sie durchsetzen)', (select count(*) from public.voice_sperren where channel_id = v), 2::bigint);
+  perform t.fails('Mitglied schreibt keine Sperre', format('insert into public.voice_sperren (channel_id, user_id, art, bis) values (%L, %L, ''raus'', now())', v, B), 'permission denied');
+  perform t.fails('Entfernte Person kann nicht mehr beitreten', format('insert into realtime.messages (topic, extension) values (%L, ''presence'')', t), 'row-level security');
+  perform t.login(M);
+  perform public.voice_moderieren(v, C, 'raus', 0);
+  perform t.login(C);
+  insert into realtime.messages (topic, extension) values (t, 'presence');
+  perform t.eq('Nach dem Aufheben darf sie wieder rein', (select count(*) from realtime.messages where topic = t and extension = 'presence'), 2::bigint);
+  perform t.root();
+  delete from public.voice_sperren;
+  delete from public.channels where kind = 'voice';
+  delete from realtime.messages;
+  delete from auth.users where id = B;
+  perform t.eq('Aufgeräumt: keine Sprachkanäle mehr', (select count(*) from public.channels where kind = 'voice'), 0::bigint);
+end $$;
+
 \echo
 \echo ALLE TESTS BESTANDEN

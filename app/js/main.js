@@ -6,6 +6,7 @@ import { append, el, haptik, leeren, toast } from './util.js';
 import * as chat from './chat.js';
 import * as lesen from './lesen.js';
 import * as sprache from './sprache.js';
+import * as sprachraum from './sprachraum.js';
 import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
 import { lesenSchalter } from './ui-lesen.js';
@@ -108,6 +109,7 @@ function chatBeenden() {
   status.stoppen();
   lesen.stoppen();
   sprache.linksVergessen();
+  sprachraum.stoppen();
   chat.stoppen();
 }
 
@@ -136,6 +138,7 @@ async function hauptAnsichtBauen(userId) {
   zeige(huelle);
   status.starten(userId);
   lesen.starten();
+  sprachraum.starten();
   chatUi = chatStarten(huelle, { beiKonto: () => kontoBlatt() });
 }
 

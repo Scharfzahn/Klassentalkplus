@@ -6,6 +6,12 @@ import { randomUUID } from 'node:crypto';
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
 
+// Gemeinsame Welt für mehrere Browser (Sprachkanäle, Schritt 10): Presence und Broadcast der privaten Kanäle `realtime:voice:<id>`
+// laufen über alle Backends (= alle angemeldeten Personen im Test), ebenso die Sperren der Moderation (Tabelle voice_sperren).
+export const hub = { verbindungen: new Set(), praesenz: new Map(), sperren: [] };
+const VOICE = 'realtime:voice:';
+const RANG = { member: 1, moderator: 2, admin: 3 };
+
 export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehler = null }) {
   const b = {
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [], badge: [] },
@@ -550,6 +556,28 @@ export async function installieren(ctx, sbHost, b) {
         return antwort(ziele.map((z) => spalten(z, auswahl)));
       }
     }
+    if (u.pathname === '/rest/v1/voice_sperren' && req.method() === 'GET') {
+      const sichtbar = hub.sperren.filter((z) => { const k = b.kanaele.find((c) => c.id === z.channel_id); return k && RANG[b.ich.role] >= RANG[k.min_read_role]; });
+      return antwort(filtern(sichtbar, u.searchParams).map((z) => spalten(z, auswahl)));
+    }
+    if (u.pathname === '/rest/v1/rpc/voice_moderieren') {
+      const { kanal, ziel, sperre, minuten } = req.postDataJSON();
+      b.aufrufe.voiceModeriert = [...(b.aufrufe.voiceModeriert ?? []), { kanal, ziel, sperre, minuten }];
+      const k = b.kanaele.find((c) => c.id === kanal);
+      const z = b.leute.find((p) => p.id === ziel);
+      if (RANG[b.ich.role] < RANG.moderator) return json(403, { code: '42501', message: 'Nur Moderation darf im Sprachkanal stummschalten oder entfernen.' });
+      if (!k || k.kind !== 'voice') return json(404, { code: 'P0002', message: 'Sprachkanal nicht gefunden.' });
+      if (!z || z.id === b.ich.id || RANG[z.role] >= RANG[b.ich.role]) return json(403, { code: '42501', message: 'Diese Person lässt sich nicht stummschalten oder entfernen.' });
+      const alt = hub.sperren.find((x) => x.channel_id === kanal && x.user_id === ziel && x.art === sperre);
+      if (minuten === 0) {
+        if (alt) { hub.sperren.splice(hub.sperren.indexOf(alt), 1); for (const s of hub.verbindungen) s.senden('voice_sperren', 'DELETE', null, { channel_id: kanal, user_id: ziel, art: sperre }); }
+      } else {
+        const neu = { channel_id: kanal, user_id: ziel, art: sperre, bis: new Date(Date.now() + minuten * 60_000).toISOString(), von: b.ich.id };
+        if (alt) Object.assign(alt, neu); else hub.sperren.push(neu);
+        for (const s of hub.verbindungen) s.senden('voice_sperren', alt ? 'UPDATE' : 'INSERT', neu);
+      }
+      return route.fulfill({ status: 204, headers: cors });
+    }
     if (u.pathname === '/rest/v1/rpc/unread_counts') return json(200, Object.entries(b.ungelesen).map(([channel_id, unread]) => ({ channel_id, unread })));
     if (u.pathname === '/rest/v1/rpc/mark_read') {
       const a = req.postDataJSON();
@@ -614,9 +642,12 @@ export async function installieren(ctx, sbHost, b) {
     };
     verbindung.schliessen = () => ws.close({ code: 1011, reason: 'Test: Verbindung gekappt' });
     b.sockets.add(verbindung);
+    hub.verbindungen.add(verbindung);
+    verbindung.b = b;
     ws.onClose(() => {
       b.sockets.delete(verbindung);
-      for (const k of verbindung.kanaele.values()) for (const key of k.getrackt) b.praesenzEntfernen(k.topic, key);
+      hub.verbindungen.delete(verbindung);
+      for (const k of verbindung.kanaele.values()) for (const key of k.getrackt) { if (k.topic.startsWith(VOICE)) voiceEntfernen(k.topic, key); else b.praesenzEntfernen(k.topic, key); }
     });
     ws.onMessage((roh) => {
       let teile;
@@ -631,6 +662,13 @@ export async function installieren(ctx, sbHost, b) {
       const [joinRef, ref, topic, event, payload] = teile;
       const antworte = (response = {}) => sende(joinRef, ref, topic, 'phx_reply', { status: 'ok', response });
       if (event === 'phx_join') {
+        if (topic.startsWith(VOICE)) { // privater Kanal: Leseregel prüfen (wie realtime.messages-Regel voice_lesen)
+          const k = b.kanaele.find((c) => c.id === topic.slice(VOICE.length));
+          b.aufrufe.voiceBeitritt = [...(b.aufrufe.voiceBeitritt ?? []), { topic, privat: payload?.config?.private === true }];
+          if (payload?.config?.private !== true || !k || k.kind !== 'voice' || RANG[b.ich.role] < RANG[k.min_read_role]) {
+            return sende(joinRef, ref, topic, 'phx_reply', { status: 'error', response: { reason: 'Unauthorized: You do not have permissions to read from this Channel topic' } });
+          }
+        }
         const aenderungen = payload?.config?.postgres_changes ?? [];
         const liste = aenderungen.map((c, i) => ({ id: 1000 + i, event: c.event, schema: c.schema, table: c.table }));
         const presence = payload?.config?.presence ?? {};
@@ -638,26 +676,60 @@ export async function installieren(ctx, sbHost, b) {
         verbindung.kanaele.set(topic, kanal);
         antworte({ postgres_changes: liste });
         if (kanal.praesenz) {
-          const st = b.praesenz.get(topic) ?? new Map();
+          const st = (topic.startsWith(VOICE) ? hub.praesenz : b.praesenz).get(topic) ?? new Map();
           sende(joinRef, null, topic, 'presence_state', Object.fromEntries(st));
         }
       } else if (event === 'presence') {
         const k = verbindung.kanaele.get(topic);
         const art = payload?.event;
         b.aufrufe.track.push({ topic, art, payload: payload?.payload ?? null });
-        if (k?.schluessel) {
+        if (k?.schluessel && topic.startsWith(VOICE)) {
+          const kanalId = topic.slice(VOICE.length);
+          const kn = b.kanaele.find((c) => c.id === kanalId);
+          const gesperrt = hub.sperren.some((z) => z.channel_id === kanalId && z.user_id === b.ich.id && z.art === 'raus' && z.bis > new Date().toISOString());
+          const stumm = b.ich.muted_until && b.ich.muted_until > new Date().toISOString();
+          if (art === 'track') {
+            if (!kn || RANG[b.ich.role] < RANG[kn.min_write_role] || stumm || gesperrt) (b.aufrufe.verweigert ??= []).push({ topic, grund: gesperrt ? 'raus' : stumm ? 'stumm' : 'rolle' });
+            else { k.getrackt.add(k.schluessel); voiceSetzen(topic, k.schluessel, payload.payload ?? {}); }
+          } else if (art === 'untrack') { k.getrackt.delete(k.schluessel); voiceEntfernen(topic, k.schluessel); }
+        } else if (k?.schluessel) {
           if (art === 'track') { k.getrackt.add(k.schluessel); b.praesenzSetzen(topic, k.schluessel, payload.payload ?? {}); }
           else if (art === 'untrack') { k.getrackt.delete(k.schluessel); b.praesenzEntfernen(topic, k.schluessel); }
         }
         antworte();
       } else if (event === 'phx_leave') {
         const k = verbindung.kanaele.get(topic);
-        for (const key of k?.getrackt ?? []) b.praesenzEntfernen(topic, key);
+        for (const key of k?.getrackt ?? []) { if (topic.startsWith(VOICE)) voiceEntfernen(topic, key); else b.praesenzEntfernen(topic, key); }
         verbindung.kanaele.delete(topic);
         antworte();
       } else if (event === 'broadcast') {
         b.aufrufe.broadcast = [...(b.aufrufe.broadcast ?? []), { topic, event: payload?.event, payload: payload?.payload }];
+        if (topic.startsWith(VOICE)) { // an alle anderen im Kanal weiterreichen (wie Realtime, ohne Rückgabe an den Absender)
+          const kn = b.kanaele.find((c) => c.id === topic.slice(VOICE.length));
+          const stumm = b.ich.muted_until && b.ich.muted_until > new Date().toISOString();
+          const gesperrt = hub.sperren.some((z) => z.channel_id === topic.slice(VOICE.length) && z.user_id === b.ich.id && z.art === 'raus' && z.bis > new Date().toISOString());
+          if (kn && RANG[b.ich.role] >= RANG[kn.min_write_role] && !stumm && !gesperrt) {
+            for (const v of hub.verbindungen) if (v !== verbindung) v.broadcastSenden(topic, payload?.event, payload?.payload);
+          }
+        }
       } else if (event === 'heartbeat' || event === 'access_token') antworte();
     });
   });
+}
+
+// ---- Presence der Sprachkanäle (gemeinsam für alle Backends)
+function voiceSetzen(topic, key, meta) {
+  const st = hub.praesenz.get(topic) ?? new Map();
+  hub.praesenz.set(topic, st);
+  const metas = [{ phx_ref: String(Math.random()).slice(2), ...meta }];
+  const alt = st.get(key);
+  st.set(key, metas);
+  for (const v of hub.verbindungen) v.praesenzSenden(topic, 'presence_diff', { joins: { [key]: { metas } }, leaves: alt ? { [key]: { metas: alt } } : {} });
+}
+function voiceEntfernen(topic, key) {
+  const st = hub.praesenz.get(topic);
+  if (!st?.has(key)) return;
+  const metas = st.get(key);
+  st.delete(key);
+  for (const v of hub.verbindungen) v.praesenzSenden(topic, 'presence_diff', { joins: {}, leaves: { [key]: { metas } } });
 }

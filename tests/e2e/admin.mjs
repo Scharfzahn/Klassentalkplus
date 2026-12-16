@@ -115,7 +115,7 @@ try {
     // bearbeiten: Ankündigung + Rollen
     await v.getByRole('button', { name: 'Kanal hausaufgaben bearbeiten' }).click();
     await v.getByLabel('Thema (optional)').fill('Mathe, Deutsch');
-    await v.getByRole('switch').check();
+    await v.getByRole('switch', { name: /Ankündigungskanal/ }).check();
     assert.equal(await v.getByLabel('Schreiben darf ab').inputValue(), 'admin', 'Ankündigung → schreiben nur Admins');
     await v.getByLabel('Sehen darf ab').selectOption('moderator');
     assert.deepEqual(await v.getByLabel('Schreiben darf ab').locator('option').allInnerTexts(), ['Moderator', 'Admin'], 'Schreiben nie weiter offen als Sehen');

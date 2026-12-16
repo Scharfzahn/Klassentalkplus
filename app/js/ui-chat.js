@@ -19,6 +19,7 @@ import { badgeSymbole, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { anhangEingabe, anhangKnoten } from './ui-dateien.js';
 import { anhangText } from './dateien.js';
 import { angepinntBlatt, halten, klickIstTouch, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
+import { sprachOberflaeche } from './ui-sprachraum.js';
 import { el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
@@ -131,15 +132,18 @@ export function chatStarten(wurzel, { beiKonto }) {
   const spalte = el('aside', { class: 'mitglieder-spalte', 'aria-label': 'Mitglieder' }, [mitglieder.knoten]);
   const huelle = el('div', { class: 'huelle-chat ansicht' }, [seite, haupt, spalte]);
   leeren(wurzel).append(huelle);
+  const sprach = sprachOberflaeche(huelle); // Sprachkanäle: Leiste „Verbunden mit …“, Teilnehmer in der Liste, Sprachraum-Ansicht
 
   let ersteListe = true; // nur beim ersten Zeichnen einblenden (sonst flackert die Liste bei jedem Update)
   function zeichneListe() {
     leeren(listeEl);
-    if (chat.state.kanaele.length) listeEl.append(el('div', { class: 'kanalliste__titel', 'aria-hidden': 'true', text: 'Kanäle' }));
+    const textKanaele = chat.state.kanaele.filter((k) => k.kind !== 'voice');
+    const sprachKanaele = chat.state.kanaele.filter((k) => k.kind === 'voice');
+    if (textKanaele.length) listeEl.append(el('div', { class: 'kanalliste__titel', 'aria-hidden': 'true', text: 'Kanäle' }));
     if (!chat.state.kanaele.length) {
       listeEl.append(el('p', { class: 'leer-hinweis', text: 'Noch keine Kanäle sichtbar.' }));
     }
-    chat.state.kanaele.forEach((k, i) => {
+    const eintrag = (k, i) => {
       const n = chat.state.ungelesen.get(k.id) ?? 0;
       listeEl.append(el('a', {
         class: `kanal${kanal?.id === k.id ? ' kanal--aktiv' : ''}${n ? ' kanal--neu' : ''}${ersteListe ? ' kanal--rein' : ''}`,
@@ -154,7 +158,11 @@ export function chatStarten(wurzel, { beiKonto }) {
         ]),
         n > 0 && el('span', { class: 'plakette', 'aria-label': `${n} ungelesen`, text: n > 99 ? '99+' : String(n) }),
       ]));
-    });
+      if (k.kind === 'voice') listeEl.append(sprach.liste(k.id));
+    };
+    textKanaele.forEach(eintrag);
+    if (sprachKanaele.length) listeEl.append(el('div', { class: 'kanalliste__titel', 'aria-hidden': 'true', text: 'Sprachkanäle' }));
+    sprachKanaele.forEach((k, i) => eintrag(k, textKanaele.length + i));
     ersteListe = false;
     const gesamt = [...chat.state.ungelesen.values()].reduce((a, b) => a + b, 0);
     document.title = gesamt ? `(${gesamt}) ${TITEL}` : TITEL;
@@ -181,6 +189,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     chat.setzeAktiv(k.id);
     huelle.classList.add('huelle-chat--chat');
     zeichneListe();
+    if (k.kind === 'voice') { abbau.push(sprach.ansicht(haupt, k)); return; } // Sprachkanal: kein Verlauf, sondern der Sprachraum
     baueChat(k);
     try {
       await chat.ladeNachrichten(k.id);
@@ -787,6 +796,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       if (kanal) {
         const neu = chat.kanalNachId(kanal.id);
         if (!neu) { toast('Dieser Kanal ist nicht mehr verfügbar.'); location.hash = '#/'; }
+        else if (neu.kind === 'voice' && kanal.kind === 'voice') kanal = neu;
         else { kanal = neu; zeichneKopf(); zeichneEingabe(); }
       }
       zeichneListe();
@@ -827,7 +837,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       if (chat.state.kanaele.length) { history.replaceState(null, '', '#/'); }
     }
     if (breit() && chat.state.kanaele.length) {
-      const erster = chat.state.kanaele.find((k) => k.name === 'allgemein') ?? chat.state.kanaele[0];
+      const erster = chat.state.kanaele.find((k) => k.name === 'allgemein') ?? chat.state.kanaele.find((k) => k.kind !== 'voice') ?? chat.state.kanaele[0];
       history.replaceState(null, '', `#/k/${encodeURIComponent(erster.name)}`);
       oeffne(erster);
       return;
@@ -859,6 +869,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       removeEventListener('online', zeichneVerbindung);
       removeEventListener('offline', zeichneVerbindung);
       schliesseChat();
+      sprach.ende();
       document.title = TITEL;
     },
   };

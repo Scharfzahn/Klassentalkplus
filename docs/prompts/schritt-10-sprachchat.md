@@ -1,4 +1,11 @@
-# Schritt 10: Sprachchat (Live-Sprachkanäle) – Planung
+# Schritt 10: Sprachchat (Live-Sprachkanäle)
+
+> **Stand:** 10a–10e sind umgesetzt (Code + Tests). Es galten die Standardvorschläge: Mesh (bis 8), erst nur STUN (TURN bei Bedarf nachrüsten), nur Sprache, kein Push-to-Talk (immer an mit Stummschalten).
+> Dateien: `supabase/migrations/0020_sprachkanaele.sql`, `app/js/sprachraum.js` (WebRTC, Presence), `app/js/ui-sprachraum.js` (Oberfläche), `tests/e2e/sprachraum.mjs`.
+> **Offen:** Migration 0020 live einspielen (Auto-Modus hat es blockiert), Test über das Internet/Handy durch Noah, ggf. TURN, Push-to-Talk, Kamera/Bildschirm.
+> Unten steht die ursprüngliche Planung.
+
+# (Planung)
 
 Noah will einen **Sprachchat wie bei Discord**: Man tritt einem Sprachkanal bei und spricht live mit den anderen
 (nicht zu verwechseln mit den aufgezeichneten Sprachnachrichten aus Schritt 6). Noch **nichts gebaut** – dieser Text ist der Plan für einen neuen Chat.
