@@ -15,7 +15,7 @@ Vorher mit Noah klären (Fragen unten), dann 10a–10e einzeln umsetzen, committ
 * **Datenschutz:** nichts aufnehmen, nichts speichern; keine IPs oder Geräte-Kennungen in der Datenbank. Hinweis in der Oberfläche: „Die anderen im Raum sehen deine IP-Adresse (WebRTC)“ bzw. mit TURN-Relay ausblendbar.
 
 ## Teilschritte
-* **10a – Datenmodell und Rechte:** Kanalart „Sprache“ (im Schema prüfen: gibt es `channels.kind` o. ä.? sonst Migration, nächste freie Nummer), Admin legt Sprachkanäle an,
+* **10a – Datenmodell und Rechte:** Kanalart „Sprache“ (im Schema prüfen: gibt es `channels.kind` o. ä.? sonst Migration, nächste freie Nummer, derzeit `0020`; die Dauer-Erlaubnis für Migrationen steht in `schritt-9-uebergabe.md`), Admin legt Sprachkanäle an,
   Sichtbarkeit wie bei Textkanälen, RLS-Tests (`supabase/tests/run.sh`). Migration erst nach Rückfrage live einspielen.
 * **10b – Beitreten und Hören:** Seitenleiste zeigt Sprachkanäle mit den Namen der Teilnehmenden darunter (Presence, auch ohne selbst beizutreten). Knopf „Beitreten/Verlassen“,
   Mikrofon nach Klick anfragen, `RTCPeerConnection` je Teilnehmer, `<audio>`-Elemente, Echo-/Rauschunterdrückung (`getUserMedia`-Constraints), sauberes Aufräumen beim Verlassen/Abmelden/Seite schließen.
