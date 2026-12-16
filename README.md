@@ -47,7 +47,7 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
   `window.dispatchEvent(new CustomEvent('klassentalk:spiel', { detail: { name: 'Minecraft' } }))`
   (`detail: null` beendet es). Das Spiel reist nur über Realtime Presence und wird nie gespeichert; wer es nicht zeigen
   will, schaltet „Spiel anzeigen“ im Konto aus (`profiles.share_activity`) oder stellt sich auf „Unsichtbar“.
-* **Icons** sind selbst gezeichnete SVGs (`app/js/icons.js`, per DOM gebaut) – keine Emojis.
+* **Icons** sind SVGs aus [Lucide](https://lucide.dev) (ISC) und [Tabler Icons](https://tabler.io/icons) (MIT), eingetragen in `app/js/icons.js` und per DOM gebaut – keine Emojis, keine externen Ressourcen. Lizenztexte: `app/vendor/`.
 
 ## Aufbau
 
