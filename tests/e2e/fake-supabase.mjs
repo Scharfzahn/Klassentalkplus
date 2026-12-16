@@ -8,7 +8,11 @@ export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, r
 
 export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehler = null }) {
   const b = {
-    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [] },
+    ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [], badge: [] },
+    badges: [],            // Tabelle badges (Migration 0012); leer = Migration noch nicht eingespielt → die App läuft ohne Badges
+    aura: [],              // Tabelle aura_gifts (Migrationen 0016/0017): { giver_id, receiver_id, message_id, thanks_id? }
+    pins: [],              // Tabelle pins (Migration 0015): { message_id, channel_id, pinned_at }
+    profilBadges: [],      // Tabelle profile_badges: { profile_id, badge_key }
     bots: [                // Tabelle bots (Migrationen 0001 und 0009)
       { slug: 'wuerfel', command: 'würfel', aliases: ['wuerfel'], description: 'Würfelt eine Zahl (Standard: 1–6).', usage: '/würfel [Seiten]', min_role: 'member', enabled: false }, // seit Migration 0010 abgeschaltet,
       { slug: 'umfrage', command: 'umfrage', aliases: [], description: 'Startet eine Umfrage mit bis zu 6 Antworten.', usage: '/umfrage [anonym] Frage? | Antwort 1 | Antwort 2', min_role: 'member', enabled: true },
@@ -51,6 +55,8 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
       st.delete(key);
       b.praesenzDiff(topic, { joins: {}, leaves: { [key]: { metas } } });
     },
+    /** Fremde Person tippt (Broadcast „tippt“ im Kanal klassentalk-tippen) */
+    fremdTippt: (kanalId, userId) => { for (const s of b.sockets) s.broadcastSenden('realtime:klassentalk-tippen', 'tippt', { k: kanalId, u: userId }); },
     praesenzDiff(topic, diff) {
       for (const s of b.sockets) s.praesenzSenden(topic, 'presence_diff', diff);
     },
@@ -146,7 +152,9 @@ function multipartDatei(body, contentType) {
   return { daten: Buffer.alloc(0), mime: null };
 }
 
-const ERLAUBTE_AUDIO = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/aac'];
+// Bucket chat-files (Migrationen 0001 und 0014): Bilder, Audio, Videos, PDF, Text, Office; 25 MB
+const ERLAUBTE_AUDIO = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/aac', 'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'text/plain',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'];
 
 export const PRESENCE_TOPIC = 'realtime:klassentalk-presence';
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -160,6 +168,8 @@ function filtern(zeilen, params) {
     if (op === 'eq') r = r.filter((z) => String(z[k]) === wert);
     else if (op === 'lt') r = r.filter((z) => z[k] < wert);
     else if (op === 'gt') r = r.filter((z) => z[k] > wert);
+    else if (op === 'is') r = r.filter((z) => (wert === 'null' ? z[k] == null : String(z[k]) === wert));
+    else if (op === 'ilike') { const t = wert.replace(/^%|%$/g, '').replace(/\\([\\%_])/g, '$1').toLowerCase(); r = r.filter((z) => String(z[k] ?? '').toLowerCase().includes(t)); }
     else if (op === 'in') { const ids = wert.replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')); r = r.filter((z) => ids.includes(String(z[k]))); }
   }
   const order = params.get('order');
@@ -187,6 +197,12 @@ export async function installieren(ctx, sbHost, b) {
     if (u.pathname === '/functions/v1/login') {
       b.aufrufe.login = req.postDataJSON();
       return b.loginFehler ? json(401, { fehler: b.loginFehler }) : json(200, { token_hash: 'HASH', type: 'magiclink', name: b.ich.display_name });
+    }
+    // ---- Link-Vorschau (Edge Function "linkvorschau"): b.vorschauen = { Adresse: { titel, beschreibung, seite } }
+    if (u.pathname === '/functions/v1/linkvorschau') {
+      const { url } = req.postDataJSON();
+      b.aufrufe.vorschau = [...(b.aufrufe.vorschau ?? []), url];
+      return json(200, { vorschau: (b.vorschauen ?? {})[url] ?? null });
     }
     // ---- Bots (Edge Function "bot"): nur das Nötigste nachgebaut – die echte Logik prüfen die Node-Tests (bot.test.ts)
     if (u.pathname === '/functions/v1/bot') {
@@ -245,6 +261,7 @@ export async function installieren(ctx, sbHost, b) {
         const spanne = /bytes=(\d*)-(\d*)/.exec(req.headers().range ?? '');
         const gesamt = datei.daten.length;
         const kopf = { ...cors, 'content-type': datei.mime ?? 'application/octet-stream', 'accept-ranges': 'bytes' };
+        if (u.searchParams.has('download')) kopf['content-disposition'] = `attachment; filename="${u.searchParams.get('download')}"`;
         if (spanne) {
           const von = spanne[1] === '' ? gesamt - Number(spanne[2]) : Number(spanne[1]);
           const bis = spanne[1] !== '' && spanne[2] !== '' ? Math.min(Number(spanne[2]), gesamt - 1) : gesamt - 1;
@@ -262,7 +279,7 @@ export async function installieren(ctx, sbHost, b) {
         const rang = { member: 1, moderator: 2, admin: 3 };
         if (uid !== b.ich.id || !kanal || rang[b.ich.role] < rang[kanal.min_write_role] || (b.ich.muted_until && b.ich.muted_until > new Date().toISOString())) return storageFehler(403, 'new row violates row-level security policy');
         if (!ERLAUBTE_AUDIO.includes(String(mime).split(';')[0])) return json(400, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type not supported' });
-        if (daten.length > 10 * 1024 * 1024) return storageFehler(413, 'The object exceeded the maximum allowed size');
+        if (daten.length > 25 * 1024 * 1024) return storageFehler(413, 'The object exceeded the maximum allowed size');
         if (b.speicher.has(pfad)) return storageFehler(409, 'The resource already exists');
         b.speicher.set(pfad, { daten, mime });
         return json(200, { Key: `chat-files/${pfad}`, Id: randomUUID() });
@@ -339,9 +356,10 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
       if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
       // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
-      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
       // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
       if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
+      if (typeof aenderung.bio === 'string' && aenderung.bio.length > 600) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });
       const ziele = filtern(b.leute, u.searchParams).filter((p) => p.id === b.ich.id);
       for (const z of ziele) { Object.assign(z, aenderung); b.push('profiles', 'UPDATE', z); }
       return route.fulfill({ status: 204, headers: cors });
@@ -420,6 +438,57 @@ export async function installieren(ctx, sbHost, b) {
         return route.fulfill({ status: 204, headers: cors });
       }
     }
+    if (u.pathname === '/rest/v1/badges' && req.method() === 'GET') {
+      if (!b.badges.length) return json(404, { code: '42P01', message: 'relation "public.badges" does not exist' });
+      return json(200, b.badges.map((z) => spalten(z, auswahl)));
+    }
+    if (u.pathname === '/rest/v1/profile_badges' && req.method() === 'GET') {
+      if (!b.badges.length) return json(404, { code: '42P01', message: 'relation "public.profile_badges" does not exist' });
+      return json(200, b.profilBadges.map((z) => spalten(z, auswahl)));
+    }
+    if (u.pathname === '/rest/v1/rpc/give_badge' || u.pathname === '/rest/v1/rpc/take_badge') {
+      const { target, badge } = req.postDataJSON();
+      const geben = u.pathname.endsWith('give_badge');
+      b.aufrufe.badge.push({ art: geben ? 'give' : 'take', target, badge });
+      if (b.ich.role !== 'admin') return json(403, { code: '42501', message: `Nur Admins dürfen Badges ${geben ? 'vergeben' : 'entziehen'}.` });
+      if (geben) {
+        if (!b.leute.some((x) => x.id === target)) return json(404, { code: 'P0002', message: 'Person nicht gefunden.' });
+        if (!b.badges.some((x) => x.key === badge)) return json(404, { code: 'P0002', message: 'Badge nicht gefunden.' });
+        if (!b.profilBadges.some((x) => x.profile_id === target && x.badge_key === badge)) b.profilBadges.push({ profile_id: target, badge_key: badge });
+      } else b.profilBadges = b.profilBadges.filter((x) => !(x.profile_id === target && x.badge_key === badge));
+      b.push('profile_badges', 'INSERT', { profile_id: target, badge_key: badge });
+      return json(200, null);
+    }
+    if (u.pathname === '/rest/v1/aura_gifts' && req.method() === 'GET') return json(200, b.aura.filter((z) => z.giver_id === b.ich.id || z.receiver_id === b.ich.id).map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/rpc/aura_totals') {
+      const m = new Map();
+      for (const z of b.aura) m.set(z.receiver_id, (m.get(z.receiver_id) ?? 0) + 1);
+      return json(200, [...m].map(([profile_id, n]) => ({ profile_id, n })));
+    }
+    if (u.pathname === '/rest/v1/rpc/give_aura') {
+      const { msg } = req.postDataJSON();
+      b.aufrufe.aura = [...(b.aufrufe.aura ?? []), msg];
+      const m = b.nachrichten.find((x) => x.id === msg && !x.deleted_at);
+      if (!m || !m.author_id) return json(404, { code: 'P0002', message: 'Nachricht nicht gefunden.' });
+      if (m.author_id === b.ich.id) return json(400, { code: 'P0001', message: 'Du kannst dir selbst keine Aura geben.' });
+      if (b.aura.some((z) => z.giver_id === b.ich.id && z.message_id === msg)) return json(400, { code: 'P0001', message: 'Du hast dich für diese Nachricht schon bedankt.' });
+      if (b.aura.filter((z) => z.giver_id === b.ich.id).length >= 5) return json(400, { code: 'P0001', message: 'Heute hast du schon 5 Aura vergeben. Morgen wieder!' });
+      b.aura.push({ giver_id: b.ich.id, receiver_id: m.author_id, message_id: msg });
+      b.push('aura_gifts', 'INSERT', { giver_id: b.ich.id, receiver_id: m.author_id, message_id: msg });
+      return json(200, null);
+    }
+    if (u.pathname === '/rest/v1/pins' && req.method() === 'GET') return json(200, b.pins.map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/rpc/set_pin') {
+      const { msg, pin } = req.postDataJSON();
+      b.aufrufe.pins = [...(b.aufrufe.pins ?? []), { msg, pin }];
+      if (b.ich.role === 'member') return json(403, { code: '42501', message: 'Nur Moderation und Admins dürfen anpinnen.' });
+      const m = b.nachrichten.find((x) => x.id === msg && !x.deleted_at);
+      if (!m) return json(404, { code: 'P0002', message: 'Nachricht nicht gefunden.' });
+      b.pins = b.pins.filter((x) => x.message_id !== msg);
+      if (pin) b.pins.push({ message_id: msg, channel_id: m.channel_id, pinned_at: new Date().toISOString() });
+      b.push('pins', 'INSERT', { message_id: msg });
+      return json(200, null);
+    }
     if (u.pathname === '/rest/v1/rpc/set_role') {
       const { target, new_role } = req.postDataJSON();
       b.aufrufe.rollen.push({ target, new_role });
@@ -460,6 +529,10 @@ export async function installieren(ctx, sbHost, b) {
           if (rest > 0) return json(400, { code: 'P0001', message: `Sticker-Pause: bitte noch ${rest} Sekunden warten.` });
         }
         if (neu.kind === 'sticker' && !b.sticker.some((x) => x.id === neu.sticker_id)) return json(409, { code: '23503', message: 'insert or update on table "messages" violates foreign key constraint "messages_sticker_id_fkey"' });
+        if (neu.kind === 'image' || neu.kind === 'file') {
+          if (!neu.attachment_path || !neu.attachment_path.startsWith(`${b.ich.id}/${neu.channel_id}/`)) return json(400, { code: '23514', message: 'Ungültiger Dateipfad.' });
+          if (!b.speicher.has(neu.attachment_path)) return json(400, { code: '23514', message: 'Test: Datei fehlt im Speicher' });
+        }
         if (neu.kind === 'voice') {
           if (!neu.attachment_path || !neu.duration_ms || neu.duration_ms < 1 || neu.duration_ms > 600000 || (neu.waveform?.length ?? 0) > 120) return json(400, { code: '23514', message: 'new row for relation "messages" violates check constraint' });
           if (!neu.attachment_path.startsWith(`${b.ich.id}/${neu.channel_id}/`)) return json(400, { code: '23514', message: 'Ungültiger Dateipfad.' });
@@ -508,7 +581,7 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.geloescht.push(mid);
       const pfad = m && !m.deleted_at ? (m.attachment_path ?? null) : null;
       if (m) {
-        Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: b.ich.id, attachment_path: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null });
+        Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: b.ich.id, attachment_path: null, attachment_name: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null });
         b.push('messages', 'UPDATE', m);
       }
       return json(200, pfad); // wie die echte Funktion: der Browser entfernt die Datei
@@ -535,6 +608,10 @@ export async function installieren(ctx, sbHost, b) {
       const k = verbindung.kanaele.get(topic);
       if (k?.praesenz) sende(k.joinRef, null, topic, event, payload);
     };
+    verbindung.broadcastSenden = (topic, event, payload) => {
+      const k = verbindung.kanaele.get(topic);
+      if (k) sende(k.joinRef, null, topic, 'broadcast', { type: 'broadcast', event, payload });
+    };
     verbindung.schliessen = () => ws.close({ code: 1011, reason: 'Test: Verbindung gekappt' });
     b.sockets.add(verbindung);
     ws.onClose(() => {
@@ -542,7 +619,16 @@ export async function installieren(ctx, sbHost, b) {
       for (const k of verbindung.kanaele.values()) for (const key of k.getrackt) b.praesenzEntfernen(k.topic, key);
     });
     ws.onMessage((roh) => {
-      const [joinRef, ref, topic, event, payload] = JSON.parse(String(roh));
+      let teile;
+      if (typeof roh !== 'string' && roh[0] === 3) { // Binärer Broadcast (Realtime-Serializer v2: kind 3 = userBroadcastPush)
+        const [, jl, rl, tl, el, ml, kodierung] = roh;
+        let o = 7;
+        const lies = (n) => { const t = roh.subarray(o, o + n).toString('utf8'); o += n; return t; };
+        const joinRef = lies(jl); const ref = lies(rl); const topic = lies(tl); const ev = lies(el); lies(ml);
+        const nutz = roh.subarray(o).toString('utf8');
+        teile = [joinRef, ref, topic, 'broadcast', { type: 'broadcast', event: ev, payload: kodierung === 1 ? JSON.parse(nutz) : nutz }];
+      } else teile = JSON.parse(String(roh));
+      const [joinRef, ref, topic, event, payload] = teile;
       const antworte = (response = {}) => sende(joinRef, ref, topic, 'phx_reply', { status: 'ok', response });
       if (event === 'phx_join') {
         const aenderungen = payload?.config?.postgres_changes ?? [];
@@ -569,6 +655,8 @@ export async function installieren(ctx, sbHost, b) {
         for (const key of k?.getrackt ?? []) b.praesenzEntfernen(topic, key);
         verbindung.kanaele.delete(topic);
         antworte();
+      } else if (event === 'broadcast') {
+        b.aufrufe.broadcast = [...(b.aufrufe.broadcast ?? []), { topic, event: payload?.event, payload: payload?.payload }];
       } else if (event === 'heartbeat' || event === 'access_token') antworte();
     });
   });

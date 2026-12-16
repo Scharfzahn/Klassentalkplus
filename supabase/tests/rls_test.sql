@@ -346,6 +346,11 @@ end $$;
 
 \echo === Storage ===
 do $$ begin
+  perform t.eq('Bucket chat-files: Bilder, Videos, PDF erlaubt, bis 25 MB',
+    (select file_size_limit = 26214400 and allowed_mime_types @> array['image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'audio/webm']
+       from storage.buckets where id = 'chat-files'), true);
+  perform t.eq('Bucket chat-files: keine ausführbaren Dateien, kein HTML',
+    (select not (allowed_mime_types && array['text/html', 'application/x-msdownload', 'application/javascript', 'image/svg+xml']) from storage.buckets where id = 'chat-files'), true);
   perform t.login('a0000000-0000-0000-0000-000000000003');
   insert into storage.objects (bucket_id, name) values ('chat-files', 'a0000000-0000-0000-0000-000000000003/' || t.ch_all() || '/ok.png');
   perform t.eq('Upload in eigenen Ordner', (select count(*) from storage.objects), 1::bigint);
@@ -611,6 +616,220 @@ begin
   delete from public.stickers;
 end $$;
 
+\echo === Bio und Badges ===
+do $$
+declare
+  admin constant text := 'a0000000-0000-0000-0000-000000000001';
+  mod   constant text := 'a0000000-0000-0000-0000-000000000002';
+  berta constant text := 'a0000000-0000-0000-0000-000000000003';
+  carla constant text := 'a0000000-0000-0000-0000-000000000004';
+begin
+  perform t.login(berta::uuid);
+  update public.profiles set bio = 'Ich mag **Mathe**.' where id = auth.uid();
+  perform t.eq('Eigene Bio setzen', (select bio from public.profiles where id = auth.uid()), 'Ich mag **Mathe**.');
+  perform t.eq('Bio ist für andere sichtbar', (select bio from public.profiles where id = berta::uuid), 'Ich mag **Mathe**.');
+  perform t.fails('Bio über 600 Zeichen abgelehnt',
+    'update public.profiles set bio = repeat(''x'', 601) where id = auth.uid()', 'bio_check');
+  update public.profiles set bio = repeat('x', 600) where id = auth.uid();
+  perform t.eq('Bio mit genau 600 Zeichen erlaubt', (select char_length(bio) from public.profiles where id = auth.uid()), 600);
+  update public.profiles set bio = null where id = auth.uid();
+  perform t.eq('Bio leeren', (select bio from public.profiles where id = auth.uid()), null::text);
+  update public.profiles set bio = 'Hallo' where id = carla::uuid;
+  perform t.root();
+  perform t.eq('Fremde Bio lässt sich nicht ändern', (select bio from public.profiles where id = carla::uuid), null::text);
+
+  perform t.login(berta::uuid);
+  perform t.eq('Mitglied sieht die Badge-Liste', (select count(*) >= 4 from public.badges), true);
+  perform t.fails('Mitglied darf kein Badge vergeben', format('select public.give_badge(%L, ''helfer'')', berta), 'Nur Admins');
+  perform t.fails('Direktes Einfügen verboten',
+    format('insert into public.profile_badges (profile_id, badge_key) values (%L, ''helfer'')', berta), 'permission denied');
+  perform t.login(mod::uuid);
+  perform t.fails('Moderation darf kein Badge vergeben', format('select public.give_badge(%L, ''helfer'')', berta), 'Nur Admins');
+
+  perform t.login(admin::uuid);
+  perform public.give_badge(berta::uuid, 'helfer');
+  perform public.give_badge(berta::uuid, 'helfer'); -- doppelt ist harmlos
+  perform public.give_badge(berta::uuid, 'klassensprecher');
+  perform t.eq('Admin vergibt Badges', (select count(*) from public.profile_badges where profile_id = berta::uuid), 2::bigint);
+  perform t.fails('Unbekanntes Badge abgelehnt', format('select public.give_badge(%L, ''gibtsnicht'')', berta), 'nicht gefunden');
+  perform t.fails('Unbekannte Person abgelehnt', 'select public.give_badge(gen_random_uuid(), ''helfer'')', 'nicht gefunden');
+  perform t.login(carla::uuid);
+  perform t.eq('Alle sehen die Badges', (select count(*) from public.profile_badges where profile_id = berta::uuid), 2::bigint);
+  perform t.fails('Mitglied darf kein Badge entziehen', format('select public.take_badge(%L, ''helfer'')', berta), 'Nur Admins');
+  perform t.fails('Direktes Löschen verboten', 'delete from public.profile_badges', 'permission denied');
+  perform t.login(admin::uuid);
+  perform public.take_badge(berta::uuid, 'helfer');
+  perform t.eq('Admin entzieht Badge', (select count(*) from public.profile_badges where profile_id = berta::uuid), 1::bigint);
+  perform t.root();
+  delete from public.profile_badges;
+  perform t.anon();
+  perform t.fails('Ohne Anmeldung keine Badges', 'select * from public.badges', 'permission denied');
+  perform t.root();
+end $$;
+
+\echo === Anpinnen ===
+do $$
+declare
+  mod   constant text := 'a0000000-0000-0000-0000-000000000002';
+  berta constant text := 'a0000000-0000-0000-0000-000000000003';
+  m uuid;
+begin
+  perform t.root();
+  select id into m from public.messages where deleted_at is null and channel_id in (select id from public.channels where min_read_role = 'member') limit 1;
+  perform t.login(berta::uuid);
+  perform t.fails('Mitglied darf nicht anpinnen', format('select public.set_pin(%L, true)', m), 'Nur Moderation');
+  perform t.fails('Direktes Einfügen in pins verboten', format('insert into public.pins (message_id, channel_id) select id, channel_id from public.messages where id = %L', m), 'permission denied');
+  perform t.login(mod::uuid);
+  perform public.set_pin(m, true);
+  perform public.set_pin(m, true); -- doppelt ist harmlos
+  perform t.eq('Moderation pinnt an', (select count(*) from public.pins where message_id = m), 1::bigint);
+  perform t.login(berta::uuid);
+  perform t.eq('Alle im Kanal sehen den Pin', (select count(*) from public.pins where message_id = m), 1::bigint);
+  perform t.login(mod::uuid);
+  perform public.set_pin(m, false);
+  perform t.eq('Moderation löst den Pin', (select count(*) from public.pins where message_id = m), 0::bigint);
+  perform t.fails('Unbekannte Nachricht abgelehnt', 'select public.set_pin(gen_random_uuid(), true)', 'nicht gefunden');
+  perform t.root();
+end $$;
+
+\echo === Aura ===
+do $$
+declare
+  admin constant text := 'a0000000-0000-0000-0000-000000000001';
+  mod   constant text := 'a0000000-0000-0000-0000-000000000002';
+  berta constant text := 'a0000000-0000-0000-0000-000000000003';
+  carla constant text := 'a0000000-0000-0000-0000-000000000004';
+  m_b uuid; m_b2 uuid; m_b3 uuid; m_c uuid; m_bot uuid;
+begin
+  perform t.root();
+  delete from public.aura_gifts; -- Danke-Nachrichten aus früheren Testabschnitten haben schon automatisch Aura vergeben
+  select id into m_b from public.messages where author_id = berta::uuid and deleted_at is null and channel_id in (select id from public.channels where min_read_role = 'member') order by id limit 1;
+  select id into m_c from public.messages where author_id = carla::uuid and deleted_at is null and channel_id in (select id from public.channels where min_read_role = 'member') limit 1;
+  select id into m_bot from public.messages where author_id is null and deleted_at is null limit 1;
+  -- zusätzliche Nachrichten von Berta für die Limits
+  insert into public.messages (channel_id, author_id, kind, body) select channel_id, berta::uuid, 'text', 'Aura-Test 2' from public.messages where id = m_b returning id into m_b2;
+  insert into public.messages (channel_id, author_id, kind, body) select channel_id, berta::uuid, 'text', 'Aura-Test 3' from public.messages where id = m_b returning id into m_b3;
+
+  perform t.login(carla::uuid);
+  perform public.give_aura(m_b);
+  perform t.eq('Aura vergeben', (select count(*) from public.aura_gifts where receiver_id = berta::uuid), 1::bigint);
+  perform t.fails('Nicht zweimal für dieselbe Nachricht', format('select public.give_aura(%L)', m_b), 'schon bedankt');
+  perform t.fails('Nicht an sich selbst', format('select public.give_aura(%L)', m_c), 'selbst');
+  perform public.give_aura(m_b2);
+  perform t.fails('Höchstens 2 je Person und Tag', format('select public.give_aura(%L)', m_b3), 'zweimal');
+  perform t.fails('Unbekannte Nachricht abgelehnt', 'select public.give_aura(gen_random_uuid())', 'nicht gefunden');
+  if m_bot is not null then perform t.fails('Nicht an Bots/ohne Autor', format('select public.give_aura(%L)', m_bot), 'nicht gefunden'); end if;
+  perform t.fails('Direktes Einfügen verboten', format('insert into public.aura_gifts (giver_id, receiver_id, message_id) values (%L, %L, %L)', carla, berta, m_b3), 'permission denied');
+  perform t.eq('Geberin sieht ihre Geschenke', (select count(*) from public.aura_gifts), 2::bigint);
+
+  perform t.login(berta::uuid);
+  perform t.eq('Empfängerin sieht ihre Geschenke', (select count(*) from public.aura_gifts), 2::bigint);
+  perform t.eq('Summen für alle abfragbar', (select n from public.aura_totals() where profile_id = berta::uuid), 2::bigint);
+  perform t.login(mod::uuid);
+  perform t.eq('Unbeteiligte sehen keine Geschenke', (select count(*) from public.aura_gifts), 0::bigint);
+  perform t.eq('… aber die Summe', (select n from public.aura_totals() where profile_id = berta::uuid), 2::bigint);
+
+  -- Tageslimit: höchstens 5 je Geber in 24 h
+  perform t.root();
+  insert into public.messages (channel_id, author_id, kind, body)
+    select (select channel_id from public.messages where id = m_b), carla::uuid, 'text', 'Aura-Limit ' || g from generate_series(1, 6) g;
+  insert into public.aura_gifts (giver_id, receiver_id, message_id)
+    select admin::uuid, carla::uuid, id from public.messages where body like 'Aura-Limit %' and body <> 'Aura-Limit 6';
+  perform t.login(admin::uuid);
+  perform t.fails('Höchstens 5 Aura je Tag', format('select public.give_aura(%L)', (select id from public.messages where body = 'Aura-Limit 6')), 'schon 5 Aura');
+
+  -- Badge „Hilfsbereit“ ab 10 Aura (automatisch), 50 → „Aura-Meister“ später
+  perform t.root();
+  perform set_config('session_replication_role', 'replica', true); -- Tempolimit-Trigger für diese Testdaten überspringen
+  insert into public.messages (channel_id, author_id, kind, body)
+    select (select channel_id from public.messages where id = m_b), berta::uuid, 'text', 'Aura-Badge ' || g from generate_series(1, 8) g;
+  perform set_config('session_replication_role', 'origin', true);
+  insert into public.aura_gifts (giver_id, receiver_id, message_id, created_at)
+    select carla::uuid, berta::uuid, id, now() - interval '3 days' from public.messages where body like 'Aura-Badge %';
+  perform t.eq('Noch kein Badge unter 10 Aura', (select count(*) from public.profile_badges where profile_id = berta::uuid and badge_key = 'aura_10'), 0::bigint);
+  perform t.login(mod::uuid);
+  perform public.give_aura(m_b);
+  perform t.root();
+  perform t.eq('Badge „Hilfsbereit“ ab 10 Aura', (select count(*) from public.profile_badges where profile_id = berta::uuid and badge_key = 'aura_10'), 1::bigint);
+  perform t.eq('Kein „Aura-Meister“ unter 50', (select count(*) from public.profile_badges where profile_id = berta::uuid and badge_key = 'aura_50'), 0::bigint);
+  perform t.anon();
+  perform t.fails('Ohne Anmeldung keine Aura', 'select * from public.aura_totals()', 'permission denied');
+  perform t.root();
+  delete from public.aura_gifts;
+  delete from public.profile_badges;
+end $$;
+
+\echo === Aura automatisch (Danke-Erkennung) ===
+do $$
+declare
+  admin constant text := 'a0000000-0000-0000-0000-000000000001';
+  mod   constant text := 'a0000000-0000-0000-0000-000000000002';
+  berta constant text := 'a0000000-0000-0000-0000-000000000003';
+  carla constant text := 'a0000000-0000-0000-0000-000000000004';
+  k uuid; frage uuid; antw uuid; n0 bigint;
+begin
+  perform t.root();
+  delete from public.aura_gifts;
+  select id into k from public.channels where min_read_role = 'member' and min_write_role = 'member' order by position limit 1;
+  insert into public.messages (channel_id, author_id, kind, body) values (k, berta::uuid, 'text', 'Hier die Lösung: 42') returning id into frage;
+
+  perform t.login(carla::uuid);
+  insert into public.messages (channel_id, body, reply_to) values (k, 'Danke dir!', frage);
+  perform t.eq('Danke als Antwort gibt der beantworteten Person Aura', (select count(*) from public.aura_gifts where receiver_id = berta::uuid and giver_id = carla::uuid and message_id = frage), 1::bigint);
+  perform t.eq('Die Dankes-Nachricht ist vermerkt', (select count(*) from public.aura_gifts where thanks_id is not null), 1::bigint);
+  insert into public.messages (channel_id, body, reply_to) values (k, 'thx nochmal', frage);
+  perform t.eq('Nicht doppelt für dieselbe Nachricht', (select count(*) from public.aura_gifts), 1::bigint);
+
+  insert into public.messages (channel_id, body) values (k, 'Danke, das war gut');
+  perform t.eq('Danke ohne Antwort und ohne @ gibt nichts', (select count(*) from public.aura_gifts), 1::bigint);
+  insert into public.messages (channel_id, body) values (k, 'Ich bin dankbar, aber ohne Dank-Wort in der Antwort');
+  insert into public.messages (channel_id, body, reply_to) values (k, 'Das ist ein Hinweis zu deiner Antwort', frage);
+  perform t.eq('Normale Antworten geben nichts', (select count(*) from public.aura_gifts), 1::bigint);
+
+  perform t.root(); perform set_config('session_replication_role', 'replica', true);
+  update public.messages set created_at = now() - interval '1 hour' where author_id in ('a0000000-0000-0000-0000-000000000004'::uuid) and created_at >= now() - interval '1 minute';
+  perform set_config('session_replication_role', 'origin', true); perform t.login(carla::uuid);
+  insert into public.messages (channel_id, body) values (k, 'Danke @Berta, super!');
+  perform t.eq('Danke mit @Name gibt der erwähnten Person Aura', (select count(*) from public.aura_gifts where receiver_id = berta::uuid), 2::bigint);
+  insert into public.messages (channel_id, body) values (k, 'Danke @Carla');
+  perform t.eq('Nie an sich selbst', (select count(*) from public.aura_gifts where receiver_id = carla::uuid), 0::bigint);
+  perform t.root(); perform set_config('session_replication_role', 'replica', true);
+  update public.messages set created_at = now() - interval '1 hour' where author_id in ('a0000000-0000-0000-0000-000000000004'::uuid) and created_at >= now() - interval '1 minute';
+  perform set_config('session_replication_role', 'origin', true); perform t.login(carla::uuid);
+  insert into public.messages (channel_id, body) values (k, 'Danke @Berta noch einmal');
+  perform t.eq('Höchstens 2 je Person und Tag – die Nachricht geht trotzdem durch', (select count(*) from public.messages where body = 'Danke @Berta noch einmal'), 1::bigint);
+  perform t.eq('… ohne weitere Aura', (select count(*) from public.aura_gifts where receiver_id = berta::uuid), 2::bigint);
+  insert into public.messages (channel_id, body) values (k, 'Danke ' || repeat('x', 130) || ' @Berta');
+  perform t.eq('Lange Nachrichten zählen nicht als Danke', (select count(*) from public.aura_gifts where receiver_id = berta::uuid), 2::bigint);
+
+  perform t.root(); perform set_config('session_replication_role', 'replica', true);
+  update public.messages set created_at = now() - interval '1 hour' where author_id = mod::uuid and created_at >= now() - interval '1 minute';
+  perform set_config('session_replication_role', 'origin', true);
+  perform t.login(mod::uuid);
+  insert into public.messages (channel_id, body, reply_to) values (k, 'VIELEN DANK', frage);
+  perform t.eq('Groß-/Kleinschreibung egal, andere Person', (select count(*) from public.aura_gifts where giver_id = mod::uuid and receiver_id = berta::uuid), 1::bigint);
+
+  -- nur „Danke“ (Migration 0019): Aura für die Person der Nachricht direkt davor, wenn frisch und von jemand anderem
+  perform t.root();
+  perform set_config('session_replication_role', 'replica', true);
+  insert into public.messages (channel_id, author_id, kind, body, created_at) values (k, berta::uuid, 'text', 'Zweite Hilfe: Seite 7', now() - interval '30 seconds') returning id into antw;
+  update public.messages set created_at = now() - interval '1 hour' where channel_id = k and id <> antw;
+  perform set_config('session_replication_role', 'origin', true);
+  perform t.login(mod::uuid);
+  insert into public.messages (channel_id, body) values (k, 'Danke');
+  perform t.eq('Nur „Danke“ → Aura für die Person der vorherigen Nachricht', (select count(*) from public.aura_gifts where giver_id = mod::uuid and receiver_id = berta::uuid and message_id = antw), 1::bigint);
+  perform t.root();
+  perform set_config('session_replication_role', 'replica', true);
+  update public.messages set created_at = now() - interval '1 hour' where channel_id = k;
+  perform set_config('session_replication_role', 'origin', true);
+  perform t.login(carla::uuid);
+  n0 := (select count(*) from public.aura_gifts);
+  insert into public.messages (channel_id, body) values (k, 'thx');
+  perform t.eq('Nur „Danke“, aber die vorherige Nachricht ist zu alt → nichts', (select count(*) from public.aura_gifts), n0);
+  perform t.root();
+  delete from public.aura_gifts;
+end $$;
+
 \echo === Datenschutz: Export und Löschen ===
 do $$
 declare j jsonb; mid uuid;
@@ -629,6 +848,19 @@ begin
     (select count(*) from public.message_reads where user_id = 'a0000000-0000-0000-0000-000000000003')
     + (select count(*) from public.push_subscriptions where user_id = 'a0000000-0000-0000-0000-000000000003')
     + (select count(*) from public.channel_reads where user_id = 'a0000000-0000-0000-0000-000000000003'), 0::bigint);
+end $$;
+
+\echo == Badge-Farben (Migration 0018)
+do $$ begin
+  perform t.eq('Aura-Badges türkis/magenta, die anderen vier unverändert',
+    (select string_agg(key || ':' || color, ',' order by key) from public.badges),
+    'aura_10:tuerkis,aura_50:magenta,event_held:gelb,helfer:rot,klassensprecher:primaer,neu_dabei:gruen');
+  begin
+    insert into public.badges (key, name, icon, color) values ('farbe_test', 'x', 'stern', 'neon');
+    raise exception 'ungültige Farbe wurde akzeptiert';
+  exception when check_violation then null; end;
+  insert into public.badges (key, name, icon, color) values ('farbe_test', 'x', 'stern', 'magenta');
+  delete from public.badges where key = 'farbe_test';
 end $$;
 
 \echo

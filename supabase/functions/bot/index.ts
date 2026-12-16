@@ -38,6 +38,11 @@ Deno.serve(async (req) => {
       const r = await admin.from('profiles').update({ muted_until: bis?.toISOString() ?? null, muted_by: bis ? vonId : null }).eq('id', zielId);
       if (r.error) throw r.error;
     },
+    eintragliste: async (t) => {
+      const c = wmwConfig();
+      const r = await wmwRpc(c, 'bridge_list_create', { p_server: c.server, p_title: t.titel, p_date: t.datumIso });
+      return { list_id: r.list_id, url: seitenLink(c) };
+    },
     termin: async (t) => {
       const c = wmwConfig();
       const r = await wmwRpc(c, 'bridge_event_create', { p_server: c.server, p_title: t.titel, p_date: t.datumIso, p_tasks: t.aufgaben.map((a) => ({ what: a.what, capacity: a.capacity })) });

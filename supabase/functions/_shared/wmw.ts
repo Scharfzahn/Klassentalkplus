@@ -26,7 +26,7 @@ export function wmwConfig(): WmwConfig {
 export const seitenLink = (c: WmwConfig) => `${c.seite.replace(/\/$/, '')}/${c.server}`;
 
 // Meldungen aus WerMachtWas, die die Person lesen darf; alles andere wird allgemein beantwortet
-const ERLAUBT = [/schon voll/, /Anzahl zwischen/, /Aufgabe nicht gefunden/, /gesperrt/, /Titel fehlt/, /bis zehn Aufgaben/];
+const ERLAUBT = [/schon voll/, /Anzahl zwischen/, /Aufgabe nicht gefunden/, /gesperrt/, /Titel fehlt/, /bis zehn Aufgaben/, /Liste ist voll/, /Eintrag fehlt/, /Zu viele Einträge/, /Liste nicht gefunden/, /Eintrag nicht gefunden/];
 
 export async function wmwRpc(c: WmwConfig, name: string, args: Record<string, unknown>): Promise<any> {
   let r: Response;

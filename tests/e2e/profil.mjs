@@ -16,7 +16,7 @@ const warteBis = async (fn, text, ms = 8000) => {
 const blatt = (page) => page.getByRole('dialog');
 const kontoOeffnen = async (page) => { await page.getByRole('button', { name: 'Mein Konto' }).click(); await blatt(page).waitFor(); };
 const kontoSchliessen = async (page) => { await page.keyboard.press('Escape'); await blatt(page).waitFor({ state: 'detached' }); };
-const mitglied = (page, name) => page.getByRole('dialog').getByRole('listitem', { name: new RegExp(`^${name}`) });
+const mitglied = (page, name) => page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${name}`) });
 
 /** Ein echtes, nicht-quadratisches PNG (60×30) – im Browser gezeichnet. */
 async function testBild(page, breite = 60, hoehe = 30) {
@@ -323,7 +323,7 @@ try {
     const spalte = page.getByRole('complementary', { name: 'Mitglieder' });
     await spalte.waitFor();
     b.praesenzSetzen(PRESENCE_TOPIC, LENA.id, { da: true, akt: { art: 'spielt', name: 'Factorio' } });
-    await spalte.getByRole('listitem', { name: /^Lena, Spielt Factorio/ }).waitFor();
+    await spalte.getByRole('button', { name: /^Lena, Spielt Factorio/ }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Mitglieder anzeigen' }).count(), 0, 'Knopf nur, wenn die Spalte fehlt');
     await foto(page, 'profil-sehr-breit');
     await page.setViewportSize({ width: 1100, height: 800 });

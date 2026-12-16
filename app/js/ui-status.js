@@ -8,6 +8,7 @@ import * as chat from './chat.js';
 import * as status from './status.js';
 import { icon } from './icons.js';
 import { blatt } from './ui.js';
+import { badgePille, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { el, haptik, leeren, toast } from './util.js';
 
 // ---------------------------------------------------------------- Punkt am Avatar
@@ -45,6 +46,8 @@ export function statusUntertitel(id) {
   return { text: t, knoten: [t], spiel: false };
 }
 
+const ROLLEN_TEXT = { member: 'Mitglied', moderator: 'Moderation', admin: 'Admin' };
+
 // ---------------------------------------------------------------- Mitgliederliste "Wer ist da?"
 /** Knopf für die Chat-Kopfzeile. */
 export function mitgliederKnopf() {
@@ -78,14 +81,22 @@ export function mitgliederListe() {
           const ich = p.id === chat.state.meId;
           const st = status.statusVon(p.id);
           const sub = statusUntertitel(p.id);
+          const f = nameFarbe(p.id);
+          const badges = chat.badgesVon(p.id);
           return el('li', {
             class: `mitglied${erste ? ' mitglied--neu' : ''}${status.istDa(st) ? '' : ' mitglied--aus'}`, style: { '--i': Math.min(i++, 14) },
-            'aria-label': `${p.display_name}${ich ? ' (du)' : ''}, ${sub.text}`,
           }, [
-            avatarMitStatus(p.id, p.display_name, ''),
-            el('span', { class: 'mitglied__text', 'aria-hidden': 'true' }, [
-              el('strong', { text: p.display_name + (ich ? ' (du)' : '') }),
-              el('small', { class: sub.spiel ? 'mitglied__spiel' : null }, sub.knoten),
+            el('button', {
+              class: 'mitglied__knopf', type: 'button', 'data-person': p.id,
+              'aria-label': `${p.display_name}${ich ? ' (du)' : ''}, ${sub.text}, ${ROLLEN_TEXT[p.role] ?? ''}, Profil öffnen`,
+              onclick: () => { haptik('tipp'); profilOeffnen(p.id); },
+            }, [
+              avatarMitStatus(p.id, p.display_name, ''),
+              el('span', { class: 'mitglied__text', 'aria-hidden': 'true' }, [
+                el('strong', { class: `profil-name ${f.klasse}`.trim(), style: f.style, text: p.display_name + (ich ? ' (du)' : '') }),
+                el('small', { class: sub.spiel ? 'mitglied__spiel' : null }, sub.knoten),
+              ]),
+              badges.length > 0 && el('span', { class: 'mitglied__badges', 'aria-hidden': 'true' }, badges.slice(0, 3).map((b) => badgePille(b, { nurSymbol: true }))),
             ]),
           ]);
         })),
@@ -93,7 +104,7 @@ export function mitgliederListe() {
     }
     erste = false;
   };
-  const abos = [status.beobachten(zeichne), chat.beobachten((art) => { if (art === 'leute') zeichne(); })];
+  const abos = [status.beobachten(zeichne), chat.beobachten((art) => { if (art === 'leute' || art === 'badges') zeichne(); })];
   zeichne();
   return { knoten: inhalt, ende: () => abos.forEach((f) => f()) };
 }

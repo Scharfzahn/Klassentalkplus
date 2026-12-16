@@ -2,15 +2,17 @@
 // Die Oberfläche (ui-chat.js) hört nur auf beobachten() und ruft diese Funktionen auf.
 // Zugriff regelt die Datenbank (RLS) – hier wird nichts "erlaubt", nur Rückfragen vermieden.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { botAufrufen, eventAufrufen, sb } from './auth.js';
+import { botAufrufen, eventAufrufen, sb, vorschauAufrufen } from './auth.js';
 
 export const SEITE = 50;
 export const MAX_LAENGE = 4000;
-const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_mime, attachment_size, duration_ms, waveform, sticker_id, payload, tally';
+const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_name, attachment_mime, attachment_size, duration_ms, waveform, sticker_id, payload, tally';
 const KANAL = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
 const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
-const PERSON_NEU = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
+const PERSON_MITTE = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
+const PERSON_NEU = `${PERSON_MITTE}, bio`; // Migration 0012: Bio
 let PERSON = PERSON_NEU;
+export const BIO_MAX = 600;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 export const BOT_NAME = 'Klasse8TBot';
 
@@ -25,6 +27,12 @@ export const state = {
   sticker: [],             // Sticker-Katalog (Tabelle stickers)
   bots: [],                // Befehle (Tabelle bots) für die Vorschlagsliste
   einstellungen: { sticker_pause_s: 0, sticker_upload_members: false }, // Tabelle app_settings (Migration 0008); ohne sie gelten diese vorsichtigen Standardwerte
+  badges: [],              // Katalog der Abzeichen (Tabelle badges, Migration 0012)
+  traeger: new Map(),       // Person-ID → Liste von Badge-Schlüsseln (Tabelle profile_badges)
+  aura: new Map(),          // Personen-ID → Aura-Summe (Funktion aura_totals, Migration 0016)
+  auraGegeben: new Set(),   // Nachrichten-IDs, für die ich mich schon bedankt habe
+  auraDanke: new Map(),     // Dankes-Nachricht-ID → { giver, receiver } (nur Geschenke, an denen ich beteiligt bin)
+  pins: new Map(),          // Kanal-ID → [{ message_id, pinned_at }] angepinnte Nachrichten (Tabelle pins, Migration 0015)
 };
 
 const lauscher = new Set();
@@ -158,18 +166,158 @@ export async function stummSchalten(id, bis) {
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;
-  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots()]);
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins(), ladeAura()]);
   echtzeitStarten();
 }
 
 async function ladePersonen() {
   let { data, error } = await sb.from('profiles').select(PERSON);
-  if (error?.code === '42703') { // Spalte unbekannt: Migration 0006 ist noch nicht eingespielt → ohne Profilbild weiterlaufen
+  if (error?.code === '42703') { // Spalte unbekannt: Migration 0012 (Bio) fehlt noch → ohne Bio weiterlaufen
+    PERSON = PERSON_MITTE;
+    ({ data, error } = await sb.from('profiles').select(PERSON));
+  }
+  if (error?.code === '42703') { // auch Migration 0006 fehlt noch → ohne Profilbild weiterlaufen
     PERSON = PERSON_ALT;
     ({ data, error } = await sb.from('profiles').select(PERSON));
   }
   if (error) throw new Error('Personen konnten nicht geladen werden.');
   state.leute = new Map(data.map((p) => [p.id, p]));
+}
+
+/** Abzeichen laden; fehlt Migration 0012 noch, gibt es einfach keine. */
+export async function ladeBadges() {
+  const [k, t] = await Promise.all([
+    sb.from('badges').select('key, name, description, icon, color, position').order('position'),
+    sb.from('profile_badges').select('profile_id, badge_key'),
+  ]);
+  if (k.error || t.error) { state.badges = []; state.traeger = new Map(); return; }
+  state.badges = k.data;
+  const m = new Map();
+  for (const z of t.data) m.set(z.profile_id, [...(m.get(z.profile_id) ?? []), z.badge_key]);
+  state.traeger = m;
+  melden('badges');
+}
+
+// ---------------------------------------------------------------- Link-Vorschau
+const vorschauen = new Map(); // Adresse → { fertig: bool, daten: { titel, beschreibung, seite } | null, versprechen }
+/** Vorschau zu einer Adresse (nur 1× je Adresse abgefragt, auch beim Neuzeichnen). Liefert { fertig, daten } sofort und `warten` zum Abwarten. */
+export function linkVorschau(url) {
+  let z = vorschauen.get(url);
+  if (!z) {
+    if (vorschauen.size > 300) vorschauen.clear();
+    z = { fertig: false, daten: null };
+    z.warten = vorschauAufrufen(url).then((r) => { z.daten = r.vorschau ?? null; }, () => { z.daten = null; }).then(() => { z.fertig = true; });
+    vorschauen.set(url, z);
+  }
+  return z;
+}
+
+// ---------------------------------------------------------------- Aura („Danke“ für Hilfe)
+/** Aura-Summen laden; fehlt Migration 0016 noch, gibt es keine. */
+export async function ladeAura() {
+  const [t, g] = await Promise.all([
+    sb.rpc('aura_totals'),
+    sb.from('aura_gifts').select('message_id, thanks_id, giver_id, receiver_id'), // die Datenbank liefert nur meine (gegeben oder bekommen)
+  ]);
+  state.aura = t.error ? new Map() : new Map(t.data.map((z) => [z.profile_id, Number(z.n)]));
+  const rows = g.error ? [] : g.data;
+  state.auraGegeben = new Set(rows.filter((z) => z.giver_id === state.meId).map((z) => z.message_id));
+  // Hinweis „+1 Aura“: bei automatischer Erkennung unter der Dankes-Nachricht, beim Knopf „Danke sagen“ unter der gelobten Nachricht
+  state.auraDanke = new Map(rows.map((z) => [z.thanks_id ?? z.message_id, { giver: z.giver_id, receiver: z.receiver_id }]));
+  melden('aura');
+}
+export const auraVon = (id) => state.aura.get(id) ?? 0;
+/** Trägt diese Nachricht einen Aura-Hinweis (Dankes-Nachricht oder per „Danke sagen“ gelobte Nachricht)? → { giver, receiver } oder null (nur für Beteiligte sichtbar). */
+export const auraAn = (msgId) => state.auraDanke.get(msgId) ?? null;
+/** Darf ich mich für diese Nachricht bedanken? (nicht eigene, nicht vom Bot, nicht doppelt) */
+export const kannAuraGeben = (msg) => !!msg && !!msg.author_id && msg.author_id !== state.meId && !msg.deleted_at && !msg.lokal && !state.auraGegeben.has(msg.id);
+/** „Danke“: der Autorin/dem Autor der Nachricht +1 Aura (Regeln prüft die Datenbank). */
+export async function auraGeben(msg) {
+  const { error } = await sb.rpc('give_aura', { msg: msg.id });
+  if (error) throw new Error(/schon bedankt|selbst|Morgen|zweimal|nicht gefunden/.test(error.message) ? error.message : 'Das hat nicht geklappt.');
+  state.auraGegeben.add(msg.id);
+  state.aura.set(msg.author_id, auraVon(msg.author_id) + 1);
+  melden('aura');
+}
+
+// ---------------------------------------------------------------- Anpinnen, Suchen, Weiterleiten
+/** Angepinnte Nachrichten laden; fehlt Migration 0015 noch, gibt es keine. */
+export async function ladePins() {
+  const { data, error } = await sb.from('pins').select('message_id, channel_id, pinned_at').order('pinned_at', { ascending: false });
+  const m = new Map();
+  if (!error) for (const p of data) m.set(p.channel_id, [...(m.get(p.channel_id) ?? []), { message_id: p.message_id, pinned_at: p.pinned_at }]);
+  state.pins = m;
+  melden('pins');
+}
+export const pinsVon = (kanalId) => state.pins.get(kanalId) ?? [];
+export const istAngepinnt = (msgId) => [...state.pins.values()].some((l) => l.some((p) => p.message_id === msgId));
+export const darfAnpinnen = () => RANG[ich()?.role] >= RANG.moderator;
+
+/** Moderation/Admin: Nachricht anpinnen (an = true) oder lösen. */
+export async function pinSetzen(msgId, an) {
+  const { error } = await sb.rpc('set_pin', { msg: msgId, pin: an });
+  if (error) throw new Error(/Nur Moderation|Höchstens 10/.test(error.message) ? error.message : 'Anpinnen hat nicht geklappt.');
+  await ladePins();
+}
+
+/** Die angepinnten Nachrichten eines Kanals (neueste Pins zuerst); nicht geladene werden einzeln geholt. */
+export async function ladeAngepinnte(kanalId) {
+  const ids = pinsVon(kanalId).map((p) => p.message_id);
+  const fehlend = ids.filter((id) => !state.index.has(id));
+  if (fehlend.length) {
+    const { data } = await sb.from('messages').select(NACHRICHT).in('id', fehlend);
+    for (const m of data ?? []) state.index.set(m.id, m);
+  }
+  return ids.map((id) => state.index.get(id)).filter((m) => m && !m.deleted_at);
+}
+
+/** Nachrichten eines Kanals durchsuchen (Text enthält …), neueste zuerst. */
+export async function suchen(kanalId, text) {
+  const t = text.trim();
+  if (t.length < 2) return [];
+  const muster = `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const { data, error } = await sb.from('messages').select(NACHRICHT).eq('channel_id', kanalId).is('deleted_at', null)
+    .ilike('body', muster).order('created_at', { ascending: false }).limit(30);
+  if (error) throw new Error('Die Suche hat nicht geklappt.');
+  return data;
+}
+
+/** Textnachricht in einen anderen Kanal weiterleiten (mit Hinweis, von wem sie stammt). */
+export async function weiterleiten(msg, kanalId) {
+  const von = msg.bot_slug ? 'Klasse8TBot' : (person(msg.author_id)?.display_name ?? 'jemandem');
+  return senden(kanalId, `↪ Weitergeleitet von ${von}\n${msg.body}`);
+}
+
+/** Abzeichen einer Person (nur bekannte), in der Reihenfolge des Katalogs. */
+export function badgesVon(id) {
+  const keys = new Set(state.traeger.get(id) ?? []);
+  return state.badges.filter((b) => keys.has(b.key));
+}
+
+/** Admin: Abzeichen vergeben (an = true) oder entziehen. */
+export async function badgeSetzen(personId, key, an) {
+  const { error } = await sb.rpc(an ? 'give_badge' : 'take_badge', { target: personId, badge: key });
+  if (error) throw new Error(/Nur Admins/i.test(error.message) ? error.message : 'Badge ändern hat nicht geklappt.');
+  const alt = state.traeger.get(personId) ?? [];
+  state.traeger.set(personId, an ? [...new Set([...alt, key])] : alt.filter((x) => x !== key));
+  melden('badges');
+}
+
+/** Rolle → Namensfarbe: Admin rot, Moderation grün, alle anderen eine feste bunte Farbe (siehe util.farbeFuer). */
+export function rollenKlasse(id) {
+  const r = person(id)?.role;
+  return r === 'admin' ? 'name--admin' : r === 'moderator' ? 'name--mod' : '';
+}
+
+/** Eigene Bio ändern (leer = löschen). */
+export async function bioSetzen(text) {
+  const t = String(text ?? '').trim();
+  if (t.length > BIO_MAX) throw new Error(`Die Bio darf höchstens ${BIO_MAX} Zeichen lang sein.`);
+  const wert = t || null;
+  const { error } = await sb.from('profiles').update({ bio: wert }).eq('id', state.meId);
+  if (error) throw new Error(error.code === '42703' || error.code === '42501' ? 'Die Bio ist noch nicht freigeschaltet (Migration 0012 fehlt).' : 'Speichern hat nicht geklappt.');
+  const m = ich();
+  if (m) { state.leute.set(m.id, { ...m, bio: wert }); melden('leute'); }
 }
 
 export async function ladeKanaele() {
@@ -199,6 +347,7 @@ function einsortieren(msg) {
   else { v.liste.push(msg); v.liste.sort(sortiere); }
   state.index.set(msg.id, v.liste.find((m) => m.id === msg.id));
   if (msg.kind === 'sticker' && msg.sticker_id && !stickerNachId(msg.sticker_id)) stickerNachladen(msg.sticker_id);
+  if (i < 0 && tippende.get(msg.channel_id)?.delete(msg.author_id)) melden('tippen', { kanalId: msg.channel_id }); // Nachricht da → „schreibt“ weg
   return i < 0;
 }
 
@@ -259,6 +408,20 @@ export async function sendeSprache(kanalId, { pfad, mime, groesse, dauerMs, well
     .insert({
       channel_id: kanalId, kind: 'voice', attachment_path: pfad, attachment_mime: mime, attachment_size: groesse,
       duration_ms: dauerMs, waveform: wellenform, reply_to: antwortAuf,
+    })
+    .select(NACHRICHT).single();
+  if (error) throw Object.assign(new Error(fehlerText(error, 'Senden hat nicht geklappt.')), { ursache: error });
+  einsortieren(data);
+  melden('nachricht', { msg: data, neu: true, eigen: true });
+  return data;
+}
+
+/** Bild, Video oder Datei einfügen, nachdem sie im Storage liegt (siehe dateien.js). Videos und Dateien sind Art „file“. */
+export async function sendeAnhang(kanalId, { art, pfad, mime, name, groesse, text }, antwortAuf = null) {
+  const { data, error } = await sb.from('messages')
+    .insert({
+      channel_id: kanalId, kind: art === 'bild' ? 'image' : 'file', body: text?.trim() ? text.trim() : null,
+      attachment_path: pfad, attachment_name: name, attachment_mime: mime, attachment_size: groesse, reply_to: antwortAuf,
     })
     .select(NACHRICHT).single();
   if (error) throw Object.assign(new Error(fehlerText(error, 'Senden hat nicht geklappt.')), { ursache: error });
@@ -346,6 +509,7 @@ export function botVorschlaege(text) {
   if (bot.slug === 'sticker') return passend(STICKER_ARGS, rest.toLowerCase());
   if (bot.slug === 'event') {
     // Felder durch „|“ getrennt: Titel | Datum (optional) | Aufgabe (Anzahl) | Aufgabe …  → Vorschläge fürs Feld, in dem ich gerade tippe
+    // (ohne Aufgaben entsteht eine Eintragliste: alle schreiben auf, was sie mitbringen)
     const teile = rest.split('|');
     const idx = teile.length - 1;
     const klein = teile[idx].trim().toLowerCase();
@@ -386,22 +550,39 @@ export function botVorschlaege(text) {
 
 // ---------------------------------------------------------------- @-Erwähnungen
 const regexEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** @Name im Text (Namen mit Leerzeichen gehen auch): [{ start, ende, person }]. Nur bekannte Namen, längste zuerst. */
+// Sammel-Erwähnungen: @alle (nur Moderation und Admins dürfen damit alle meinen), @Moderation (Moderation und Admins), @Admins
+export const GRUPPEN = [
+  { wort: 'alle', titel: 'alle', text: 'Alle in der Klasse (nur Moderation und Admins)', nur: 'moderator' },
+  { wort: 'moderation', titel: 'Moderation', text: 'Moderation und Admins', nur: null },
+  { wort: 'admins', titel: 'Admins', text: 'Alle Admins', nur: null },
+];
+/** Gehört eine Rolle zur Gruppe? alle = jede Person, moderation = Moderation + Admins, admins = Admins. */
+const inGruppe = (wort, rolle) => (wort === 'alle' ? !!rolle : wort === 'moderation' ? (RANG[rolle] ?? 0) >= RANG.moderator : wort === 'admins' ? rolle === 'admin' : false);
+
+/** @Name im Text (Namen mit Leerzeichen gehen auch): [{ start, ende, person, gruppe }]. Nur bekannte Namen, längste zuerst; Gruppenwörter, wenn niemand so heißt. */
 export function erwaehnungenIn(text) {
   if (!text || !text.includes('@')) return [];
   const leute = [...state.leute.values()].filter((p) => p.display_name);
-  if (!leute.length) return [];
-  const namen = leute.map((p) => p.display_name).sort((a, b) => b.length - a.length);
+  const namen = [...leute.map((p) => p.display_name), ...GRUPPEN.map((g) => g.wort)].sort((a, b) => b.length - a.length);
   const re = new RegExp(`(^|[\\s(])@(${namen.map(regexEsc).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
   return [...text.matchAll(re)].map((m) => {
     const start = m.index + m[1].length;
     const name = m[2].toLowerCase();
-    return { start, ende: start + 1 + m[2].length, person: leute.find((p) => p.display_name.toLowerCase() === name) };
+    const person = leute.find((p) => p.display_name.toLowerCase() === name);
+    const gruppe = person ? null : GRUPPEN.find((g) => g.wort === name)?.wort ?? null;
+    return { start, ende: start + 1 + m[2].length, person, gruppe };
   });
 }
-/** Erwähnt die Nachricht mich (und stammt nicht von mir)? */
-export const erwaehntMich = (msg) => !!msg && msg.kind === 'text' && msg.author_id !== state.meId && !msg.deleted_at
-  && erwaehnungenIn(msg.body).some((e) => e.person?.id === state.meId);
+/** Erwähnt die Nachricht mich (und stammt nicht von mir)? Gruppen zählen nur, wenn ich dazugehöre; @alle nur von Moderation/Admins. */
+export const erwaehntMich = (msg) => {
+  if (!msg || msg.kind !== 'text' || msg.author_id === state.meId || msg.deleted_at) return false;
+  const rolle = ich()?.role;
+  const autor = RANG[person(msg.author_id)?.role] ?? 0;
+  return erwaehnungenIn(msg.body).some((e) => e.person?.id === state.meId
+    || (e.gruppe && inGruppe(e.gruppe, rolle) && (e.gruppe !== 'alle' || autor >= RANG.moderator)));
+};
+/** Gehört die Gruppe (aus einer Erwähnung) zu mir? Für die Hervorhebung im Text. */
+export const gruppeMeintMich = (wort) => inGruppe(wort, ich()?.role);
 /**
  * Vorschläge beim Tippen von „@“ (vor der Schreibmarke): Personen, deren Name so anfängt. Eintrag wie bei botVorschlaege,
  * zusätzlich `cursor` = wohin die Schreibmarke nach dem Einfügen kommt.
@@ -413,13 +594,17 @@ export function erwaehnungVorschlaege(text, caret = text.length) {
   const teil = vor.slice(at + 1);
   if (teil.length > 30 || /[\n@]/.test(teil)) return [];
   const klein = teil.toLowerCase();
-  return [...state.leute.values()]
+  const meinRang = RANG[ich()?.role] ?? 0;
+  const gruppen = GRUPPEN.filter((g) => g.wort.startsWith(klein) && meinRang >= (g.nur ? RANG[g.nur] : 0))
+    .map((g) => ({ titel: g.titel, text: g.text, sende: false, einfuegen: `${vor.slice(0, at)}@${g.titel} ${text.slice(caret)}`, cursor: at + g.titel.length + 2 }));
+  const leute = [...state.leute.values()]
     .filter((p) => p.id !== state.meId && p.display_name && p.display_name.toLowerCase().startsWith(klein))
-    .sort((a, b) => a.display_name.localeCompare(b.display_name, 'de')).slice(0, 6)
+    .sort((a, b) => a.display_name.localeCompare(b.display_name, 'de'))
     .map((p) => ({
       titel: p.display_name, text: ROLLEN_TEXT[p.role] ?? '', sende: false,
       einfuegen: `${vor.slice(0, at)}@${p.display_name} ${text.slice(caret)}`, cursor: at + p.display_name.length + 2,
     }));
+  return [...gruppen, ...leute].slice(0, 6);
 }
 
 /** Antwort von Klasse8TBot, die nur ich sehe (wie bei Discord): lebt nur im Browser, nichts wird gespeichert. */
@@ -441,7 +626,7 @@ export function lokalEntfernen(msg) {
 const stimmen = new Map(); // Umfrage-Nachricht-ID → meine gewählte Antwort
 export const meineStimme = (id) => stimmen.get(id) ?? null;
 // Termine (/event): Die Liste lebt in WerMachtWas; die Funktion „event“ liefert den Stand (Namen, ✓ = verifiziert).
-// Nachricht-ID → { geloescht, items: { Aufgaben-ID: [{ name, verified, ich }] } }
+// Nachricht-ID → { geloescht, items: { Aufgaben-ID: [{ name, verified, ich }] } }  bzw. bei Eintraglisten { geloescht, liste: true, eintraege: [{ id, what, name, verified, ich }] }
 const termine = new Map();
 export const terminStand = (id) => termine.get(id) ?? null;
 let terminTimer = 0;
@@ -465,6 +650,17 @@ export async function aufgabeUmschalten(msg, option) {
   const itemId = msg.payload?.wmw?.items?.[option];
   const jetzt = (termine.get(msg.id)?.items?.[itemId] ?? []).some((s) => s.ich);
   const r = await eventAufrufen({ aktion: 'set', id: msg.id, option, join: !jetzt });
+  for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
+  melden('stimmen');
+}
+/** Eintragliste (/event ohne Aufgaben): etwas eintragen bzw. den eigenen Eintrag wieder löschen. */
+export async function eintragHinzufuegen(msg, text) {
+  const r = await eventAufrufen({ aktion: 'add', id: msg.id, text });
+  for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
+  melden('stimmen');
+}
+export async function eintragEntfernen(msg, eintragId) {
+  const r = await eventAufrufen({ aktion: 'remove', id: msg.id, eintrag: eintragId });
   for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
   melden('stimmen');
 }
@@ -607,7 +803,7 @@ export async function loeschen(id) {
   if (error) throw new Error(fehlerText(error, 'Löschen hat nicht geklappt.'));
   const m = state.index.get(id);
   if (m) {
-    Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: state.meId, attachment_path: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null, sticker_id: null, payload: null, tally: {} });
+    Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: state.meId, attachment_path: null, attachment_name: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null, sticker_id: null, payload: null, tally: {} });
     melden('nachricht', { msg: m, neu: false, eigen: true });
   }
   // Die Datenbank gibt den Dateipfad zurück, löschen kann nur die Storage-API: sonst bleiben Waisen im Speicher.
@@ -660,13 +856,57 @@ export async function einstellungSetzen(felder) {
 let live = null;
 let warGetrennt = false;
 
+// ---------------------------------------------------------------- „schreibt gerade …“ (flüchtig über Echtzeit-Broadcast, nichts wird gespeichert)
+const TIPP_MS = 5000;      // so lange gilt „schreibt“ nach dem letzten Signal
+const TIPP_ALLE_MS = 2500; // höchstens alle so viele ms ein Signal senden
+let tippKanal = null;
+let tippBereit = false;
+let tippLetztes = 0;
+const tippende = new Map(); // Kanal-ID → Map(Personen-ID → Ablaufzeit)
+/** Namen der Personen, die in diesem Kanal gerade schreiben (ohne mich). */
+export function tipptGerade(kanalId) {
+  const jetzt = Date.now();
+  const m = tippende.get(kanalId);
+  if (!m) return [];
+  for (const [id, bis] of m) if (bis <= jetzt) m.delete(id);
+  return [...m.keys()].map((id) => person(id)?.display_name).filter(Boolean).sort((a, b) => a.localeCompare(b, 'de'));
+}
+/** Ich tippe gerade in diesem Kanal: andere sehen „… schreibt“ (höchstens alle 2,5 s ein Signal). */
+export function tippenMelden(kanalId) {
+  const jetzt = Date.now();
+  if (!tippBereit || !tippKanal || !state.meId || jetzt - tippLetztes < TIPP_ALLE_MS) return;
+  tippLetztes = jetzt;
+  tippKanal.send({ type: 'broadcast', event: 'tippt', payload: { k: kanalId, u: state.meId } }).catch(() => {});
+}
+function tippenEmpfangen(p) {
+  const k = p?.k; const u = p?.u;
+  if (typeof k !== 'string' || typeof u !== 'string' || u === state.meId || !person(u) || !kanalNachId(k)) return; // nur Bekannte
+  const m = tippende.get(k) ?? tippende.set(k, new Map()).get(k);
+  m.set(u, Date.now() + TIPP_MS);
+  melden('tippen', { kanalId: k });
+  setTimeout(() => melden('tippen', { kanalId: k }), TIPP_MS + 100);
+}
+function tippenStarten() {
+  if (tippKanal) return;
+  tippKanal = sb.channel('klassentalk-tippen', { config: { broadcast: { self: false } } })
+    .on('broadcast', { event: 'tippt' }, ({ payload }) => tippenEmpfangen(payload))
+    .subscribe((status) => { tippBereit = status === 'SUBSCRIBED'; });
+}
+
 function echtzeitStarten() {
   if (live) return;
+  tippenStarten();
   live = sb.channel('klassentalk-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => nachrichtEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, () => { ladeKanaele(); ladeUngelesen(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (p) => personEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'stickers' }, () => ladeSticker())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'profile_badges' }, () => ladeBadges())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'pins' }, () => ladePins())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'aura_gifts' }, (p) => {
+      if (p.eventType === 'INSERT' && p.new?.receiver_id === state.meId) melden('aura-erhalten', { von: p.new.giver_id });
+      ladeAura();
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => ladeEinstellungen())
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') {
@@ -691,11 +931,14 @@ let hoertZu = false;
 export function stoppen() {
   if (live) sb.removeChannel(live);
   live = null;
+  if (tippKanal) sb.removeChannel(tippKanal);
+  tippKanal = null; tippBereit = false; tippende.clear();
   warGetrennt = false;
   clearTimeout(markierTimer);
   ausstehend = null;
   aktiv = null;
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
+  vorschauen.clear();
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), auraDanke: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();
   termine.clear();

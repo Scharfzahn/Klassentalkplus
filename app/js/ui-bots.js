@@ -37,7 +37,65 @@ export function umfrageKnoten(msg) {
 }
 
 /** Termin (/event): Titel, Datum und Aufgaben – wer macht was. Die Liste lebt in WerMachtWas; „Ich mach das“ trägt dort ein. */
+const eintragEntwuerfe = new Map(); // Nachricht-ID → angefangener Text im Eintragsfeld (überlebt das Neuzeichnen)
+
+/** Eintragliste (/event ohne Aufgaben): alle schreiben auf, was sie mitbringen; Name und ✓ dahinter, eigene Einträge löschbar. */
+function eintragslisteKnoten(msg) {
+  const p = msg.payload ?? {};
+  const stand = chat.terminStand(msg.id);
+  const eintraege = stand?.eintraege ?? [];
+  const zeilen = eintraege.map((e) => el('li', { class: 'event__aufgabe' }, [
+    el('div', { class: 'event__text' }, [
+      el('strong', { text: e.what }),
+      el('small', { class: 'event__namen' }, [el('span', { class: 'event__name' }, [e.name, e.verified ? el('span', { class: 'event__haken', title: 'Über den Schulplaner bestätigt', 'aria-label': 'bestätigt', text: ' ✓' }) : null])]),
+    ]),
+    e.ich ? el('button', {
+      class: 'event__knopf event__knopf--ich', type: 'button', 'aria-label': `${e.what} entfernen`, text: 'Entfernen',
+      onclick: async (ev) => {
+        const knopf = ev.currentTarget;
+        haptik('tipp');
+        knopf.disabled = true;
+        try { await chat.eintragEntfernen(msg, e.id); } catch (err) { haptik('fehler'); toast(err.message, 'fehler'); knopf.disabled = false; }
+      },
+    }) : null,
+  ]));
+  const feld = el('input', {
+    class: 'event__feld', type: 'text', maxlength: '100', placeholder: 'Was bringst du mit?', 'aria-label': 'Was bringst du mit?',
+    'data-eintrag-feld': msg.id, autocomplete: 'off', enterkeyhint: 'send', value: eintragEntwuerfe.get(msg.id) ?? '',
+    oninput: () => eintragEntwuerfe.set(msg.id, feld.value),
+  });
+  const knopf = el('button', { class: 'event__knopf', type: 'button', text: 'Eintragen', disabled: !stand || stand.geloescht });
+  let laeuft = false;
+  async function eintragen() {
+    const text = feld.value.replace(/\s+/g, ' ').trim();
+    if (!text || laeuft) return;
+    laeuft = true;
+    knopf.disabled = true;
+    haptik('tipp');
+    eintragEntwuerfe.delete(msg.id); // vorher löschen: beim Neuzeichnen soll das Feld schon leer sein
+    try {
+      await chat.eintragHinzufuegen(msg, text);
+    } catch (err) { eintragEntwuerfe.set(msg.id, text); feld.value = text; haptik('fehler'); toast(err.message, 'fehler'); laeuft = false; knopf.disabled = false; }
+  }
+  knopf.addEventListener('click', eintragen);
+  feld.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); eintragen(); } });
+  const von = chat.person(p.by)?.display_name;
+  const url = typeof p.wmw?.url === 'string' && /^https:\/\//.test(p.wmw.url) ? p.wmw.url : null;
+  return el('div', { class: 'umfrage event' }, [
+    el('small', { class: 'event__art', text: p.datum ? `Liste · ${p.datum}` : 'Liste' }),
+    el('strong', { class: 'umfrage__frage', text: p.question ?? msg.body ?? 'Liste' }),
+    el('ul', { class: 'event__liste', 'aria-label': 'Einträge' }, zeilen.length ? zeilen : [el('li', { class: 'event__leer', text: stand ? 'Noch nichts eingetragen.' : 'Lädt …' })]),
+    stand?.geloescht ? el('small', { class: 'umfrage__meta', text: 'Diese Liste gibt es nicht mehr.' }) : el('div', { class: 'event__eingabe' }, [feld, knopf]),
+    el('small', { class: 'umfrage__meta' }, [
+      `Wer bringt was mit${von ? ` · von ${von}` : ''}`,
+      url ? ' · ' : null,
+      url ? el('a', { class: 'link', href: url, target: '_blank', rel: 'noopener noreferrer', text: 'Zur Liste in WerMachtWas', onclick: (e) => e.stopPropagation() }) : null,
+    ]),
+  ]);
+}
+
 export function eventKnoten(msg) {
+  if (msg.payload?.liste) return eintragslisteKnoten(msg);
   const p = msg.payload ?? {};
   const optionen = Array.isArray(p.options) ? p.options : [];
   const max = Array.isArray(p.max) ? p.max : [];

@@ -7,6 +7,7 @@ import * as chat from './chat.js';
 import { icon } from './icons.js';
 import * as status from './status.js';
 import { avatarMitStatus, statusPunkt, statusUntertitel } from './ui-status.js';
+import { badgeSymbole, nameFarbe } from './ui-profil-ansicht.js';
 import { el, farbeFuer, haptik, leeren, toast } from './util.js';
 
 const ROLLEN = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
@@ -38,6 +39,16 @@ export function profilKopf() {
   const ich = chat.ich();
   const eingabe = el('input', { class: 'nur-vorlesen', type: 'file', accept: 'image/*', tabindex: '-1', 'aria-hidden': 'true' });
   const bildPlatz = el('div', { class: 'profil__bild' });
+  const namensBlock = el('div', { class: 'profil__name' });
+  const zeichneName = () => {
+    const p = chat.ich();
+    if (!p) return;
+    const f = nameFarbe(p.id);
+    leeren(namensBlock).append(
+      el('div', { class: 'profil__namezeile' }, [el('strong', { class: `profil-name ${f.klasse}`.trim(), style: f.style, text: p.display_name }), badgeSymbole(p.id, 6)]),
+      el('small', { text: `${ROLLEN[p.role] ?? p.role} · über den Schulplaner` }),
+    );
+  };
   const aktionen = el('div', { class: 'profil__aktionen' });
   const fehler = el('p', { class: 'meldung meldung--fehler', role: 'alert', hidden: true });
   let vorschau = null; // { blob, url }
@@ -114,19 +125,19 @@ export function profilKopf() {
     zeichne();
   });
 
-  const abo = chat.beobachten((art) => { if (art === 'leute' && !vorschau && !laeuft && bildPlatz.isConnected) zeichne(); });
+  const abo = chat.beobachten((art) => {
+    if ((art === 'leute' || art === 'badges') && namensBlock.isConnected) zeichneName();
+    if (art === 'leute' && !vorschau && !laeuft && bildPlatz.isConnected) zeichne();
+  });
   const knoten = el('section', { class: 'profil' }, [
-    el('div', { class: 'profil__banner', style: { '--farbe': farbeFuer(ich.id) }, 'aria-hidden': 'true' }),
     el('div', { class: 'profil__kopf' }, [
       bildPlatz,
-      el('div', { class: 'profil__name' }, [
-        el('strong', { text: ich.display_name }),
-        el('small', { text: `${ROLLEN[ich.role] ?? ich.role} · über den Schulplaner` }),
-      ]),
+      namensBlock,
     ]),
     aktionen, fehler, eingabe,
   ]);
   zeichne();
+  zeichneName();
   return { knoten, ende: () => { abo(); vorschauVerwerfen(); } };
 }
 
