@@ -989,3 +989,37 @@ select.feld { appearance: auto; }
 .schild-wahl__text { display: flex; flex-direction: column; min-width: 0; }
 .schild-wahl__text small { opacity: .85; }
 .schild-wahl__schloss { flex: none; display: flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 700; }
+
+/* Reaktionen (app/js/ui-reaktionen.js): Chips unter der Nachricht */
+.reaktionen { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.reaktion { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 8px; border: 1px solid transparent; border-radius: 14px; background: var(--flaeche-2); color: var(--text); font: inherit; font-size: .85rem; cursor: pointer; animation: poppen .25s var(--ease-spring) both; transition: transform .12s var(--ease), border-color .12s, background .12s; }
+.reaktion:hover { border-color: var(--linie); }
+.reaktion:active { transform: scale(.92); }
+.reaktion--ich { border-color: var(--primaer); background: color-mix(in srgb, var(--primaer) 16%, var(--flaeche-2)); }
+.reaktion__emoji { font-size: 1.05rem; line-height: 1; }
+.reaktion__zahl { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* WhatsApp-Menü: abgedunkelter Hintergrund, die Nachricht hebt sich ab, Emojis darüber, Aktionen darunter */
+.rmenue { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / .5); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: einblenden .16s both; }
+.rmenue--zu { animation: ausblenden .16s both; pointer-events: none; }
+.rmenue__kopie { position: fixed; margin: 0; overflow: hidden; padding: 6px 10px; border-radius: 14px; background: var(--bg); box-shadow: 0 8px 28px rgb(0 0 0 / .35); animation: poppen .2s var(--ease-spring) both; pointer-events: auto; }
+.rmenue__oben { position: fixed; display: flex; flex-direction: column; gap: 6px; max-width: calc(100vw - 16px); transform-origin: bottom center; animation: rmenue-auf .24s var(--ease-spring) both; }
+.rmenue__leiste { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-radius: 999px; background: var(--flaeche); box-shadow: 0 6px 22px rgb(0 0 0 / .3); }
+.rmenue__emoji { width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; font: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; transition: transform .15s var(--ease-spring), background .12s; }
+.rmenue__leiste .rmenue__emoji { animation: rmenue-emoji .3s var(--ease-spring) both; }
+.rmenue__leiste .rmenue__emoji:nth-child(2) { animation-delay: 25ms; } .rmenue__leiste .rmenue__emoji:nth-child(3) { animation-delay: 50ms; }
+.rmenue__leiste .rmenue__emoji:nth-child(4) { animation-delay: 75ms; } .rmenue__leiste .rmenue__emoji:nth-child(5) { animation-delay: 100ms; }
+.rmenue__leiste .rmenue__emoji:nth-child(6) { animation-delay: 125ms; } .rmenue__leiste .rmenue__emoji:nth-child(7) { animation-delay: 150ms; }
+.rmenue__emoji:hover, .rmenue__emoji:focus-visible { background: var(--hover); transform: scale(1.18); }
+.rmenue__emoji:active { transform: scale(.9); }
+.rmenue__emoji--an { background: color-mix(in srgb, var(--primaer) 22%, transparent); }
+.rmenue__plus { font-size: 1.25rem; color: var(--text-2); background: var(--flaeche-2); width: 36px; height: 36px; margin-inline-start: 2px; }
+.rmenue__mehr { display: grid; grid-template-columns: repeat(6, 42px); gap: 2px; padding: 6px; border-radius: 18px; background: var(--flaeche); box-shadow: 0 6px 22px rgb(0 0 0 / .3); animation: poppen .2s var(--ease-spring) both; }
+.rmenue__mehr[hidden] { display: none; }
+.rmenue__karte { position: fixed; min-width: 220px; max-width: calc(100vw - 16px); padding: 6px; border-radius: 14px; background: var(--flaeche); box-shadow: 0 10px 30px rgb(0 0 0 / .35); transform-origin: top center; animation: rmenue-auf .22s var(--ease-spring) both; }
+.rmenue__aktion { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.rmenue__aktion:hover, .rmenue__aktion:focus-visible { background: var(--hover); }
+.rmenue__aktion--gefahr { color: var(--fehler); }
+.rmenue__symbol { display: grid; place-items: center; font-size: 1.15rem; color: var(--ton, var(--text-2)); }
+@keyframes rmenue-auf { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+@keyframes rmenue-emoji { from { opacity: 0; transform: translateY(8px) scale(.5); } to { opacity: 1; transform: none; } }

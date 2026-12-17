@@ -16,6 +16,7 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
   const b = {
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [], badge: [] },
     badges: [],            // Tabelle badges (Migration 0012); leer = Migration noch nicht eingespielt → die App läuft ohne Badges
+    reaktionen: [],        // Tabelle message_reactions: { message_id, user_id, emoji, created_at }
     auraKorrektur: {},     // Tabelle aura_korrektur (Migration 0024): Personen-ID → delta
     aura: [],              // Tabelle aura_gifts (Migrationen 0016/0017): { giver_id, receiver_id, message_id, thanks_id? }
     kategorien: [],        // Tabelle kategorien (Migration 0023): { id, name, position }
@@ -117,6 +118,14 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
       b.nachrichten.push(satz);
       if (live) b.push('messages', 'INSERT', satz);
       return satz;
+    },
+    /** Jemand anderes reagiert (emoji = null nimmt die Reaktion zurück) und es wird live gemeldet */
+    fremdReagiert(messageId, userId, emoji) {
+      for (const r of b.reaktionen.filter((x) => x.message_id === messageId && x.user_id === userId)) {
+        b.reaktionen = b.reaktionen.filter((x) => x !== r);
+        b.push('message_reactions', 'DELETE', null, { message_id: r.message_id, user_id: r.user_id, emoji: r.emoji });
+      }
+      if (emoji) { const satz = { message_id: messageId, user_id: userId, emoji, created_at: new Date().toISOString() }; b.reaktionen.push(satz); b.push('message_reactions', 'INSERT', satz); }
     },
     /** Eine Nachricht "von jemand anderem" einfügen und live melden */
     fremdeNachricht(m) {
@@ -533,6 +542,26 @@ export async function installieren(ctx, sbHost, b) {
       b.aura.push({ giver_id: b.ich.id, receiver_id: m.author_id, message_id: msg });
       b.push('aura_gifts', 'INSERT', { giver_id: b.ich.id, receiver_id: m.author_id, message_id: msg });
       return json(200, null);
+    }
+    // Reaktionen (Migration 0001): lesen wer die Nachricht sieht, eigene setzen/entfernen; PK (message_id, user_id, emoji)
+    if (u.pathname === '/rest/v1/message_reactions') {
+      if (req.method() === 'GET') return antwort(filtern(b.reaktionen, u.searchParams).map((z) => spalten(z, auswahl)));
+      if (req.method() === 'POST') {
+        const d = req.postDataJSON();
+        if (Object.keys(d).some((k) => !['message_id', 'emoji'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table message_reactions' });
+        if (!b.nachrichten.some((m) => m.id === d.message_id)) return json(400, { code: '23503', message: 'insert or update on table "message_reactions" violates foreign key constraint' });
+        if (b.reaktionen.some((r) => r.message_id === d.message_id && r.user_id === b.ich.id && r.emoji === d.emoji)) return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "message_reactions_pkey"' });
+        const satz = { message_id: d.message_id, user_id: b.ich.id, emoji: d.emoji, created_at: new Date().toISOString() };
+        b.reaktionen.push(satz);
+        b.push('message_reactions', 'INSERT', satz);
+        return route.fulfill({ status: 201, headers: cors });
+      }
+      if (req.method() === 'DELETE') {
+        const weg = filtern(b.reaktionen, u.searchParams).filter((r) => r.user_id === b.ich.id); // RLS: nur eigene
+        b.reaktionen = b.reaktionen.filter((r) => !weg.includes(r));
+        for (const r of weg) b.push('message_reactions', 'DELETE', null, { message_id: r.message_id, user_id: r.user_id, emoji: r.emoji });
+        return route.fulfill({ status: 204, headers: cors });
+      }
     }
     if (u.pathname === '/rest/v1/pins' && req.method() === 'GET') return json(200, b.pins.map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/rpc/set_pin') {

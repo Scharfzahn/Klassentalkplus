@@ -215,14 +215,13 @@ try {
     assert.equal(await blatt(page).count(), 1, 'zu kurz → bleibt offen');
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 220, { steps: 8 }); await page.mouse.up();
     await blatt(page).waitFor({ state: 'detached' });
-    // Auch das Aktionsblatt einer Nachricht lässt sich wegziehen
+    // Nachrichten öffnen kein Blatt mehr, sondern das Menü über der Nachricht (ui-reaktionen.js); Tippen daneben schließt es
     await page.getByRole('link', { name: /allgemein/ }).click();
     await verlauf(page).locator('.blase__text', { hasText: 'Ich auch, bin um 15 Uhr da.' }).click();
-    await blatt(page).waitFor();
-    const g2 = await blatt(page).locator('.blatt__griff').boundingBox();
-    await page.mouse.move(g2.x + g2.width / 2, g2.y + 10); await page.mouse.down(); await page.mouse.move(g2.x + g2.width / 2, g2.y + 300, { steps: 8 }); await page.mouse.up();
-    await blatt(page).waitFor({ state: 'detached' });
-    ok('Menü-Griff: nach unten ziehen schließt, kurz ziehen federt zurück');
+    await page.locator('.rmenue').waitFor();
+    await page.mouse.click(5, 5);
+    await page.locator('.rmenue').waitFor({ state: 'detached' });
+    ok('Menü-Griff: nach unten ziehen schließt, kurz ziehen federt zurück; Nachrichten-Menü schließt mit Tippen daneben');
     await ctx.close();
   }
 

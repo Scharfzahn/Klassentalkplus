@@ -18,6 +18,7 @@ import { eventKnoten, umfrageKnoten, vorschlagsliste } from './ui-bots.js';
 import { badgeSymbole, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { anhangEingabe, anhangKnoten } from './ui-dateien.js';
 import { anhangText } from './dateien.js';
+import { reaktionsLeiste, reaktionsMenue } from './ui-reaktionen.js';
 import { angepinntBlatt, halten, klickIstTouch, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
 import { sprachOberflaeche } from './ui-sprachraum.js';
 import { append, el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
@@ -477,6 +478,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       const ichGebe = dank.giver === chat.state.meId;
       inhalt.push(el('div', { class: 'aura-hinweis' }, [icon('stern'), ichGebe ? ` Aura für ${chat.person(dank.receiver)?.display_name ?? 'jemanden'}` : ` +1 Aura von ${chat.person(dank.giver)?.display_name ?? 'jemandem'}`]));
     }
+    if (!msg.lokal && !geloescht) inhalt.push(reaktionsLeiste(msg));
     if (!msg.lokal) inhalt.push(zaehlerKnoten(msg, kanal));
     if (msg.lokal) {
       inhalt.push(el('div', { class: 'lokal-hinweis' }, [
@@ -500,15 +502,15 @@ export function chatStarten(wurzel, { beiKonto }) {
       else inhalt[0].append(meta);
     }
     if (kanal.is_announcement && !geloescht && !msg.lokal) inhalt.push(fadenEl(msg, antworten));
-    const aktionen = !geloescht && aktionenFuer(msg).length > 0;
+    const aktionen = !geloescht && (aktionenFuer(msg).length > 0 || kannReagieren(msg));
     const blase = el('div', {
       class: `blase${aktionen ? ' blase--aktiv' : ''}`, tabindex: aktionen ? '0' : null, role: aktionen ? 'button' : null,
       'aria-label': aktionen ? `Nachricht von ${name}, Aktionen öffnen` : null,
       // Maus und Tastatur: Klick/Enter öffnet das Blatt; Touch und Stift: Gedrückthalten (siehe halten())
-      onclick: aktionen ? (e) => { if (!klickIstTouch(e) && !e.target.closest('.faden, .umfrage')) oeffneAktionen(msg); } : null,
-      onkeydown: aktionen ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === blase) { e.preventDefault(); oeffneAktionen(msg); } } : null,
+      onclick: aktionen ? (e) => { if (!klickIstTouch(e) && !e.target.closest('.faden, .umfrage, .reaktionen')) oeffneAktionen(msg, blase); } : null,
+      onkeydown: aktionen ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === blase) { e.preventDefault(); oeffneAktionen(msg, blase); } } : null,
     }, inhalt.filter(Boolean));
-    if (aktionen) halten(blase, () => oeffneAktionen(msg));
+    if (aktionen) halten(blase, () => oeffneAktionen(msg, blase));
     const zeile = el('article', {
       class: `nachricht${eigen ? ' nachricht--eigen' : ''}${gruppiert ? ' nachricht--gleich' : ''}${neu ? ' nachricht--neu' : ''}${msg.bot_slug ? ' nachricht--bot' : ''}${msg.lokal ? ' nachricht--lokal' : ''}${chat.erwaehntMich(msg) ? ' nachricht--erwaehnt' : ''}`,
       'data-id': msg.id,
@@ -538,12 +540,12 @@ export function chatStarten(wurzel, { beiKonto }) {
   function antwortEl(m) {
     const name = autorName(m);
     const geloescht = !!m.deleted_at;
-    const aktionen = !geloescht && aktionenFuer(m).length > 0;
+    const aktionen = !geloescht && (aktionenFuer(m).length > 0 || kannReagieren(m));
     const knoten = el('div', {
       class: `antwort${aktionen ? ' antwort--aktiv' : ''}`, 'data-id': m.id, tabindex: aktionen ? '0' : null, role: aktionen ? 'button' : null,
       'aria-label': aktionen ? `Antwort von ${name}, Aktionen öffnen` : null,
-      onclick: aktionen ? (e) => { if (!klickIstTouch(e)) oeffneAktionen(m); } : null,
-      onkeydown: aktionen ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); oeffneAktionen(m); } } : null,
+      onclick: aktionen ? (e) => { if (!klickIstTouch(e) && !e.target.closest('.reaktionen')) oeffneAktionen(m, knoten); } : null,
+      onkeydown: aktionen ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === knoten) { e.preventDefault(); oeffneAktionen(m, knoten); } } : null,
     }, [
       avatar(m.author_id, name, 'avatar--faden'),
       el('div', { class: 'antwort__inhalt' }, [
@@ -555,9 +557,10 @@ export function chatStarten(wurzel, { beiKonto }) {
         ]),
         geloescht ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
           : el('div', { class: 'blase__text' }, textKnoten(m.body ?? '')),
+        !geloescht && reaktionsLeiste(m),
       ]),
     ]);
-    if (aktionen) halten(knoten, () => oeffneAktionen(m));
+    if (aktionen) halten(knoten, () => oeffneAktionen(m, knoten));
     return knoten;
   }
 
@@ -804,10 +807,14 @@ export function chatStarten(wurzel, { beiKonto }) {
     }
     return a;
   }
-  function oeffneAktionen(msg) {
+  // Reagieren darf, wer die Nachricht sieht (RLS: can_read_channel); nicht bei gelöschten und nur-für-mich-Nachrichten
+  const kannReagieren = (msg) => !msg.lokal && !msg.deleted_at;
+  /** WhatsApp-Menü: Emojis über der Nachricht, Aktionen darunter. Ohne Element (z. B. aus der Suche) das Blatt wie bisher. */
+  function oeffneAktionen(msg, knoten = null) {
     haptik('tipp');
     const a = aktionenFuer(msg);
-    if (a.length) aktionsBlatt(null, a);
+    if (knoten?.isConnected) reaktionsMenue(knoten, msg, a, kannReagieren(msg));
+    else if (a.length) aktionsBlatt(null, a);
   }
 
   // ---- Ereignisse aus der Datenschicht
@@ -831,7 +838,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (art === 'verbindung') zeichneVerbindung();
     if (art === 'tippen' && ansicht && d?.kanalId === kanal?.id) tipptZeigen();
     if (art === 'pins' && ansicht) { pinsZeigen(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
-    if ((art === 'stimmen') && ansicht?.geladen) zeichneVerlauf();
+    if ((art === 'stimmen' || art === 'reaktionen') && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'aura-erhalten') { haptik('erfolg'); toast(`+1 Aura von ${chat.person(d?.von)?.display_name ?? 'jemandem'}`, 'ok'); }
     if (art === 'aura' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();
     if (art === 'badges' && ansicht?.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf();

@@ -38,6 +38,7 @@ export const state = {
   auraGegeben: new Set(),   // Nachrichten-IDs, für die ich mich schon bedankt habe
   auraDanke: new Map(),     // Dankes-Nachricht-ID → { giver, receiver } (nur Geschenke, an denen ich beteiligt bin)
   pins: new Map(),          // Kanal-ID → [{ message_id, pinned_at }] angepinnte Nachrichten (Tabelle pins, Migration 0015)
+  reaktionen: new Map(),    // Nachrichten-ID → [{ user_id, emoji }] (Tabelle message_reactions, Migration 0001)
 };
 
 const lauscher = new Set();
@@ -453,6 +454,7 @@ function einsortieren(msg) {
   if (i >= 0) v.liste[i] = { ...v.liste[i], ...msg };
   else { v.liste.push(msg); v.liste.sort(sortiere); }
   state.index.set(msg.id, v.liste.find((m) => m.id === msg.id));
+  if (i < 0 && !msg.lokal && !state.reaktionen.has(msg.id)) state.reaktionen.set(msg.id, []); // damit Live-Reaktionen ankommen
   if (msg.kind === 'sticker' && msg.sticker_id && !stickerNachId(msg.sticker_id)) stickerNachladen(msg.sticker_id);
   if (i < 0 && tippende.get(msg.channel_id)?.delete(msg.author_id)) melden('tippen', { kanalId: msg.channel_id }); // Nachricht da → „schreibt“ weg
   return i < 0;
@@ -467,6 +469,7 @@ export async function ladeNachrichten(kanalId) {
   if (error) throw new Error('Nachrichten konnten nicht geladen werden.');
   data.forEach(einsortieren);
   ladeStimmen(data).catch(() => {});
+  ladeReaktionen(data).catch(() => {});
   v.geladen = true;
   v.mehrAlt = data.length === SEITE;
   await ladeZitate(data);
@@ -482,6 +485,7 @@ export async function ladeAeltere(kanalId) {
     .order('created_at', { ascending: false }).limit(SEITE);
   if (error) throw new Error('Ältere Nachrichten konnten nicht geladen werden.');
   data.forEach(einsortieren);
+  ladeReaktionen(data).catch(() => {});
   v.mehrAlt = data.length === SEITE;
   await ladeZitate(data);
   return data.length;
@@ -775,6 +779,74 @@ export async function eintragEntfernen(msg, eintragId) {
   for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
   melden('stimmen');
 }
+// ---------------------------------------------------------------- Reaktionen (wie bei WhatsApp: eine je Person und Nachricht)
+// Tabelle message_reactions gibt es seit Migration 0001 (RLS: lesen wer die Nachricht lesen darf, eigene setzen/entfernen).
+export const REAKTIONEN = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+export const MEHR_REAKTIONEN = ['🔥', '🎉', '👏', '😍', '🤣', '😅', '🤔', '😎', '🥳', '😡', '💀', '👀', '💯', '✅', '❌', '🙈', '😴', '🤯', '🥲', '🫡', '💪', '🍕', '⚽', '📚'];
+
+async function ladeReaktionen(msgs) {
+  const ids = msgs.filter((m) => m && !m.lokal && !m.deleted_at).map((m) => m.id);
+  if (!ids.length) return;
+  const neu = new Map(ids.map((id) => [id, []]));
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await sb.from('message_reactions').select('message_id, user_id, emoji, created_at').in('message_id', ids.slice(i, i + 100)).order('created_at');
+    if (error) return;
+    for (const r of data ?? []) neu.get(r.message_id)?.push({ user_id: r.user_id, emoji: r.emoji });
+  }
+  for (const [id, liste] of neu) state.reaktionen.set(id, liste);
+  melden('reaktionen');
+}
+export const reaktionenVon = (msgId) => state.reaktionen.get(msgId) ?? [];
+/** Gruppiert für die Anzeige: [{ emoji, n, ich, leute: [ids] }] in der Reihenfolge des ersten Auftretens. */
+export function reaktionGruppen(msgId) {
+  const gruppen = new Map();
+  for (const r of reaktionenVon(msgId)) {
+    const g = gruppen.get(r.emoji) ?? { emoji: r.emoji, n: 0, ich: false, leute: [] };
+    g.n++; g.leute.push(r.user_id); if (r.user_id === state.meId) g.ich = true;
+    gruppen.set(r.emoji, g);
+  }
+  return [...gruppen.values()];
+}
+export const meineReaktion = (msgId) => reaktionenVon(msgId).find((r) => r.user_id === state.meId)?.emoji ?? null;
+
+/** Reagieren: dasselbe Emoji nochmal = zurücknehmen; ein anderes ersetzt meine bisherige Reaktion. */
+export async function reagieren(msgId, emoji) {
+  const vorher = reaktionenVon(msgId);
+  const meine = vorher.filter((r) => r.user_id === state.meId);
+  const weg = meine.some((r) => r.emoji === emoji);
+  state.reaktionen.set(msgId, [...vorher.filter((r) => r.user_id !== state.meId), ...(weg ? [] : [{ user_id: state.meId, emoji }])]);
+  melden('reaktionen', { msgId });
+  try {
+    for (const r of meine) {
+      const { error } = await sb.from('message_reactions').delete().eq('message_id', msgId).eq('user_id', state.meId).eq('emoji', r.emoji);
+      if (error) throw error;
+    }
+    if (!weg) {
+      const { error } = await sb.from('message_reactions').insert({ message_id: msgId, emoji });
+      if (error) throw error;
+    }
+  } catch {
+    state.reaktionen.set(msgId, vorher);
+    melden('reaktionen', { msgId });
+    throw new Error('Reagieren hat nicht geklappt.');
+  }
+}
+
+function reaktionEreignis(p) {
+  const r = p.eventType === 'DELETE' ? p.old : p.new;
+  if (!r?.message_id || !state.reaktionen.has(r.message_id)) return; // Nachricht nicht geladen: egal
+  const liste = state.reaktionen.get(r.message_id);
+  const gleich = (x) => x.user_id === r.user_id && x.emoji === r.emoji;
+  if (p.eventType === 'DELETE') {
+    if (!liste.some(gleich)) return;
+    state.reaktionen.set(r.message_id, liste.filter((x) => !gleich(x)));
+  } else if (p.eventType === 'INSERT') {
+    if (liste.some(gleich)) return;
+    state.reaktionen.set(r.message_id, [...liste, { user_id: r.user_id, emoji: r.emoji }]);
+  } else return;
+  melden('reaktionen', { msgId: r.message_id });
+}
+
 async function ladeStimmen(msgs) {
   const poll = msgs.filter((m) => m.kind === 'poll' && !m.deleted_at);
   terminAbfragen(poll.filter((m) => m.payload?.event).map((m) => m.id));
@@ -1036,6 +1108,7 @@ function echtzeitStarten() {
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'aura_korrektur' }, () => ladeAura())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => ladeEinstellungen())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, (p) => reaktionEreignis(p))
     .subscribe((status) => {
       if (ch !== live) return; // alte, schon ersetzte Verbindung
       if (status === 'SUBSCRIBED') {
@@ -1084,7 +1157,7 @@ export function stoppen() {
   ausstehend = null;
   aktiv = null;
   vorschauen.clear();
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], kategorien: [], kategorienDa: false, ungelesen: new Map(), erwaehnungen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), auraDanke: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], kategorien: [], kategorienDa: false, ungelesen: new Map(), erwaehnungen: new Map(), reaktionen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), auraDanke: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();
   termine.clear();
@@ -1130,6 +1203,7 @@ export async function nachholen() {
       const { data } = await sb.from('messages').select(NACHRICHT)
         .eq('channel_id', kanalId).order('created_at', { ascending: false }).limit(SEITE);
       for (const m of data ?? []) einsortieren(m);
+      ladeReaktionen(data ?? []).catch(() => {});
       melden('nachricht', { msg: v.liste.at(-1), neu: true, eigen: false, nachgeholt: kanalId });
     }
   } catch (e) {

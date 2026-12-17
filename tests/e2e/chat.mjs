@@ -115,7 +115,8 @@ try {
     await blatt.getByRole('button', { name: /Antworten/ }).waitFor();
     assert.equal(await blatt.getByRole('button', { name: /Löschen/ }).count(), 0);
     assert.equal(await blatt.getByRole('button', { name: /Bearbeiten/ }).count(), 0);
-    await blatt.getByRole('button', { name: 'Abbrechen' }).click();
+    await page.keyboard.press('Escape'); // Menü über der Nachricht: Escape (oder Tippen daneben) schließt
+    await blatt.waitFor({ state: 'detached' });
     ok('Mitglied kann fremde Nachrichten weder löschen noch bearbeiten');
     assert.deepEqual(csp(probleme), []);
     await ctx.close();
