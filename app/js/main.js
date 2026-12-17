@@ -10,7 +10,7 @@ import * as sprachraum from './sprachraum.js';
 import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
 import { lesenSchalter } from './ui-lesen.js';
-import { aktivitaetAbschnitt, profilKopf } from './ui-profil.js';
+import { aktivitaetAbschnitt, namensschildAbschnitt, profilKopf } from './ui-profil.js';
 import { bioEditor } from './ui-profil-ansicht.js';
 import { statusAbschnitt } from './ui-status.js';
 import { desktopAnbinden } from './aktivitaet.js';
@@ -84,12 +84,14 @@ function loeschenDialog() {
 function kontoBlatt() {
   const kopf = profilKopf();
   const spiel = aktivitaetAbschnitt();
+  const schild = namensschildAbschnitt();
   const zu = blatt([
     el('h2', { class: 'nur-vorlesen', text: 'Mein Konto' }),
     kopf.knoten,
     bioEditor().knoten,
     statusAbschnitt(),
     aussehenAbschnitt(),
+    schild.knoten,
     spiel.knoten,
     lesenSchalter(),
     el('button', { class: 'btn btn--voll', type: 'button', onclick: async (e) => {
@@ -99,7 +101,7 @@ function kontoBlatt() {
     } }, [icon('download'), 'Meine Daten herunterladen']),
     el('button', { class: 'btn btn--voll', type: 'button', text: 'Abmelden', onclick: async () => { zu(); await abmelden(); } }),
     el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', text: 'Konto löschen …', onclick: () => { zu(); loeschenDialog(); } }),
-  ], { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); spiel.ende(); } });
+  ], { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); spiel.ende(); schild.ende(); } });
 }
 
 let chatUi = null;

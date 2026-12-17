@@ -1013,5 +1013,35 @@ begin
   perform t.root();
 end $$;
 
+
+\echo == Namensschilder (Migration 0026)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001';
+  C uuid := 'a0000000-0000-0000-0000-000000000004';
+begin
+  perform t.login(A);
+  perform public.aura_setzen(C, 12);
+  perform t.login(C);
+  update public.profiles set namensschild = 'usa' where id = auth.uid();
+  perform t.eq('Mit 12 Aura: USA-Schild (ab 10) wählbar', (select namensschild from public.profiles where id = C), 'usa');
+  perform t.fails('Stadtansicht (ab 25) noch gesperrt', 'update public.profiles set namensschild = ''stadt'' where id = auth.uid()', 'brauchst du 25 Aura');
+  perform t.fails('Unbekanntes Schild', 'update public.profiles set namensschild = ''discord'' where id = auth.uid()', 'namensschild_check');
+  perform t.login(A);
+  update public.profiles set namensschild = null where id = C; -- RLS: fremde Zeile wird still übergangen
+  perform t.login(C);
+  perform t.eq('Fremdes Namensschild ändern geht nicht', (select namensschild from public.profiles where id = C), 'usa');
+  perform t.login(A);
+  perform public.aura_setzen(C, 50);
+  perform t.login(C);
+  update public.profiles set namensschild = 'schild' where id = auth.uid();
+  perform t.eq('Mit 50 Aura: dunkles Schild', (select namensschild from public.profiles where id = C), 'schild');
+  update public.profiles set namensschild = null where id = auth.uid();
+  perform t.eq('Schild ablegen geht immer', (select namensschild from public.profiles where id = C), null::text);
+  perform t.login(A);
+  perform public.aura_setzen(C, 0);
+  perform t.root();
+end $$;
+
 \echo
 \echo ALLE TESTS BESTANDEN

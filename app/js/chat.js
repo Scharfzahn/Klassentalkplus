@@ -12,7 +12,8 @@ const KANAL = '*';
 const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
 const PERSON_MITTE = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
 const PERSON_NEU = `${PERSON_MITTE}, bio`; // Migration 0012: Bio
-let PERSON = PERSON_NEU;
+const PERSON_SCHILD = `${PERSON_NEU}, namensschild`; // Migration 0026: Namensschild
+let PERSON = PERSON_SCHILD;
 export const BIO_MAX = 600;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 export const BOT_NAME = 'Klasse8TBot';
@@ -236,6 +237,10 @@ export async function start(meId) {
 
 async function ladePersonen() {
   let { data, error } = await sb.from('profiles').select(PERSON);
+  if (error?.code === '42703' && PERSON === PERSON_SCHILD) { // Migration 0026 (Namensschild) fehlt noch → ohne Schild weiterlaufen
+    PERSON = PERSON_NEU;
+    ({ data, error } = await sb.from('profiles').select(PERSON));
+  }
   if (error?.code === '42703') { // Spalte unbekannt: Migration 0012 (Bio) fehlt noch → ohne Bio weiterlaufen
     PERSON = PERSON_MITTE;
     ({ data, error } = await sb.from('profiles').select(PERSON));
@@ -959,6 +964,17 @@ export async function einstellungSetzen(felder) {
   if (error) throw new Error('Speichern hat nicht geklappt.');
   const m = ich();
   if (m) { state.leute.set(m.id, { ...m, ...felder }); melden('leute'); }
+}
+
+/** Namensschild wählen (Migration 0026). Die Datenbank prüft die Aura-Schwelle; null legt das Schild ab. */
+export async function namensschildSetzen(schild) {
+  const { error } = await sb.from('profiles').update({ namensschild: schild }).eq('id', state.meId);
+  if (error) {
+    throw new Error(error.code === '42703' || error.code === 'PGRST204' ? 'Namensschilder sind noch nicht freigeschaltet (Migration 0026 fehlt).'
+      : /Aura/.test(error.message ?? '') ? error.message : 'Namensschild speichern hat nicht geklappt.');
+  }
+  const m = ich();
+  if (m) { state.leute.set(m.id, { ...m, namensschild: schild }); melden('leute'); }
 }
 
 // ---------------------------------------------------------------- Echtzeit

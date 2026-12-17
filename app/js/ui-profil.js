@@ -5,6 +5,7 @@ import * as aktivitaet from './aktivitaet.js';
 import { avatarEntfernen, avatarKnoten, avatarSpeichern, bildVorbereiten } from './avatar.js';
 import * as chat from './chat.js';
 import { icon } from './icons.js';
+import { SCHILDER, schildHintergrund } from './namensschild.js';
 import * as status from './status.js';
 import { avatarMitStatus, statusPunkt, statusUntertitel } from './ui-status.js';
 import { badgeSymbole, nameFarbe } from './ui-profil-ansicht.js';
@@ -173,5 +174,47 @@ export function aktivitaetAbschnitt() {
     ]),
     jetzt,
   ]);
+  return { knoten, ende: abo };
+}
+
+// ---------------------------------------------------------------- Namensschild (Migration 0026)
+/** Auswahl des Namensschilds: Vorschau je Schild, gesperrt unter der Aura-Schwelle. Gibt { knoten, ende } zurück. */
+export function namensschildAbschnitt() {
+  const wahl = el('div', { class: 'schild-wahl', role: 'radiogroup', 'aria-label': 'Namensschild' });
+  const hilfe = el('p', { class: 'verw-hilfe' });
+  let beschaeftigt = false;
+  const zeichne = () => {
+    const ich = chat.ich();
+    const aura = chat.auraVon(chat.state.meId);
+    const aktuell = ich?.namensschild ?? null;
+    hilfe.textContent = `Ein animierter Hintergrund hinter deinem Namen in der Mitgliederliste. Freigeschaltet über Aura – du hast ${aura}.`;
+    leeren(wahl);
+    for (const s of [{ key: null, name: 'Kein Schild', text: 'Schlichte Zeile', schwelle: 0 }, ...SCHILDER]) {
+      const frei = aura >= s.schwelle;
+      const an = aktuell === s.key;
+      wahl.append(el('button', {
+        class: 'schild-wahl__knopf', type: 'button', role: 'radio', 'aria-checked': String(an), 'aria-disabled': frei ? null : 'true',
+        'data-schild': s.key ?? 'keins',
+        'aria-label': `${s.name}${frei ? '' : `, gesperrt, ab ${s.schwelle} Aura`}`,
+        onclick: async () => {
+          if (beschaeftigt || an) return;
+          if (!frei) { haptik('fehler'); toast(`Dafür brauchst du ${s.schwelle} Aura (du hast ${aura}).`, 'fehler'); return; }
+          beschaeftigt = true;
+          haptik('tipp');
+          try { await chat.namensschildSetzen(s.key); haptik('erfolg'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+          beschaeftigt = false;
+          zeichne();
+        },
+      }, [
+        schildHintergrund(s.key),
+        el('span', { class: 'schild-wahl__text' }, [el('strong', { text: s.name }), el('small', { text: s.text })]),
+        !frei ? el('span', { class: 'schild-wahl__schloss' }, [icon('schloss'), `${s.schwelle} Aura`])
+          : an && el('span', { class: 'schild-wahl__schloss' }, [icon('haken')]),
+      ]));
+    }
+  };
+  const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'aura') zeichne(); });
+  zeichne();
+  const knoten = el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Namensschild' }), hilfe, wahl]);
   return { knoten, ende: abo };
 }

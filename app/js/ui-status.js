@@ -7,6 +7,7 @@ import { avatarKnoten, avatareAbgleichen } from './avatar.js';
 import * as chat from './chat.js';
 import * as status from './status.js';
 import { icon } from './icons.js';
+import { schildHintergrund } from './namensschild.js';
 import { blatt } from './ui.js';
 import { badgePille, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { el, haptik, leeren, toast } from './util.js';
@@ -87,10 +88,11 @@ export function mitgliederListe() {
             class: `mitglied${erste ? ' mitglied--neu' : ''}${status.istDa(st) ? '' : ' mitglied--aus'}`, style: { '--i': Math.min(i++, 14) },
           }, [
             el('button', {
-              class: 'mitglied__knopf', type: 'button', 'data-person': p.id,
+              class: `mitglied__knopf${schildHintergrund(p.namensschild) ? ' mitglied__knopf--schild' : ''}`, type: 'button', 'data-person': p.id, 'data-schild': p.namensschild || null,
               'aria-label': `${p.display_name}${ich ? ' (du)' : ''}, ${sub.text}, ${ROLLEN_TEXT[p.role] ?? ''}, Profil öffnen`,
               onclick: () => { haptik('tipp'); profilOeffnen(p.id); },
             }, [
+              schildHintergrund(p.namensschild),
               avatarMitStatus(p.id, p.display_name, ''),
               el('span', { class: 'mitglied__text', 'aria-hidden': 'true' }, [
                 el('strong', { class: `profil-name ${f.klasse}`.trim(), style: f.style, text: p.display_name + (ich ? ' (du)' : '') }),
