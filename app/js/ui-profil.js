@@ -21,7 +21,10 @@ export function nutzerLeiste({ beiOeffnen }) {
     const ich = chat.ich();
     if (!ich) return;
     const sub = statusUntertitel(ich.id);
+    const schild = schildHintergrund(ich.namensschild); // wie bei Discord: mein Namensschild auch unten in meiner Leiste
+    knopf.classList.toggle('nutzer--schild', !!schild);
     leeren(knopf).append(
+      schild,
       avatarMitStatus(ich.id, ich.display_name, ''),
       el('span', { class: 'nutzer__text' }, [
         el('strong', { text: ich.display_name }),

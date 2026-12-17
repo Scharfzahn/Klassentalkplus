@@ -29,6 +29,8 @@ try {
   ok('Konto: gesperrte Schilder melden die Schwelle, freie werden gespeichert');
   await page.keyboard.press('Escape');
   await page.locator('.mitglieder-spalte [data-schild="stadt"] img[src="img/schilder/stadt.svg"]').waitFor({ state: 'attached' });
+  await page.locator('.nutzer.nutzer--schild img[src="img/schilder/stadt.svg"]').waitFor();
+  ok('Eigenes Schild auch unten in der Nutzer-Leiste');
   await foto(page, 'namensschild-liste');
   ok('Eigenes Schild erscheint sofort in der Mitgliederliste');
   assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');

@@ -974,6 +974,11 @@ select.feld { appearance: auto; }
   mask-image: linear-gradient(90deg, transparent 0, transparent 30%, rgba(0,0,0,.12) 42%, rgba(0,0,0,.45) 58%, rgba(0,0,0,.85) 76%, #000 90%); }
 .nschild__bild { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right center; }
 
+/* Mein Namensschild unten in meiner Leiste (Nutzer-Leiste): Zahnrad auf dunklem Kreis, damit es auf dem Motiv lesbar bleibt */
+.nutzer--schild { position: relative; isolation: isolate; overflow: hidden; }
+.nutzer--schild:hover, .nutzer--schild:active { background: none; filter: brightness(1.1); }
+.nutzer--schild .nutzer__zahnrad { width: 36px; height: 36px; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; }
+
 /* Auswahl in „Mein Konto“ */
 .schild-wahl { display: grid; gap: 8px; }
 .schild-wahl__knopf { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 8px 12px; border: 2px solid var(--linie); border-radius: var(--radius); background: var(--flaeche-2); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: border-color .12s, transform .12s var(--ease); }
