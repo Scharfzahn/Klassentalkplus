@@ -24,6 +24,7 @@ export const state = {
   kategorien: [],          // Kategorien der Kanalliste (Tabelle kategorien, Migration 0023), sortiert
   kategorienDa: false,     // gibt es die Tabelle schon?
   ungelesen: new Map(),    // Kanal-ID → Anzahl
+  erwaehnungen: new Map(), // Kanal-ID → Anzahl ungelesener Nachrichten, die mich erwähnen (roter Kreis in der Kanalliste)
   verlauf: new Map(),      // Kanal-ID → { liste: [], mehrAlt: bool, geladen: bool }
   index: new Map(),        // Nachrichten-ID → Nachricht (alle Kanäle, für Antwort-Zitate)
   verbunden: true,
@@ -229,6 +230,7 @@ export async function stummSchalten(id, bis) {
 export async function start(meId) {
   state.meId = meId;
   await Promise.all([ladePersonen(), ladeKanaele(), ladeKategorien(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins(), ladeAura()]);
+  ladeErwaehnungen();
   echtzeitStarten();
 }
 
@@ -406,6 +408,30 @@ export async function ladeKanaele() {
 async function ladeUngelesen() {
   const { data } = await sb.rpc('unread_counts');
   state.ungelesen = new Map((data ?? []).map((z) => [z.channel_id, Number(z.unread)]));
+  melden('ungelesen');
+  if (state.leute.size) ladeErwaehnungen(); // beim Start erst nach den Personen (siehe start)
+}
+
+/**
+ * Erwähnungen unter den ungelesenen Nachrichten zählen (nur Anzeige): je Kanal mit Ungelesenem die Nachrichten
+ * nach meinem Lesezeiger holen, die ein „@“ enthalten, und mit erwaehntMich prüfen. Keine neue Tabelle nötig.
+ */
+export async function ladeErwaehnungen() {
+  const kanaele = [...state.ungelesen].filter(([, n]) => n > 0).map(([id]) => id);
+  const neu = new Map();
+  if (kanaele.length && state.meId) {
+    const { data: zeiger } = await sb.from('channel_reads').select('channel_id, last_read_at').eq('user_id', state.meId);
+    const seit = new Map((zeiger ?? []).map((z) => [z.channel_id, z.last_read_at]));
+    await Promise.all(kanaele.map(async (id) => {
+      let q = sb.from('messages').select('id, channel_id, author_id, kind, body, deleted_at').eq('channel_id', id)
+        .is('deleted_at', null).ilike('body', '%@%').order('created_at', { ascending: false }).limit(100);
+      if (seit.get(id)) q = q.gt('created_at', seit.get(id));
+      const { data } = await q;
+      const n = (data ?? []).filter(erwaehntMich).length;
+      if (n) neu.set(id, Math.min(n, state.ungelesen.get(id) ?? n));
+    }));
+  }
+  state.erwaehnungen = neu;
   melden('ungelesen');
 }
 
@@ -916,6 +942,9 @@ export function gelesen(kanalId, bis = null) {
   // mit `bis`: nur das darunter Liegende bleibt ungelesen (aber nie mehr als vorher)
   const neu = bis ? Math.min(alt, v.liste.filter((m) => m.created_at > bis && m.author_id !== state.meId && !m.deleted_at).length) : 0;
   if (neu !== alt) { state.ungelesen.set(kanalId, neu); melden('ungelesen'); }
+  const erw = state.erwaehnungen.get(kanalId) ?? 0;
+  const erwNeu = bis ? Math.min(erw, v.liste.filter((m) => m.created_at > bis && erwaehntMich(m)).length) : 0;
+  if (erwNeu !== erw) { if (erwNeu) state.erwaehnungen.set(kanalId, erwNeu); else state.erwaehnungen.delete(kanalId); melden('ungelesen'); }
   if (ausstehend && ausstehend.kanalId !== kanalId) markierenSenden(); // Kanalwechsel: Altes nicht verlieren
   if (!ende) return;
   if (ausstehend && ausstehend.ende > ende) ende = ausstehend.ende;   // Zurückscrollen verkleinert nichts
@@ -1039,7 +1068,7 @@ export function stoppen() {
   ausstehend = null;
   aktiv = null;
   vorschauen.clear();
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], kategorien: [], kategorienDa: false, ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), auraDanke: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], kategorien: [], kategorienDa: false, ungelesen: new Map(), erwaehnungen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), auraDanke: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();
   termine.clear();
@@ -1056,6 +1085,7 @@ function nachrichtEreignis(p) {
   const eigen = msg.author_id === state.meId;
   if (neu && !eigen && !(aktiv === msg.channel_id && document.visibilityState === 'visible')) {
     state.ungelesen.set(msg.channel_id, (state.ungelesen.get(msg.channel_id) ?? 0) + 1);
+    if (erwaehntMich(msg)) state.erwaehnungen.set(msg.channel_id, (state.erwaehnungen.get(msg.channel_id) ?? 0) + 1);
     melden('ungelesen');
   }
   melden('nachricht', { msg, neu, eigen });

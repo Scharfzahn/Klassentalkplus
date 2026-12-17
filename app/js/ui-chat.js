@@ -146,6 +146,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     let nr = 0;
     const eintrag = (k) => {
       const n = chat.state.ungelesen.get(k.id) ?? 0;
+      const e = n > 0 ? (chat.state.erwaehnungen.get(k.id) ?? 0) : 0;
       listeEl.append(el('a', {
         class: `kanal${kanal?.id === k.id ? ' kanal--aktiv' : ''}${n ? ' kanal--neu' : ''}${ersteListe ? ' kanal--rein' : ''}`,
         href: `#/k/${encodeURIComponent(k.name)}`, style: { '--i': Math.min(nr++, 12) },
@@ -157,7 +158,9 @@ export function chatStarten(wurzel, { beiKonto }) {
           el('span', { class: 'kanal__name', text: k.name }),
           k.topic && el('span', { class: 'kanal__thema', text: k.topic }),
         ]),
-        n > 0 && el('span', { class: 'plakette', 'aria-label': `${n} ungelesen`, text: n > 99 ? '99+' : String(n) }),
+        // Erwähnungen: roter Kreis mit Zahl; sonst nur ein Punkt für neue Nachrichten
+        e > 0 ? el('span', { class: 'plakette', 'aria-label': `${e} ${e === 1 ? 'Erwähnung' : 'Erwähnungen'}, ${n} ungelesen`, text: e > 99 ? '99+' : String(e) })
+          : n > 0 && el('span', { class: 'kanal__punkt', role: 'img', 'aria-label': `${n} ungelesen` }),
       ]));
       if (k.kind === 'voice') listeEl.append(sprach.liste(k.id));
     };

@@ -961,3 +961,6 @@ select.feld { appearance: auto; }
 .verw__titel--abstand { margin-top: 18px; }
 .verw-aura { display: flex; gap: 8px; align-items: stretch; }
 .verw-aura__feld { flex: 1; min-width: 0; }
+
+/* Ungelesen in der Kanalliste: Punkt = neue Nachrichten, roter Kreis mit Zahl (.plakette) = Erwähnungen */
+.kanal__punkt { width: 8px; height: 8px; border-radius: 50%; background: var(--text); flex: none; margin-inline-end: 6px; animation: poppen .3s var(--ease-spring) both; }
