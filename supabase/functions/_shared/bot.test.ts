@@ -7,7 +7,7 @@ import { BotFehler, ausfuehren, type BotDb, type BotNachricht, type PersonMitStu
 
 const bot = (slug: string, command: string, min_role: BotZeile['min_role'] = 'member', extra: Partial<BotZeile> = {}): BotZeile =>
   ({ slug, display_name: slug, command, aliases: [], description: `Beschreibung ${slug}`, usage: `/${command}`, function_name: null, min_role, enabled: true, ...extra });
-const BOTS = [bot('wuerfel', 'würfel', 'member', { aliases: ['wuerfel'] }), bot('umfrage', 'umfrage'), bot('hilfe', 'hilfe'), bot('mute', 'mute', 'moderator', { aliases: ['stumm'] }), bot('sticker', 'sticker', 'admin'), bot('event', 'event', 'member', { aliases: ['termin'] })];
+const BOTS = [bot('wuerfel', 'würfel', 'member', { aliases: ['wuerfel'] }), bot('umfrage', 'umfrage'), bot('hilfe', 'hilfe'), bot('mute', 'mute', 'moderator', { aliases: ['stumm'] }), bot('sticker', 'sticker', 'admin'), bot('event', 'event', 'moderator', { aliases: ['termin'] })];
 const P = (id: string, display_name: string, role: PersonMitStumm['role'], muted_until: string | null = null): PersonMitStumm => ({ id, display_name, role, muted_until });
 const ADMIN = P('a', 'Noah', 'admin'), MOD = P('m', 'Mia', 'moderator'), LENA = P('l', 'Lena', 'member'), BEN = P('b', 'Ben', 'member');
 
@@ -74,6 +74,9 @@ test('Rechte: unbekannter Befehl, zu niedrige Rolle, stumm, Kanal, Tempo', async
   await scheitert(lauf(db().d, 'l', '/gibtsnicht'), 404);
   await scheitert(lauf(db().d, 'l', '/mute Ben'), 403, /Moderation/);
   await scheitert(lauf(db().d, 'l', '/sticker aus'), 403, /Admins/);
+  await scheitert(lauf(db().d, 'l', '/event Grillen | 20.12.'), 403, /Moderation/); // Termine anlegen: nicht für Mitglieder
+  await scheitert(lauf(db().d, 'l', '/termin Grillen | 20.12.'), 403, /Moderation/); // auch über den Alias
+  assert.equal((await lauf(db().d, 'm', '/event Grillen | 20.12.')).gepostet, true); // Moderation darf
   await scheitert(lauf(db().d, 'x', '/würfel'), 401);
   await scheitert(lauf(db({ leute: [ADMIN, P('l', 'Lena', 'member', '2026-12-15T11:00:00Z')] }).d, 'l', '/würfel'), 403, /stumm/);
   await scheitert(lauf(db({ kanal: { min_write_role: 'admin' } }).d, 'l', '/würfel'), 403);
@@ -86,8 +89,9 @@ test('/hilfe zeigt nur Befehle, die ich nutzen darf, und schreibt nichts in den 
   const { d, log } = db();
   const mitglied = await lauf(d, 'l', '/hilfe');
   assert.equal(mitglied.gepostet, false);
-  assert.doesNotMatch(mitglied.antwort!, /\/mute|\/sticker/);
+  assert.doesNotMatch(mitglied.antwort!, /\/mute|\/sticker|\/event/);
   assert.match((await lauf(d, 'a', '/hilfe')).antwort!, /\/mute[\s\S]*\/sticker/);
+  assert.match((await lauf(d, 'm', '/hilfe')).antwort!, /\/event/);
   assert.equal(log.posts.length, 0);
 });
 

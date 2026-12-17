@@ -63,7 +63,7 @@ try {
   await feld.fill('/');
   const optionen = page.getByRole('listbox', { name: 'Vorschläge' }).getByRole('option');
   await optionen.first().waitFor();
-  assert.equal(await optionen.count(), 3, 'Mitglied sieht event, umfrage, hilfe – nicht würfel (abgeschaltet), mute, sticker');
+  assert.equal(await optionen.count(), 2, 'Mitglied sieht umfrage, hilfe – nicht event (Moderation), würfel (abgeschaltet), mute, sticker');
   assert.match(await feld.getAttribute('aria-activedescendant'), /^vorschlaege-\d+-0$/, 'markierter Eintrag ist per aria-activedescendant verknüpft');
   await foto(page, 'bots-vorschlaege');
   await feld.fill('/u');
@@ -73,9 +73,8 @@ try {
   assert.equal(await optionen.count(), 0, 'Liste zu, sobald ein Leerzeichen folgt');
   await feld.fill('/');
   await feld.press('ArrowDown');
-  await feld.press('ArrowDown');
   await feld.press('Tab');
-  assert.equal(await feld.inputValue(), '/umfrage ', 'zweimal Pfeil runter wählt den dritten Eintrag');
+  assert.equal(await feld.inputValue(), '/umfrage ', 'einmal Pfeil runter wählt den zweiten Eintrag');
   await feld.fill('/');
   await optionen.filter({ hasText: '/hilfe' }).click(); // antippen
   assert.equal(await feld.inputValue(), '/hilfe ');
