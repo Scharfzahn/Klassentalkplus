@@ -51,7 +51,13 @@ export function halten(knoten, fn) {
   knoten.addEventListener('contextmenu', (e) => { if (e.pointerType !== 'mouse' && (timer || ausgeloest || matchMedia('(pointer: coarse)').matches)) e.preventDefault(); });
 }
 /** Wurde der Klick von Touch/Stift ausgelöst? Dann soll er nicht mehr das Aktionsblatt öffnen (das macht das Gedrückthalten). */
-export const klickIstTouch = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
+// Safari (iPhone/iPad) liefert beim Klick nicht immer pointerType mit → zusätzlich die letzte Berührung merken.
+let letzteBeruehrung = 0;
+const merken = (e) => { if (e.type === 'touchstart' || e.pointerType === 'touch' || e.pointerType === 'pen') letzteBeruehrung = Date.now(); };
+addEventListener('touchstart', merken, { capture: true, passive: true });
+addEventListener('pointerdown', merken, { capture: true, passive: true });
+export const klickIstTouch = (e) => e.pointerType === 'touch' || e.pointerType === 'pen' || !!e.sourceCapabilities?.firesTouchEvents
+  || Date.now() - letzteBeruehrung < 1500;
 
 const kurz = (t, n = 120) => { const s = String(t ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const absender = (m) => (m.bot_slug ? 'Klasse8TBot' : (chat.person(m.author_id)?.display_name ?? 'Unbekannt'));

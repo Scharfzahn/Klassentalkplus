@@ -246,31 +246,20 @@ try {
     }
   }
 
-  // 9) Aura: Danke sagen (nicht bei eigenen Nachrichten, nicht doppelt), Anzeige im Profil
+  // 9) Aura: kein „Danke sagen“ mehr im Menü (Aura kommt nur noch über die Danke-Erkennung), Summe im Profil
   {
     const b = daten();
     b.aura = [{ giver_id: EMANUEL.id, receiver_id: LENA.id, message_id: 'irgendeine' }]; // Lena hat schon 1 Aura
     const { ctx, page } = await oeffnen(b, { breit: true });
     await kanal(page);
-    await blase(page, 'Ich auch, bin um 15 Uhr da.').click(); // eigene Nachricht
-    await dlg(page).getByRole('button', { name: 'Text kopieren' }).waitFor();
-    assert.equal(await dlg(page).getByRole('button', { name: /Danke sagen/ }).count(), 0, 'für eigene Nachrichten kein Danke');
-    await page.keyboard.press('Escape');
-    await dlg(page).waitFor({ state: 'detached' });
     await blase(page, 'Hat jemand die Mathe-Hausaufgabe?').click(); // Lena
-    await dlg(page).getByRole('button', { name: 'Danke sagen (+1 Aura)' }).click();
-    await page.locator('.toast', { hasText: 'Lena bekommt +1 Aura' }).waitFor();
-    assert.equal(b.aufrufe.aura.length, 1);
-    await blase(page, 'Hat jemand die Mathe-Hausaufgabe?').click();
     await dlg(page).getByRole('button', { name: 'Text kopieren' }).waitFor();
-    assert.equal(await dlg(page).getByRole('button', { name: /Danke sagen/ }).count(), 0, 'nicht zweimal für dieselbe Nachricht');
+    assert.equal(await dlg(page).getByRole('button', { name: /Danke sagen|Aura/ }).count(), 0, 'kein Aura-Knopf im Menü');
     await page.keyboard.press('Escape');
     await dlg(page).waitFor({ state: 'detached' });
-    // Profil von Lena: 2 Aura (1 vorher + 1 neu)
     await page.getByRole('button', { name: 'Profil von Lena' }).first().click();
-    await dlg(page).getByText('2 Aura').waitFor();
-    await foto(page, 'werkzeuge-aura');
-    ok('Aura: Danke sagen, nicht für eigene/doppelt, Summe im Profil');
+    await dlg(page).getByText('1 Aura').waitFor();
+    ok('Aura: kein „Danke sagen“ im Menü, Summe im Profil');
     await ctx.close();
   }
 
