@@ -78,10 +78,11 @@ export function verwaltungOeffnen({ person = null } = {}) {
       kopfzeile(`Personen (${leute.length})`),
       ...leute.map((p, i) => {
         const ich = p.id === chat.state.meId;
+        const offen = !ich || chat.istAdmin(); // Admins öffnen sich selbst (Aura einstellen); Rolle/Stumm bleiben dort ausgeblendet
         const stumm = stummBis(p);
         const knopf = el('button', {
-          class: 'verw-zeile', type: 'button', style: { '--i': Math.min(i, 12) }, disabled: ich,
-          'aria-label': `${p.display_name}, ${ROLLEN_NAME[p.role]}${stumm ? ', stummgeschaltet' : ''}${ich ? ', das bist du' : ', öffnen'}, ${statusText(statusVon(p.id))}`,
+          class: 'verw-zeile', type: 'button', style: { '--i': Math.min(i, 12) }, disabled: !offen,
+          'aria-label': `${p.display_name}, ${ROLLEN_NAME[p.role]}${stumm ? ', stummgeschaltet' : ''}${ich ? ', das bist du' : ''}${offen ? ', öffnen' : ''}, ${statusText(statusVon(p.id))}`,
           onclick: () => { haptik('tipp'); gehe({ art: 'person', id: p.id }); },
         }, [
           avatarMitStatus(p.id, p.display_name),
@@ -89,7 +90,7 @@ export function verwaltungOeffnen({ person = null } = {}) {
             el('strong', { text: p.display_name + (ich ? ' (du)' : '') }),
             el('small', { text: stumm ? `${ROLLEN_NAME[p.role]} · stumm bis ${zeitText(stumm)}` : ROLLEN_NAME[p.role] }),
           ]),
-          !ich && el('span', { class: 'verw-zeile__pfeil', 'aria-hidden': 'true' }, [icon('weiter')]),
+          offen && el('span', { class: 'verw-zeile__pfeil', 'aria-hidden': 'true' }, [icon('weiter')]),
         ]);
         return knopf;
       }),

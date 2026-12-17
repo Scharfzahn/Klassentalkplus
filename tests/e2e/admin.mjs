@@ -34,9 +34,14 @@ try {
     const zeilen = v.locator('.verw-zeile');
     assert.equal(await zeilen.count(), 3);
     assert.match(await zeilen.first().innerText(), /Emanuel \(du\)/, 'Admin steht oben, eigene Zeile markiert');
-    assert.equal(await v.getByRole('button', { name: /Emanuel, Admin, das bist du/ }).isDisabled(), true, 'sich selbst nicht bearbeiten');
+    // Admins öffnen sich selbst (Aura einstellen), Rolle ändern gibt es dort nicht
+    await v.getByRole('button', { name: /Emanuel, Admin, das bist du, öffnen/ }).click();
+    await v.getByRole('spinbutton', { name: 'Aura von Emanuel' }).waitFor();
+    assert.equal(await v.getByRole('radiogroup', { name: 'Rolle von Emanuel' }).count(), 0, 'eigene Rolle nicht änderbar');
+    await v.getByRole('button', { name: /Personen/ }).first().click();
+    await v.getByRole('button', { name: /Lena, Mitglied/ }).waitFor();
     await foto(page, 'admin-personen');
-    ok('Admin: Personenliste (3), eigene Zeile gesperrt');
+    ok('Admin: Personenliste (3), sich selbst öffnen nur für Aura (ohne Rolle)');
 
     // Lena → Moderator (direkt)
     await v.getByRole('button', { name: /Lena, Mitglied/ }).click();
