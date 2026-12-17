@@ -571,10 +571,14 @@ export function botVorschlaege(text) {
   if (m[2] === undefined) {
     return erlaubt
       .filter((b) => [b.command, ...(b.aliases ?? [])].some((c) => c.startsWith(wort)))
-      .map((b) => ({
-        titel: `/${b.command}`, text: b.usage && b.usage !== `/${b.command}` ? b.usage.replace(/^\/\S+\s*/, '') || b.description : b.description,
-        einfuegen: `/${b.command} `, sende: b.command === wort,
-      }));
+      .map((b) => {
+        // Getippt wird z. B. „/po“: dann den passenden Namen (/poll) zeigen und einsetzen, nicht den deutschen
+        const name = !wort || b.command.startsWith(wort) ? b.command : (b.aliases ?? []).find((c) => c.startsWith(wort)) ?? b.command;
+        return {
+          titel: `/${name}`, text: b.usage && b.usage !== `/${b.command}` ? b.usage.replace(/^\/\S+\s*/, '') || b.description : b.description,
+          einfuegen: `/${name} `, sende: name === wort,
+        };
+      });
   }
   const bot = erlaubt.find((b) => b.command === wort || (b.aliases ?? []).includes(wort));
   if (!bot) return [];

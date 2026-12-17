@@ -49,6 +49,9 @@ try {
   await lokal.getByRole('button', { name: /löschen/i }).click();
   await lokal.waitFor({ state: 'detached' });
   ok('/hilfe: Nachricht von Klasse8TBot nur für mich, mit „Löschen“, nichts gespeichert');
+  await senden('/poll Kino? | Ja | Nein');
+  await page.getByRole('log').getByText('Kino?').first().waitFor();
+  ok('/poll startet eine Umfrage wie /umfrage');
 
   // Fehler: ebenfalls vom Bot, nur für mich; der Text bleibt im Feld
   await senden('/gibtsnicht');
@@ -75,6 +78,13 @@ try {
   await feld.press('ArrowDown');
   await feld.press('Tab');
   assert.equal(await feld.inputValue(), '/umfrage ', 'einmal Pfeil runter wählt den zweiten Eintrag');
+  // Englische Namen: /poll und /help (Migration 0025)
+  await feld.fill('/po');
+  assert.deepEqual(await optionen.locator('.vorschlag__befehl').allTextContents(), ['/poll']);
+  await feld.press('Enter');
+  assert.equal(await feld.inputValue(), '/poll ');
+  await feld.fill('/he');
+  assert.deepEqual(await optionen.locator('.vorschlag__befehl').allTextContents(), ['/help']);
   await feld.fill('/');
   await optionen.filter({ hasText: '/hilfe' }).click(); // antippen
   assert.equal(await feld.inputValue(), '/hilfe ');

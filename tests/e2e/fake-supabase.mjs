@@ -23,8 +23,8 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
     profilBadges: [],      // Tabelle profile_badges: { profile_id, badge_key }
     bots: [                // Tabelle bots (Migrationen 0001 und 0009)
       { slug: 'wuerfel', command: 'würfel', aliases: ['wuerfel'], description: 'Würfelt eine Zahl (Standard: 1–6).', usage: '/würfel [Seiten]', min_role: 'member', enabled: false }, // seit Migration 0010 abgeschaltet,
-      { slug: 'umfrage', command: 'umfrage', aliases: [], description: 'Startet eine Umfrage mit bis zu 6 Antworten.', usage: '/umfrage [anonym] Frage? | Antwort 1 | Antwort 2', min_role: 'member', enabled: true },
-      { slug: 'hilfe', command: 'hilfe', aliases: [], description: 'Zeigt alle Befehle.', usage: '/hilfe', min_role: 'member', enabled: true },
+      { slug: 'umfrage', command: 'umfrage', aliases: ['poll'], description: 'Startet eine Umfrage mit bis zu 6 Antworten.', usage: '/umfrage [anonym] Frage? | Antwort 1 | Antwort 2', min_role: 'member', enabled: true },
+      { slug: 'hilfe', command: 'hilfe', aliases: ['help'], description: 'Zeigt alle Befehle.', usage: '/hilfe', min_role: 'member', enabled: true },
       { slug: 'event', command: 'event', aliases: ['termin'], description: 'Legt einen Termin mit Aufgaben an.', usage: '/event Titel | Datum | Aufgabe (Anzahl) | Aufgabe …', min_role: 'moderator', enabled: true },
       { slug: 'mute', command: 'mute', aliases: ['stumm'], description: 'Schaltet jemanden stumm.', usage: '/mute Name [Dauer]', min_role: 'moderator', enabled: true },
       { slug: 'sticker', command: 'sticker', aliases: [], description: 'Stellt die Sticker-Pause ein.', usage: '/sticker [an | aus | 30]', min_role: 'admin', enabled: true },
@@ -217,6 +217,7 @@ export async function installieren(ctx, sbHost, b) {
       const { kanal_id, text } = req.postDataJSON();
       b.aufrufe.bot = [...(b.aufrufe.bot ?? []), { kanal_id, text }];
       const m = /^\/([^\s]+)\s*([\s\S]*)$/.exec(text.trim());
+      if (m) m[1] = ({ poll: 'umfrage', help: 'hilfe' })[m[1]] ?? m[1]; // Aliase wie in der Tabelle bots (Migration 0025)
       const bot = (slug, kind, body, payload) => {
         const satz = { id: randomUUID(), channel_id: kanal_id, author_id: null, bot_slug: slug, kind, body, reply_to: null, payload: { by: b.ich.id, ...payload }, tally: {}, created_at: new Date().toISOString(), edited_at: null, deleted_at: null, deleted_by: null };
         b.nachrichten.push(satz);
