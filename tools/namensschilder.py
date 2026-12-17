@@ -17,58 +17,63 @@ def f(x): return f'{x:.1f}'.rstrip('0').rstrip('.')
 
 # ------------------------------------------------------------------ Sternenbanner
 def usa():
-    lam, frames, per = 150.0, 8, 3.2
-    amp = lambda x: 1.6 + 3.2 * (x / W)
-    dy = lambda x, ph: amp(x) * math.sin(2 * math.pi * x / lam - ph)
-    xs = [i * W / 24 for i in range(25)]
-    top, h = -6.0, (H + 12) / 13
-    def pfad(y0, y1, x0=0, x1=W, ph=0):
-        pts = [x for x in xs if x0 < x < x1]
-        pts = [x0] + pts + [x1]
-        o = [f'{f(x)},{f(y0 + dy(x, ph))}' for x in pts]
-        u = [f'{f(x)},{f(y1 + dy(x, ph))}' for x in reversed(pts)]
+    # Echte Maße (Höhe 1, Breite 1,9; Feld 7/13 hoch, 0,76 breit; 50 Sterne in 9 Reihen), Feld rechts oben (Mast rechts,
+    # wie die Flagge auf der rechten Seite von Fahrzeugen). Zwei laufende Wellen überlagert, Licht und Schatten folgen ihnen.
+    T, frames = 3.6, 24
+    FH = 84.0; top = -10.0; sh = FH / 13
+    mast = W + 2
+    wellen = ((150.0, 1, 3.4), (75.0, 3, 1.5))  # Wellenlänge, Durchläufe je T, Höhe (am freien Ende)
+    def dy(x, k):
+        frei = 0.25 + 0.75 * min(1, (mast - x) / W)  # am Mast ruhig, zum freien Ende stärker
+        return frei * sum(a * math.sin(2 * math.pi * (x / lam + n * k / frames)) for lam, n, a in wellen)
+    xs = [i * W / 30 for i in range(31)]
+    def pfad(y0, y1, x0, x1, k):
+        pts = [x0] + [x for x in xs if x0 < x < x1] + [x1]
+        o = [f'{f(x)},{f(y0 + dy(x, k))}' for x in pts]
+        u = [f'{f(x)},{f(y1 + dy(x, k))}' for x in reversed(pts)]
         return 'M' + ' L'.join(o) + ' L' + ' L'.join(u) + ' Z'
     stil, koerper = [], []
     def welle(name, y0, y1, x0=0, x1=W):
-        kf = ' '.join(f'{round(100 * k / frames)}% {{ d: path("{pfad(y0, y1, x0, x1, 2 * math.pi * k / frames)}"); }}' for k in range(frames + 1))
-        stil.append(f'@keyframes {name} {{ {kf} }} .{name} {{ animation: {name} {per}s linear infinite; }}')
+        kf = ' '.join(f'{100 * k / frames:.3f}% {{ d: path("{pfad(y0, y1, x0, x1, k)}"); }}' for k in range(frames + 1))
+        stil.append(f'@keyframes {name} {{ {kf} }} .{name} {{ animation: {name} {T}s linear infinite; }}')
         return pfad(y0, y1, x0, x1, 0)
     for i in range(13):
-        farbe = 'url(#rot)' if i % 2 == 0 else 'url(#weiss)'
-        koerper.append(f'<path class="s{i}" fill="{farbe}" d="{welle(f"s{i}", top + i * h, top + (i + 1) * h + .4)}"/>')
-    cx0 = 186
-    koerper.append(f'<path class="feld" fill="url(#blau)" d="{welle("feld", top, top + 7 * h, cx0, W)}"/>')
-    # Sterne im Feld (versetzte Reihen), bewegen sich mit der Welle und funkeln
-    stern = 'M0,-2.6 L.62,-.85 L2.47,-.8 L1,.32 L1.53,2.1 L0,1.05 L-1.53,2.1 L-1,.32 L-2.47,-.8 L-.62,-.85 Z'
+        farbe = '#b22234' if i % 2 == 0 else '#f7f4ee'
+        koerper.append(f'<path class="s{i}" fill="{farbe}" d="{welle(f"s{i}", top + i * sh, top + (i + 1) * sh + .35)}"/>')
+    fw = 0.76 * FH; cx0 = W - fw
+    koerper.append(f'<path class="feld" fill="#3c3b6e" d="{welle("feld", top, top + 7 * sh + .2, cx0, W)}"/>')
+    # 50 Sterne: 9 Reihen, abwechselnd 6 und 5, in 11 Spalten (jede Spalte bewegt sich mit der Welle)
+    r = 0.0308 * FH
+    stern = ' '.join(f'{f(r * math.sin(math.radians(36 * j)) * (1 if j % 2 == 0 else .382))},{f(-r * math.cos(math.radians(36 * j)) * (1 if j % 2 == 0 else .382))}' for j in range(10))
     random.seed(4)
-    sterne = []
-    for r in range(5):
-        n = 6 if r % 2 == 0 else 5
-        for c in range(n):
-            x = cx0 + 9 + c * 18.5 + (0 if r % 2 == 0 else 9.2)
-            y = top + 5.5 + r * 7.3
-            name = f'st{len(sterne)}'
-            kf = ' '.join(f'{round(100 * k / frames)}% {{ transform: translate({f(x)}px,{f(y + dy(x, 2 * math.pi * k / frames))}px); }}' for k in range(frames + 1))
-            stil.append(f'@keyframes {name} {{ {kf} }} .{name} {{ animation: {name} {per}s linear infinite; }}')
-            d = f'{random.uniform(0, 3):.2f}'
-            sterne.append(f'<g class="{name}" transform="translate({f(x)},{f(y)})"><path class="funkel" style="animation-delay:-{d}s" d="{stern}" fill="#fff"/></g>')
-    koerper += sterne
-    # Licht und Schatten der Falten: wandert mit der Welle
-    stil.append(f'.licht {{ animation: licht {per}s linear infinite; }} @keyframes licht {{ to {{ transform: translateX({lam}px); }} }}')
-    stil.append('.funkel { transform-box: fill-box; transform-origin: center; animation: funkel 2.6s ease-in-out infinite; } '
-                '@keyframes funkel { 0%,100% { opacity: .75; transform: scale(.8); } 45% { opacity: 1; transform: scale(1.35) rotate(36deg); filter: drop-shadow(0 0 1.6px #fff); } }')
-    stil.append('.glanz { animation: glanz 5.5s ease-in-out infinite; } @keyframes glanz { 0% { transform: translateX(-120px); } 60%,100% { transform: translateX(340px); } }')
-    stopps = ''.join(f'<stop offset="{k/16:.3f}" stop-color="{"#fff" if math.cos(2*math.pi*k/16) < 0 else "#000"}" stop-opacity="{abs(math.cos(2*math.pi*k/16))*.32:.3f}"/>' for k in range(17))
-    defs = ('<linearGradient id="rot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8253a"/><stop offset="1" stop-color="#9c1428"/></linearGradient>'
-            '<linearGradient id="weiss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf8f2"/><stop offset="1" stop-color="#dcd5c8"/></linearGradient>'
-            '<linearGradient id="blau" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#28408f"/><stop offset="1" stop-color="#16245a"/></linearGradient>'
-            f'<linearGradient id="falten" gradientUnits="userSpaceOnUse" x1="{f(-lam/4)}" y1="0" x2="{f(lam*3/4)}" y2="0" spreadMethod="repeat">{stopps}</linearGradient>'
-            '<linearGradient id="streif" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-            '<linearGradient id="rand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset=".25" stop-color="#000" stop-opacity="0"/><stop offset=".75" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></linearGradient>')
-    svg = kopf(' '.join(stil), defs) + '<rect width="300" height="64" fill="#5c0f1b"/>' + ''.join(koerper)
-    svg += f'<rect class="licht" x="{-lam}" y="-10" width="{W + 2*lam}" height="{H+20}" fill="url(#falten)"/>'
-    svg += '<rect class="glanz" x="0" y="-10" width="60" height="84" fill="url(#streif)" transform="skewX(-20)"/>'
-    svg += '<rect width="300" height="64" fill="url(#rand)"/></svg>'
+    fh = 7 * sh
+    for c in range(11):
+        x = cx0 + fw * (c + 1) / 12
+        name = f'sp{c}'
+        kf = ' '.join(f'{100 * k / frames:.3f}% {{ transform: translate(0,{f(dy(x, k))}px); }}' for k in range(frames + 1))
+        stil.append(f'@keyframes {name} {{ {kf} }} .{name} {{ animation: {name} {T}s linear infinite; }}')
+        teile = []
+        for zeile in range(9):
+            if (zeile + c) % 2: continue
+            y = top + fh * (zeile + 1) / 10
+            teile.append(f'<polygon class="funkel" style="animation-delay:-{random.uniform(0, 4):.2f}s" transform="translate({f(x)},{f(y)})" points="{stern}" fill="#fff"/>')
+        koerper.append(f'<g class="{name}">' + ''.join(teile) + '</g>')
+    # Falten: Licht/Schatten je Welle (Ableitung der Welle), wandert mit ihr
+    for i, (lam, n, a) in enumerate(wellen):
+        stopps = ''.join(f'<stop offset="{j/24:.3f}" stop-color="{"#fff" if math.cos(2*math.pi*j/24) > 0 else "#000"}" stop-opacity="{abs(math.cos(2*math.pi*j/24)) * (.30 if i == 0 else .2):.3f}"/>' for j in range(25))
+        koerper.append(f'<linearGradient id="falte{i}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="{f(lam)}" y2="0" spreadMethod="repeat">{stopps}</linearGradient>')
+        stil.append(f'.licht{i} {{ animation: licht{i} {T / n:.3f}s linear infinite; }} @keyframes licht{i} {{ to {{ transform: translateX({f(-lam)}px); }} }}')
+        koerper.append(f'<rect class="licht{i}" x="0" y="-12" width="{f(W + lam)}" height="{H + 24}" fill="url(#falte{i})" style="mix-blend-mode:soft-light"/>')
+        koerper.append(f'<rect class="licht{i}" x="0" y="-12" width="{f(W + lam)}" height="{H + 24}" fill="url(#falte{i})" opacity=".45"/>')
+    stil.append('.funkel { transform-box: fill-box; transform-origin: center; animation: funkel 4s ease-in-out infinite; } '
+                '@keyframes funkel { 0%,100% { opacity: .9; } 50% { opacity: 1; filter: drop-shadow(0 0 1.2px #fff); } }')
+    defs = ('<filter id="stoff" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency="1.8 2.4" numOctaves="1" seed="7"/>'
+            '<feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 .62"/></filter>'
+            '<linearGradient id="rand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".3"/><stop offset=".2" stop-color="#000" stop-opacity="0"/><stop offset=".8" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>'
+            '<linearGradient id="mastlicht" x1="0" y1="0" x2="1" y2="0"><stop offset=".8" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".12"/></linearGradient>')
+    svg = kopf(' '.join(stil), defs) + '<rect width="300" height="64" fill="#7d1625"/>' + ''.join(koerper)
+    svg += '<rect width="300" height="64" filter="url(#stoff)" opacity=".18"/>'
+    svg += '<rect width="300" height="64" fill="url(#rand)"/><rect width="300" height="64" fill="url(#mastlicht)"/></svg>'
     return svg
 
 # ------------------------------------------------------------------ Stadt bei Nacht
@@ -103,22 +108,22 @@ def stadt():
                             st = f' class="{k}" style="--t:{random.uniform(5,14):.1f}s;animation-delay:-{random.uniform(0,14):.1f}s"' if k else ''
                             t.append(f'<rect{st} x="{fx}" y="{fy}" width="1.5" height="2" fill="{fenster}" opacity="{o}"/>')
             x += w + random.uniform(.5, 2.5)
-    reihe('#3a2f6b', 22, 44, 8, 16, None, 30, .75)
+    reihe('#9a3d86', 22, 44, 8, 16, None, 30, .7)
     t.append('<rect class="dunst" x="0" y="34" width="600" height="18" fill="url(#dunstverlauf)"/>')
-    reihe('#1c1d45', 16, 34, 9, 18, '#c9a6ff', 34, .95)
+    reihe('#4a1a55', 16, 34, 9, 18, '#ffc2dc', 34, .95)
     # Hochhaus mit Antenne
-    t.append('<rect x="214" y="6" width="15" height="60" fill="#0b0d22"/><rect x="219" y="1" width="5" height="6" fill="#0b0d22"/><rect x="221.2" y="-4" width=".8" height="6" fill="#0b0d22"/>')
+    t.append('<rect x="214" y="6" width="15" height="60" fill="#1e0c26"/><rect x="219" y="1" width="5" height="6" fill="#1e0c26"/><rect x="221.2" y="-4" width=".8" height="6" fill="#1e0c26"/>')
     t.append('<circle class="antenne" cx="221.6" cy="-3.6" r="1.3" fill="#ff3b3b"/><circle class="antenne" cx="221.6" cy="-3.6" r="3.2" fill="#ff3b3b" opacity=".35"/>')
     for fy in range(10, 62, 4):
         for fx in (216.5, 220.5, 224.5):
             if random.random() < .6:
-                t.append(f'<rect class="{random.choice(["fa","fb"])}" style="--t:{random.uniform(6,15):.1f}s;animation-delay:-{random.uniform(0,15):.1f}s" x="{fx}" y="{fy}" width="2" height="2.2" fill="#ffd36b"/>')
-    reihe('#0a0b1c', 8, 24, 10, 20, '#ffcf66', 38, 1)
-    defs = ('<linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050822"/><stop offset=".55" stop-color="#1c1850"/><stop offset="1" stop-color="#4b2466"/></linearGradient>'
-            '<radialGradient id="horizont"><stop offset="0" stop-color="#ff7ab8" stop-opacity=".45"/><stop offset="1" stop-color="#ff7ab8" stop-opacity="0"/></radialGradient>'
-            '<radialGradient id="halo"><stop offset="0" stop-color="#fff6d8" stop-opacity=".55"/><stop offset=".4" stop-color="#fff6d8" stop-opacity=".18"/><stop offset="1" stop-color="#fff6d8" stop-opacity="0"/></radialGradient>'
+                t.append(f'<rect class="{random.choice(["fa","fb"])}" style="--t:{random.uniform(6,15):.1f}s;animation-delay:-{random.uniform(0,15):.1f}s" x="{fx}" y="{fy}" width="2" height="2.2" fill="#ffd9b0"/>')
+    reihe('#170818', 8, 24, 10, 20, '#ffd1a1', 38, 1)
+    defs = ('<linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0a33"/><stop offset=".45" stop-color="#5c1f6e"/><stop offset=".8" stop-color="#d44a8f"/><stop offset="1" stop-color="#ff8fb5"/></linearGradient>'
+            '<radialGradient id="horizont"><stop offset="0" stop-color="#ffb3cf" stop-opacity=".7"/><stop offset="1" stop-color="#ffb3cf" stop-opacity="0"/></radialGradient>'
+            '<radialGradient id="halo"><stop offset="0" stop-color="#ffd6e8" stop-opacity=".6"/><stop offset=".4" stop-color="#ff9cc6" stop-opacity=".22"/><stop offset="1" stop-color="#ff9cc6" stop-opacity="0"/></radialGradient>'
             '<radialGradient id="mond" cx=".4" cy=".35"><stop offset="0" stop-color="#fffbea"/><stop offset="1" stop-color="#e9dfbc"/></radialGradient>'
-            '<linearGradient id="dunstverlauf" x1="0" y1="0" x2="1" y2="0" spreadMethod="repeat"><stop offset="0" stop-color="#a77bd6" stop-opacity="0"/><stop offset=".25" stop-color="#a77bd6" stop-opacity=".22"/><stop offset=".5" stop-color="#a77bd6" stop-opacity="0"/><stop offset=".75" stop-color="#a77bd6" stop-opacity=".18"/><stop offset="1" stop-color="#a77bd6" stop-opacity="0"/></linearGradient>')
+            '<linearGradient id="dunstverlauf" x1="0" y1="0" x2="1" y2="0" spreadMethod="repeat"><stop offset="0" stop-color="#ffa6cc" stop-opacity="0"/><stop offset=".25" stop-color="#ffa6cc" stop-opacity=".22"/><stop offset=".5" stop-color="#ffa6cc" stop-opacity="0"/><stop offset=".75" stop-color="#ffa6cc" stop-opacity=".18"/><stop offset="1" stop-color="#ffa6cc" stop-opacity="0"/></linearGradient>')
     return kopf(' '.join(stil), defs) + ''.join(t) + '</svg>'
 
 # ------------------------------------------------------------------ Dunkles Schild
