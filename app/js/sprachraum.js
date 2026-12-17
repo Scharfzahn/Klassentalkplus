@@ -495,7 +495,9 @@ function abbauen(id) {
 }
 
 // ---------------------------------------------------------------- Bildschirm teilen (nur Desktop-Browser und die spätere Desktop-App)
-export const bildschirmMoeglich = () => !!navigator.mediaDevices?.getDisplayMedia;
+// Handys und Tablets können (auch wenn es die Funktion gibt, z. B. Safari auf dem iPhone) keinen Bildschirm teilen.
+const mobilGeraet = () => /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+export const bildschirmMoeglich = () => !!navigator.mediaDevices?.getDisplayMedia && !mobilGeraet();
 
 function schirmAnhaengen(p) {
   const spur = schirm?.getVideoTracks()[0];

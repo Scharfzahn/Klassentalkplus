@@ -913,7 +913,7 @@ select.feld { appearance: auto; }
 
 /* Sprachraum-Ansicht */
 .sprachraum__inhalt { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 20px 16px calc(28px + var(--sicher-unten)); overscroll-behavior: contain; }
-.sprachraum__karten { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 760px; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
+.sprachraum__karten { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 760px; display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 176px)); justify-content: center; gap: 12px; }
 .sprachraum__leer { margin: 24px 0 0; color: var(--text-2); text-align: center; }
 .sprachraum__fehler { width: 100%; max-width: 520px; }
 .raumkarte { animation: poppen .28s var(--ease-spring) both; }
