@@ -881,7 +881,7 @@ select.feld { appearance: auto; }
 @media (min-width: 860px) { .huelle-chat--voice .haupt { top: auto; } }
 .voice-leiste {
   position: absolute; top: 0; left: 0; right: 0; z-index: 20; height: calc(48px + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) 8px 0 14px; display: flex; align-items: center; gap: 10px;
+  padding: env(safe-area-inset-top, 0px) 12px 0 14px; display: flex; align-items: center; gap: 10px;
   background: color-mix(in srgb, var(--ok) 20%, var(--seite)); border-bottom: 1px solid var(--linie); color: var(--text);
   animation: absenken-voice .25s var(--ease) both;
 }
@@ -891,13 +891,13 @@ select.feld { appearance: auto; }
 .voice-leiste__text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; color: inherit; text-decoration: none; line-height: 1.2; }
 .voice-leiste__text strong { font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .voice-leiste__text small { font-size: .75rem; color: var(--text-2); }
-.voice-leiste__knoepfe { display: flex; gap: 2px; }
+.voice-leiste__knoepfe { display: flex; align-items: center; gap: 4px; }
 .voice-leiste__knopf { width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--text); display: grid; place-items: center; font-size: 1.25rem; cursor: pointer; transition: background .15s, transform .12s var(--ease); }
 .voice-leiste__knopf:hover { background: var(--aktiv); }
 .voice-leiste__knopf:active { transform: scale(.92); }
 .voice-leiste__knopf[disabled] { opacity: .5; pointer-events: none; }
 .voice-leiste__knopf--an { color: var(--fehler); background: color-mix(in srgb, var(--fehler) 14%, transparent); }
-.voice-leiste__knopf--aus { background: var(--fehler); color: #fff; }
+.voice-leiste__knopf--aus { width: 44px; height: 32px; margin-left: 4px; border-radius: 10px; background: var(--fehler); color: #fff; font-size: 1.1rem; }
 .voice-leiste__knopf--aus:hover { background: color-mix(in srgb, var(--fehler) 85%, #000); }
 
 /* Teilnehmer unter dem Sprachkanal in der Seitenleiste */
@@ -912,7 +912,7 @@ select.feld { appearance: auto; }
 
 /* Sprachraum-Ansicht */
 .sprachraum__inhalt { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 20px 16px calc(28px + var(--sicher-unten)); overscroll-behavior: contain; }
-.sprachraum__karten { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 760px; display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 176px)); justify-content: center; gap: 12px; }
+.sprachraum__karten { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 760px; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 156px)); justify-content: center; gap: 12px; }
 .sprachraum__leer { margin: 24px 0 0; color: var(--text-2); text-align: center; }
 .sprachraum__fehler { width: 100%; max-width: 520px; }
 .raumkarte { animation: poppen .28s var(--ease-spring) both; }

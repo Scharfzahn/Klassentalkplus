@@ -112,7 +112,6 @@ export function sprachOberflaeche(huelle) {
     const fehler = el('div', { class: 'meldung meldung--fehler sprachraum__fehler', role: 'alert', hidden: true });
     const ansage = el('p', { class: 'nur-vorlesen', role: 'status', 'aria-live': 'polite' });
     const steuerung = el('div', { class: 'sprachraum__steuerung' });
-    const hinweise = el('div', { class: 'sprachraum__hinweise' });
     const kopf = el('header', { class: 'leiste leiste--chat' }, [
       el('a', { class: 'zurueck', href: '#/', 'aria-label': 'Zurück zu den Kanälen', onclick: () => haptik('tipp') }, [icon('zurueck')]),
       el('div', { class: 'chat-kopf__text' }, [
@@ -123,7 +122,7 @@ export function sprachOberflaeche(huelle) {
     ]);
     const wuerzel = el('div', { class: 'chat ansicht sprachraum' }, [
       kopf,
-      el('div', { class: 'sprachraum__inhalt' }, [buehne, kartenListe, leer, fehler, ansage, steuerung, hinweise]),
+      el('div', { class: 'sprachraum__inhalt' }, [buehne, kartenListe, leer, fehler, ansage, steuerung]),
     ]);
     leeren(wurzel).append(wuerzel);
 
@@ -260,15 +259,8 @@ export function sprachOberflaeche(huelle) {
       else if (voll) steuerung.append(el('p', { class: 'hinweis', text: `Der Raum ist voll (höchstens ${raum.MAX_RAUM} Personen).` }));
     }
 
-    function zeichneHinweise() {
-      append(leeren(hinweise), [
-        el('p', { class: 'hinweis', text: 'Hier wird nichts aufgenommen. Die Stimmen laufen direkt zwischen den Geräten – dabei sehen die anderen im Raum deine IP-Adresse (so funktioniert WebRTC).' }),
-        matchMedia('(pointer: coarse)').matches && el('p', { class: 'hinweis', text: 'Handy: Lass die App geöffnet, sonst stoppt das Mikrofon im Hintergrund oft. Auf dem iPhone klappt es am besten als App vom Home-Bildschirm.' }),
-      ]);
-    }
 
     const alles = () => { zeichneKarten(); zeichneBuehne(); zeichneSteuerung(); };
-    zeichneHinweise();
     alles();
     const fehlerHoerer = raum.beobachten((art, d) => { if (art === 'fehler') fehlerZeigen(d); });
     const eigen = { kanalId: kanal.id, aktualisieren: alles, spricht: () => {
