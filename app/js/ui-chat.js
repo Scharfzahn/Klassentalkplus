@@ -20,7 +20,7 @@ import { anhangEingabe, anhangKnoten } from './ui-dateien.js';
 import { anhangText } from './dateien.js';
 import { angepinntBlatt, halten, klickIstTouch, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
 import { sprachOberflaeche } from './ui-sprachraum.js';
-import { el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
+import { append, el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
 const TITEL = 'KlassenTalk+';
 const breit = () => matchMedia('(min-width: 860px)').matches;
@@ -306,10 +306,10 @@ export function chatStarten(wurzel, { beiKonto }) {
 
   function zeichneKopf() {
     if (!ansicht) return;
-    leeren(ansicht.titel).append(
+    append(leeren(ansicht.titel), [
       el('h2', { class: 'chat-kopf__name' }, [kanalIcon(kanal), kanal.name]),
       kanal.topic && el('p', { class: 'chat-kopf__thema', text: kanal.topic }),
-    );
+    ]);
   }
 
   function zeichneEingabe() {

@@ -44,3 +44,8 @@ Vorher mit Noah klären (Fragen unten), dann 10a–10e einzeln umsetzen, committ
 2. TURN: eigener coturn auf dem Pi, gehosteter Dienst, oder erst ohne und bei Problemen nachrüsten?
 3. Nur Sprache, oder später auch Bildschirm teilen/Kamera?
 4. Push-to-Talk gewünscht, oder reicht „immer an, mit Stummschalten“?
+
+## Nachtrag (Bildschirm teilen, Geister, Anzeige)
+* Bildschirm teilen umgesetzt (nur Desktop-Browser; Details in `docs/schema.md`). Frage 3 damit für den Bildschirm beantwortet; Kamera weiter offen.
+* Geister-Fix: Heartbeat + Ablauf nach 90 s, eigener Eintrag nur wenn wirklich beigetreten.
+* Regel: Kinder, die `false`/`null`/`0` sein können, nie mit nativem `Element.append()` anhängen, sondern `el(...)`-Kinderlisten oder `append(eltern, [...])` aus `util.js` (sonst erscheint „false“/„null“ als Text).

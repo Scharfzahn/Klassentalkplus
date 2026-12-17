@@ -19,9 +19,12 @@ export const MAX_RAUM = 8;            // so viele gleichzeitig (Mesh: jeder häl
 const SIGNAL_ABSTAND_MS = 110;        // höchstens ~9 Signale pro Sekunde (Realtime erlaubt 10)
 const ICE_SAMMEL_MS = 120;            // Kandidaten kurz sammeln und in einem Paket schicken
 const WARTE_ANGEBOT_MS = 6000;        // so lange auf ein Angebot warten, dann neu anfragen
+const HERZ_MS = () => Math.max(300, Math.round(STALE_MS() / 4)); // so oft melde ich mich neu
 const PEGEL_MS = 120;                 // Sprechanzeige: so oft messen
 const SPRICHT_SCHWELLE = 0.02;        // Lautstärke (0–1), ab der jemand „spricht“
 const SPRICHT_NACH_MS = 450;          // so lange bleibt der Ring nach dem letzten Ton
+// Ein Eintrag ohne Lebenszeichen (Seite geschlossen, Netz weg, Handy gesperrt) verschwindet nach dieser Zeit. (window.__kfStaleMs: nur für Tests)
+const STALE_MS = () => Number(globalThis.__kfStaleMs) || 90_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const lauscher = new Set();
@@ -36,6 +39,9 @@ const peers = new Map();      // Personen-ID → { pc, audio, quelle, analyser, 
 let beigetreten = null;       // Kanal-ID, in dem ich bin
 let status = 'aus';           // aus | verbindet | verbunden
 let lokal = null;             // mein Mikrofon (MediaStream)
+let schirm = null;            // mein geteilter Bildschirm (MediaStream) oder null
+let herzTimer = null;         // meldet mich regelmäßig neu an (sonst gelte ich bei den anderen irgendwann als „weg“)
+let saeuberTimer = null;      // wirft Geister aus der Liste
 let stumm = false;            // ich habe mich selbst stummgeschaltet
 let taub = false;             // ich höre niemanden (und spreche nicht)
 let audioCtx = null;
@@ -68,7 +74,7 @@ export const sperreBis = (kanalId, personId, art) => (sperreAktiv(kanalId, perso
 /** Mein Zustand für die Bedienleiste. */
 export function zustand() {
   const gesperrtStumm = !!beigetreten && sperreAktiv(beigetreten, meId(), 'stumm');
-  return { kanalId: beigetreten, status, stumm, taub, gesperrtStumm, mikroAn: status === 'verbunden' && !stumm && !taub && !gesperrtStumm };
+  return { kanalId: beigetreten, status, stumm, taub, gesperrtStumm, teilt: !!schirm, mikroAn: status === 'verbunden' && !stumm && !taub && !gesperrtStumm };
 }
 
 /** Wer ist (laut Presence) im Raum? Sortiert nach Namen, ich zuerst. */
@@ -81,7 +87,7 @@ export function teilnehmer(kanalId) {
     const gesperrt = sperreAktiv(kanalId, id, 'stumm');
     return {
       id, ich, name: chat.person(id)?.display_name ?? 'Unbekannt',
-      stumm: !!m.m || gesperrt, taub: !!m.t, gesperrtStumm: gesperrt,
+      stumm: !!m.m || gesperrt, taub: !!m.t, gesperrtStumm: gesperrt, teilt: !!m.s,
       spricht: ich ? meinSpricht && zustand().mikroAn : !!p?.spricht && !gesperrt && !m.m,
       verbindung: ich ? 'ok' : (beigetreten === kanalId ? (p?.zustand ?? 'verbindet') : null),
       lautstaerke: lautstaerkeVon(id),
@@ -110,6 +116,7 @@ export function starten() {
   laeuft = true;
   chatAbo = chat.beobachten((art) => { if (art === 'kanaele') abgleichen(); });
   sperrenLaden();
+  saeuberTimer = setInterval(() => { for (const r of raeume.values()) presenceAbgleich(r); }, Math.max(500, Math.round(STALE_MS() / 3))); // Geister entfernen
   sperrKanal = sb.channel('klassentalk-voice-sperren')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'voice_sperren' }, (p) => sperreEreignis(p))
     .subscribe();
@@ -132,6 +139,7 @@ export function stoppen() {
   verlassen({ still: true });
   chatAbo?.(); chatAbo = null;
   for (const r of [...raeume.values()]) raumSchliessen(r.id);
+  clearInterval(saeuberTimer); saeuberTimer = null;
   if (sperrKanal) sb.removeChannel(sperrKanal);
   sperrKanal = null;
   sperren = new Map();
@@ -153,7 +161,7 @@ function abgleichen() {
 
 function raumOeffnen(id) {
   if (!meId() || raeume.has(id)) return raeume.get(id);
-  const r = { id, ch: null, bereit: false, leute: new Map(), warten: [] };
+  const r = { id, ch: null, bereit: false, leute: new Map(), warten: [], gesehen: new Map() };
   raeume.set(id, r);
   r.ch = sb.channel(`voice:${id}`, { config: { private: true, presence: { key: meId() }, broadcast: { self: false, ack: false } } })
     .on('presence', { event: 'sync' }, () => presenceAbgleich(r))
@@ -178,7 +186,8 @@ function raumSchliessen(id) {
   melden('leute');
 }
 
-const meta = () => ({ u: meId(), m: stumm || taub || sperreAktiv(beigetreten, meId(), 'stumm'), t: taub });
+const meta = () => ({ u: meId(), m: stumm || taub || sperreAktiv(beigetreten, meId(), 'stumm'), t: taub, s: !!schirm, z: ++herzZaehler });
+let herzZaehler = 0;
 function mitTracken(r) {
   if (!r.bereit || beigetreten !== r.id) return;
   r.ch.track(meta()).catch(() => {});
@@ -186,12 +195,23 @@ function mitTracken(r) {
 
 function presenceAbgleich(r) {
   const st = r.ch.presenceState();
+  const jetzt = Date.now();
   const neu = new Map();
+  const noch = new Set();
   for (const [key, metas] of Object.entries(st)) {
     if (!UUID.test(key) || !chat.person(key)) continue; // nur Bekannte, nur gültige Kennungen
     const m = [...(metas ?? [])].reverse().find((x) => x && typeof x === 'object') ?? {};
-    neu.set(key, { m: m.m === true, t: m.t === true });
+    if (key === meId()) { if (beigetreten === r.id) neu.set(key, { m: m.m === true, t: m.t === true, s: m.s === true }); continue; } // ich: nur, wenn ich wirklich drin bin
+    // Lebenszeichen: ändert sich der Eintrag (jedes track() = neue Kennung), merken wir uns die Zeit unserer eigenen Uhr
+    const ref = m.presence_ref ?? m.phx_ref ?? String(m.z ?? '');
+    const alt = r.gesehen.get(key);
+    const stand = alt && alt.ref === ref ? alt : { ref, ts: jetzt };
+    r.gesehen.set(key, stand);
+    noch.add(key);
+    if (jetzt - stand.ts > STALE_MS()) continue; // Geist: schon lange kein Lebenszeichen mehr
+    neu.set(key, { m: m.m === true, t: m.t === true, s: m.s === true });
   }
+  for (const key of [...r.gesehen.keys()]) if (!noch.has(key)) r.gesehen.delete(key);
   r.leute = neu;
   if (beigetreten === r.id) {
     for (const [id, p] of [...peers]) { // Person ist gegangen (oder war nie zu sehen, obwohl ihr Angebot schon da ist)
@@ -250,6 +270,8 @@ export async function beitreten(kanalId) {
   status = 'verbunden';
   wachhalten();
   mitTracken(r);
+  clearInterval(herzTimer);
+  herzTimer = setInterval(() => { const rr = raeume.get(beigetreten); if (rr) mitTracken(rr); }, HERZ_MS()); // Lebenszeichen für die anderen
   melden('raum');
   melden('leute');
 }
@@ -270,6 +292,7 @@ export function verlassen({ still = false } = {}) {
   }
   for (const id of [...peers.keys()]) abbauen(id);
   beigetreten = null;
+  raeume.get(war)?.leute.delete(meId()); // sofort weg aus meiner Liste, ohne auf den Server zu warten
   aufraeumen();
   status = 'aus';
   stumm = false; taub = false; meinSpricht = false;
@@ -277,6 +300,9 @@ export function verlassen({ still = false } = {}) {
 }
 
 function aufraeumen() {
+  clearInterval(herzTimer); herzTimer = null;
+  schirm?.getTracks().forEach((t) => t.stop());
+  schirm = null;
   lokal?.getTracks().forEach((t) => t.stop());
   lokal = null;
   clearInterval(pegelTimer); pegelTimer = null;
@@ -317,7 +343,11 @@ export function taubUmschalten() {
   melden('raum'); melden('leute');
 }
 
-// ---------------------------------------------------------------- Signalisierung
+// ---------------------------------------------------------------- Signalisierung („Perfect Negotiation“)
+// Die Person mit der kleineren Kennung macht das erste Angebot, die andere wartet darauf. Danach darf jede Seite neu verhandeln
+// (z. B. wenn jemand den Bildschirm teilt); stoßen zwei Angebote zusammen, gibt die „höfliche“ Seite (die wartende) nach.
+const zufall = () => Math.random().toString(36).slice(2, 10);
+
 function signalSenden(an, nutzlast) {
   const r = raeume.get(beigetreten);
   if (!r) return;
@@ -328,46 +358,53 @@ function signalSenden(an, nutzlast) {
   }));
 }
 
-function peerAnlegen(id) {
+function peerAnlegen(id, gen = null) {
   const pc = new RTCPeerConnection({ iceServers: cfg.iceServers ?? [] });
-  const p = { pc, audio: null, quelle: null, analyser: null, wartend: [], gesammelt: [], eisTimer: null, offerer: meId() < id, zustand: 'verbindet', timer: null, spricht: false, bis: 0, remote: false, gesehen: false, seit: Date.now() };
+  const erster = meId() < id; // ich mache das erste Angebot
+  const p = {
+    pc, audio: null, quelle: null, analyser: null, video: null, sender: null, wartend: [], gesammelt: [], eisTimer: null,
+    erster, polite: !erster, gen: erster ? zufall() : gen, zustand: 'verbindet', timer: null, spricht: false, bis: 0,
+    remote: false, angebot: false, ignoriert: false, gesehen: false, seit: Date.now(),
+  };
   peers.set(id, p);
   lokal?.getAudioTracks().forEach((t) => pc.addTrack(t, lokal));
-  pc.ontrack = (e) => audioEinhaengen(id, e.streams?.[0] ?? new MediaStream([e.track]));
+  if (schirm) schirmAnhaengen(p);
+  pc.onnegotiationneeded = async () => {
+    if (!erster && !p.remote) return; // die wartende Seite wartet auf das erste Angebot
+    try {
+      p.angebot = true;
+      await pc.setLocalDescription();
+      signalSenden(id, { art: 'sdp', g: p.gen, d: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } });
+    } catch (e) { console.error('Angebot:', e); } finally { p.angebot = false; }
+  };
+  pc.ontrack = (e) => {
+    if (e.track.kind === 'video') { p.video = e.streams?.[0] ?? new MediaStream([e.track]); melden('leute'); } else audioEinhaengen(id, e.streams?.[0] ?? new MediaStream([e.track]));
+  };
   pc.onicecandidate = (e) => {
     if (!e.candidate) return;
     p.gesammelt.push(e.candidate.toJSON());
     clearTimeout(p.eisTimer);
-    p.eisTimer = setTimeout(() => { signalSenden(id, { art: 'ice', c: p.gesammelt.splice(0) }); }, ICE_SAMMEL_MS);
+    p.eisTimer = setTimeout(() => { signalSenden(id, { art: 'ice', g: p.gen, c: p.gesammelt.splice(0) }); }, ICE_SAMMEL_MS);
   };
   pc.onconnectionstatechange = () => {
     if (peers.get(id) !== p) return;
-    const s = pc.connectionState;
-    p.zustand = s === 'connected' ? 'ok' : s === 'failed' || s === 'closed' ? 'getrennt' : s === 'disconnected' ? 'schwach' : 'verbindet';
+    const st = pc.connectionState;
+    p.zustand = st === 'connected' ? 'ok' : st === 'failed' || st === 'closed' ? 'getrennt' : st === 'disconnected' ? 'schwach' : 'verbindet';
     clearTimeout(p.timer);
-    if (s === 'failed' || s === 'disconnected') p.timer = setTimeout(() => neuVersuchen(id), s === 'failed' ? 500 : 4000);
+    if (st === 'failed' || st === 'disconnected') p.timer = setTimeout(() => neuVersuchen(id), st === 'failed' ? 500 : 4000);
     melden('leute');
   };
   return p;
 }
 
-/** Zu dieser Person eine Leitung aufbauen: die mit der kleineren Kennung schickt das Angebot, die andere wartet darauf. */
-async function verbinden(id) {
+/** Zu dieser Person eine Leitung aufbauen. Die wartende Seite fragt nach, falls das erste Angebot nicht ankommt. */
+function verbinden(id) {
   if (!beigetreten || !lokal || peers.has(id) || id === meId()) return;
   const p = peerAnlegen(id);
-  if (p.offerer) await angebotSenden(id, p);
-  else {
+  if (!p.erster) {
     p.timer = setTimeout(() => { if (peers.get(id) === p && !p.remote) signalSenden(id, { art: 'neu' }); }, WARTE_ANGEBOT_MS);
   }
   melden('leute');
-}
-
-async function angebotSenden(id, p) {
-  try {
-    const angebot = await p.pc.createOffer();
-    await p.pc.setLocalDescription(angebot);
-    signalSenden(id, { art: 'angebot', d: { type: angebot.type, sdp: angebot.sdp } });
-  } catch (e) { console.error('Angebot:', e); }
 }
 
 function neuVersuchen(id) {
@@ -382,42 +419,47 @@ function peersPruefen(hart) {
   for (const [id, p] of peers) if (hart ? p.zustand !== 'ok' : p.zustand === 'getrennt') neuVersuchen(id);
 }
 
+const sdpOk = (d, art) => !!d && d.type === art && typeof d.sdp === 'string' && d.sdp.length <= 60000;
+
 async function signalEmpfangen(kanalId, s) {
   if (!s || typeof s !== 'object' || beigetreten !== kanalId || !lokal) return;
   const von = s.v;
   if (s.an !== meId() || typeof von !== 'string' || !UUID.test(von) || von === meId() || !chat.person(von)) return;
   if (sperreAktiv(kanalId, von, 'raus')) return;
   try {
-    if (s.art === 'neu') { // die andere Seite wartet zu lange: neu anbieten
-      const p = peers.get(von);
-      if (p?.offerer) { abbauen(von); await verbinden(von); }
+    let p = peers.get(von);
+    if (s.art === 'neu') { // die wartende Seite wartet zu lange: neu anbieten
+      if (p?.erster) { abbauen(von); verbinden(von); }
       return;
     }
-    if (s.art === 'angebot') {
-      if (!s.d || s.d.type !== 'offer' || typeof s.d.sdp !== 'string' || s.d.sdp.length > 20000) return;
-      if (peers.has(von)) abbauen(von); // neues Angebot = frischer Start
-      const p = peerAnlegen(von);
-      p.offerer = false;
-      await p.pc.setRemoteDescription({ type: 'offer', sdp: s.d.sdp });
+    if (s.art === 'sdp') {
+      const d = s.d;
+      if (!d || (d.type !== 'offer' && d.type !== 'answer') || typeof s.g !== 'string' || s.g.length > 40) return;
+      if (p && !p.erster && p.gen === null && d.type === 'offer') p.gen = s.g; // erste Verbindung: Kennung übernehmen
+      if (d.type === 'offer' && (!p || p.gen !== s.g) && meId() > von) { // frischer Start vom Anbietenden
+        if (p) abbauen(von);
+        p = peerAnlegen(von, s.g);
+      }
+      if (!p || p.gen !== s.g) return;
+      if (!sdpOk(d, d.type)) return;
+      const bereit = !p.angebot && (p.pc.signalingState === 'stable');
+      p.ignoriert = !p.polite && d.type === 'offer' && !bereit;
+      if (p.ignoriert) return;
+      if (d.type === 'answer' && p.pc.signalingState !== 'have-local-offer') return;
+      await p.pc.setRemoteDescription({ type: d.type, sdp: d.sdp });
       p.remote = true;
       await eisNachholen(p);
-      const antwort = await p.pc.createAnswer();
-      await p.pc.setLocalDescription(antwort);
-      signalSenden(von, { art: 'antwort', d: { type: antwort.type, sdp: antwort.sdp } });
+      if (d.type === 'offer') {
+        await p.pc.setLocalDescription();
+        signalSenden(von, { art: 'sdp', g: p.gen, d: { type: p.pc.localDescription.type, sdp: p.pc.localDescription.sdp } });
+      }
       melden('leute');
       return;
     }
-    const p = peers.get(von);
-    if (!p) return;
-    if (s.art === 'antwort') {
-      if (!s.d || s.d.type !== 'answer' || typeof s.d.sdp !== 'string' || s.d.sdp.length > 20000 || p.pc.signalingState !== 'have-local-offer') return;
-      await p.pc.setRemoteDescription({ type: 'answer', sdp: s.d.sdp });
-      p.remote = true;
-      await eisNachholen(p);
-    } else if (s.art === 'ice' && Array.isArray(s.c)) {
+    if (s.art === 'ice' && Array.isArray(s.c) && p && p.gen === s.g) {
       for (const c of s.c.slice(0, 40)) {
         if (!c || typeof c.candidate !== 'string' || c.candidate.length > 600) continue;
-        if (p.remote) await p.pc.addIceCandidate(c).catch(() => {});
+        if (p.remote) await p.pc.addIceCandidate(c).catch((e) => { if (!p.ignoriert) console.error('ICE:', e.message); });
         else p.wartend.push(c);
       }
     }
@@ -432,11 +474,71 @@ function abbauen(id) {
   if (!p) return;
   peers.delete(id);
   clearTimeout(p.timer); clearTimeout(p.eisTimer);
-  p.pc.onconnectionstatechange = null; p.pc.ontrack = null; p.pc.onicecandidate = null;
+  p.pc.onconnectionstatechange = null; p.pc.ontrack = null; p.pc.onicecandidate = null; p.pc.onnegotiationneeded = null;
   try { p.pc.close(); } catch { /* egal */ }
   try { p.quelle?.disconnect(); } catch { /* egal */ }
   p.audio?.remove();
   melden('leute');
+}
+
+// ---------------------------------------------------------------- Bildschirm teilen (nur Desktop-Browser und die spätere Desktop-App)
+export const bildschirmMoeglich = () => !!navigator.mediaDevices?.getDisplayMedia;
+
+function schirmAnhaengen(p) {
+  const spur = schirm?.getVideoTracks()[0];
+  if (!spur || p.sender) return;
+  p.sender = p.pc.addTrack(spur, schirm);
+  try { // Mesh: wenige Mbit/s je Zuschauer reichen für einen lesbaren Bildschirm
+    const par = p.sender.getParameters();
+    if (par.encodings?.length) { par.encodings[0].maxBitrate = 1_500_000; p.sender.setParameters(par).catch(() => {}); }
+  } catch { /* egal */ }
+}
+
+/** Wer teilt gerade im Raum? { id, name, ich, strom } oder null (strom = null, solange das Bild noch unterwegs ist). */
+export function bildschirm(kanalId) {
+  const r = raeume.get(kanalId);
+  if (!r) return null;
+  for (const [id, m] of r.leute) {
+    if (!m.s) continue;
+    if (id === meId()) return beigetreten === kanalId && schirm ? { id, name: chat.person(id)?.display_name ?? '', ich: true, strom: schirm } : null;
+    return { id, name: chat.person(id)?.display_name ?? 'Unbekannt', ich: false, strom: beigetreten === kanalId ? (peers.get(id)?.video ?? null) : null };
+  }
+  return null;
+}
+
+export async function bildschirmTeilen() {
+  if (!beigetreten || schirm) return;
+  const k = beigetreten;
+  const anderer = bildschirm(k);
+  if (anderer && !anderer.ich) throw new Error(`${anderer.name} teilt gerade den Bildschirm. Es kann immer nur eine Person teilen.`);
+  if (!bildschirmMoeglich()) throw new Error('Dieses Gerät kann den Bildschirm nicht teilen (geht nur am Computer).');
+  let strom;
+  try {
+    strom = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+  } catch (e) {
+    if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') return; // abgebrochen: kein Fehler
+    throw new Error('Bildschirm teilen hat nicht geklappt.');
+  }
+  if (beigetreten !== k) { strom.getTracks().forEach((t) => t.stop()); return; }
+  schirm = strom;
+  strom.getVideoTracks()[0].addEventListener('ended', () => bildschirmBeenden()); // „Freigabe beenden“ des Browsers
+  for (const p of peers.values()) schirmAnhaengen(p);
+  const r = raeume.get(k);
+  if (r) mitTracken(r);
+  melden('raum'); melden('leute');
+}
+
+export function bildschirmBeenden() {
+  if (!schirm) return;
+  const strom = schirm;
+  schirm = null;
+  for (const p of peers.values()) {
+    if (p.sender) { try { p.pc.removeTrack(p.sender); } catch { /* egal */ } p.sender = null; }
+  }
+  strom.getTracks().forEach((t) => t.stop());
+  const r = raeume.get(beigetreten);
+  if (r) mitTracken(r);
+  melden('raum'); melden('leute');
 }
 
 // ---------------------------------------------------------------- Audio, Sprechanzeige

@@ -236,6 +236,115 @@ try {
     await ctx.close();
   }
 
+
+  // ---------------------------------------------------------------- Bildschirm teilen
+  {
+    hub.sperren.length = 0;
+    const schirmStub = () => {
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360;
+        const g = c.getContext('2d'); let i = 0;
+        setInterval(() => { g.fillStyle = `hsl(${(i += 9) % 360} 70% 50%)`; g.fillRect(0, 0, 640, 360); g.fillStyle = '#fff'; g.fillRect(i % 600, 100, 40, 40); }, 80);
+        return c.captureStream(15);
+      };
+    };
+    const mitStub = ({ page }) => page.addInitScript(schirmStub);
+    const bn = mitSprachkanal(daten(NOAH)); const bl = mitSprachkanal(daten(LENA)); const be = mitSprachkanal(daten(EMANUEL));
+    const n = await oeffnen(bn, { breit: true, vorStart: mitStub });
+    const l = await oeffnen(bl, { breit: true, vorStart: mitStub });
+    await oeffneRaum(n.page); await beitreten(n.page);
+    await oeffneRaum(l.page); await beitreten(l.page);
+    await verbunden(n.page, 1); await verbunden(l.page, 1);
+    const spielt = (page) => page.evaluate(() => { const v = document.querySelector('.buehne video'); return !!v && v.videoWidth > 0 && !!v.srcObject?.getVideoTracks().length; });
+
+    assert.equal(await l.page.locator('.buehne').isHidden(), true, 'ohne Teilen keine Bühne');
+    await n.page.getByRole('button', { name: 'Bildschirm', exact: true }).click();
+    await n.page.getByText('Du teilst deinen Bildschirm').waitFor();
+    await l.page.getByText('Noah teilt den Bildschirm').waitFor();
+    await warteBis(() => spielt(l.page), 'Lena sieht Noahs Bildschirm (Bild kommt an)');
+    await l.page.locator('.sprecher__live').waitFor();
+    assert.equal(await n.page.getByRole('button', { name: 'Beenden', exact: true }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await audios(l.page), 1, 'Ton läuft weiter');
+    await foto(l.page, 'sprachraum-bildschirm');
+    ok('Bildschirm teilen: Bild kommt per WebRTC an, Ton läuft weiter');
+
+    // nur eine Person gleichzeitig
+    await l.page.getByRole('button', { name: 'Bildschirm', exact: true }).click();
+    await l.page.getByRole('alert').filter({ hasText: 'Noah teilt gerade den Bildschirm' }).waitFor();
+    ok('Es teilt immer nur eine Person');
+
+    // wer später dazukommt, sieht das Bild auch
+    const e = await oeffnen(be, { breit: true, vorStart: mitStub });
+    await oeffneRaum(e.page); await beitreten(e.page);
+    await e.page.getByText('Noah teilt den Bildschirm').waitFor();
+    await warteBis(() => spielt(e.page), 'Emanuel (später beigetreten) sieht den Bildschirm');
+    ok('Wer später beitritt, sieht den geteilten Bildschirm sofort');
+
+    // beenden (auch über „Freigabe beenden“ des Browsers)
+    await n.page.getByRole('button', { name: 'Beenden', exact: true }).click();
+    await l.page.locator('.buehne').waitFor({ state: 'hidden' });
+    await e.page.locator('.buehne').waitFor({ state: 'hidden' });
+    await warteBis(async () => (await l.page.locator('.sprecher__live').count()) === 0, 'Symbol weg');
+    await l.page.getByRole('button', { name: 'Bildschirm', exact: true }).click();
+    await l.page.getByText('Du teilst deinen Bildschirm').waitFor();
+    await warteBis(() => spielt(n.page), 'Jetzt sieht Noah Lenas Bildschirm');
+    await l.page.evaluate(() => document.querySelector('.buehne video').srcObject.getVideoTracks()[0].stop()); // wie „Freigabe beenden“ der Leiste im Browser (ended-Ereignis feuert hier nicht von selbst)
+    await l.page.getByRole('button', { name: 'Beenden', exact: true }).click();
+    await n.page.locator('.buehne').waitFor({ state: 'hidden' });
+    await warteBis(async () => (await audios(n.page)) === 2 && (await audios(l.page)) === 2, 'Ton läuft bei drei Personen');
+    ok('Teilen beenden, Wechsel zu einer anderen Person, Ton bleibt');
+    await n.ctx.close(); await l.ctx.close(); await e.ctx.close();
+  }
+
+  // ---------------------------------------------------------------- Geister: wer nicht mehr da ist, verschwindet
+  {
+    hub.sperren.length = 0;
+    const b = mitSprachkanal(daten(NOAH));
+    const { ctx, page } = await oeffnen(b, { breit: true, vorStart: ({ page: p }) => p.addInitScript(() => { window.__kfStaleMs = 2000; }) });
+    const topic = `realtime:voice:${SPRECH}`;
+    const sprecher = (name) => page.locator('.kanal__sprecher .sprecher', { hasText: name });
+    // ein Eintrag von mir selbst, obwohl ich gar nicht im Raum bin (z. B. alte Sitzung): wird nicht angezeigt
+    hub.geist(topic, NOAH.id, { m: false, t: false });
+    hub.geist(topic, LENA.id, { m: false, t: false });
+    await sprecher('Lena').waitFor();
+    assert.equal(await sprecher('Noah').count(), 0, 'ich stehe nicht in der Liste, wenn ich nicht beigetreten bin');
+    await sprecher('Lena').waitFor({ state: 'detached', timeout: 8000 });
+    ok('Geister: Eintrag ohne Lebenszeichen verschwindet; eigener Eintrag zählt nur, wenn ich wirklich drin bin');
+
+    // mein eigener Beitritt: Lebenszeichen halten mich in der Liste, Verlassen nimmt mich sofort heraus
+    await oeffneRaum(page); await beitreten(page);
+    await sprecher('Noah').waitFor();
+    await page.waitForTimeout(3500); // länger als die Frist
+    assert.equal(await sprecher('Noah').count(), 1, 'durch Lebenszeichen bleibe ich drin');
+    await page.getByRole('button', { name: 'Verlassen', exact: true }).first().click();
+    await sprecher('Noah').waitFor({ state: 'detached', timeout: 1500 });
+    assert.equal(await page.locator('.sprachraum__karten .raumkarte').count(), 0);
+    ok('Nach dem Verlassen stehe ich sofort nicht mehr in der Liste');
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- Nie „null“, „false“ oder „0“ als Text
+  {
+    const b = mitSprachkanal(daten(NOAH));
+    const { ctx, page } = await oeffnen(b, { breit: true });
+    await liste(page).getByRole('link', { name: /hausaufgaben/ }).click(); // Kanal ohne Beschreibung
+    await page.getByRole('heading', { name: 'hausaufgaben' }).waitFor();
+    const kopf = await page.locator('.chat-kopf__text').innerText();
+    assert.equal(kopf.trim(), 'hausaufgaben');
+    await oeffneRaum(page); // Sprachkanal mit Beschreibung, aber niemand da
+    await page.getByRole('button', { name: 'Beitreten' }).waitFor();
+    const text = await page.locator('.sprachraum__inhalt').innerText();
+    assert.ok(!/\b(null|undefined|false|true|NaN)\b/.test(text), `Ungewollter Text: ${text}`);
+    await liste(page).getByRole('link', { name: /allgemein/ }).click();
+    await page.getByRole('button', { name: 'Profil von Lena' }).first().click(); // Person ohne Badges
+    await page.locator('.blatt .profil__kopf').waitFor();
+    const profil = await page.locator('.blatt').innerText();
+    assert.ok(!/\b(null|undefined|false|true|NaN)\b/.test(profil), `Ungewollter Text im Profil: ${profil}`);
+    assert.ok(profil.includes('Noch keine Bio'), 'Profil ohne Bio sagt das');
+    ok('Kanal ohne Beschreibung und leerer Raum: kein „null“/„false“ als Text');
+    await ctx.close();
+  }
+
   // ---------------------------------------------------------------- Handy und Dunkelmodus (Bildschirmfotos)
   {
     hub.sperren.length = 0; // Sperre aus dem Moderations-Szenario weg
