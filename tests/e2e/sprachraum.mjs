@@ -123,6 +123,13 @@ try {
     await warteBis(async () => (await karten(n.page).count()) === 1, 'Noah sieht nur noch sich');
     await warteBis(async () => (await audios(n.page)) === 0 && (await audios(l.page)) === 0, 'Audio aufgeräumt');
     assert.equal(await leiste(l.page).isHidden(), true);
+    const toene = async (page) => page.evaluate(() => globalThis.__kfKlaenge ?? []);
+    await warteBis(async () => (await toene(n.page)).includes('geht'), 'Noah hört „geht“');
+    const tn = await toene(n.page); const tl = await toene(l.page);
+    assert.ok(tn.includes('beitreten') && tn.includes('kommt') && tn.includes('taub') && tn.includes('hoeren'), `Töne bei Noah: ${tn}`);
+    assert.ok(tl.includes('beitreten') && tl.includes('stumm') && tl.includes('laut') && tl.includes('verlassen'), `Töne bei Lena: ${tl}`);
+    assert.ok(!tl.includes('kommt'), 'Lena hört kein „kommt“ für Noah, der schon da war');
+    ok('Töne: Beitreten, Verlassen, jemand kommt/geht, Stumm, Taub');
     await n.ctx.close(); await l.ctx.close();
     ok('Verlassen: Leitungen und Audio aufgeräumt, Leiste weg, die andere Person sieht es sofort');
   }

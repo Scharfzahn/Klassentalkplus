@@ -13,6 +13,7 @@
 import { cfg } from './config.js';
 import { sb } from './auth.js';
 import * as chat from './chat.js';
+import { klang } from './klaenge.js';
 import { toast } from './util.js';
 
 export const MAX_RAUM = 8;            // so viele gleichzeitig (Mesh: jeder hält zu allen anderen eine Leitung)
@@ -214,6 +215,12 @@ function presenceAbgleich(r) {
   for (const key of [...r.gesehen.keys()]) if (!noch.has(key)) r.gesehen.delete(key);
   r.leute = neu;
   if (beigetreten === r.id) {
+    const andere = new Set([...neu.keys()].filter((id) => id !== meId()));
+    if (r.klangStand) { // Ton, wenn jemand dazukommt oder geht (nicht für die, die beim Beitreten schon da waren)
+      if ([...andere].some((id) => !r.klangStand.has(id))) klang('kommt');
+      else if ([...r.klangStand].some((id) => !andere.has(id))) klang('geht');
+    }
+    r.klangStand = andere;
     for (const [id, p] of [...peers]) { // Person ist gegangen (oder war nie zu sehen, obwohl ihr Angebot schon da ist)
       if (neu.has(id)) p.gesehen = true;
       else if (p.gesehen || Date.now() - p.seit > 10_000) abbauen(id);
@@ -264,6 +271,8 @@ export async function beitreten(kanalId) {
     throw new Error(e?.name && MIKRO_FEHLER[e.name] ? MIKRO_FEHLER[e.name] : (e?.message || 'Beitreten hat nicht geklappt.'));
   }
   beigetreten = kanalId;
+  r.klangStand = new Set([...r.leute.keys()].filter((id) => id !== meId()));
+  klang('beitreten');
   stumm = false; taub = false;
   mikroAnwenden();
   pegelStarten(lokalAnalyse());
@@ -284,10 +293,12 @@ function bereitWarten(r) {
   });
 }
 
-export function verlassen({ still = false } = {}) {
+export function verlassen({ still = false, ton = 'verlassen' } = {}) {
   const war = beigetreten;
   if (war) {
     const r = raeume.get(war);
+    if (r) r.klangStand = null;
+    if (!still && ton) klang(ton);
     try { r?.ch.untrack().catch(() => {}); } catch { /* egal */ }
   }
   for (const id of [...peers.keys()]) abbauen(id);
@@ -333,12 +344,14 @@ export function stummUmschalten() {
   if (sperreAktiv(beigetreten, meId(), 'stumm')) return;
   stumm = !stumm;
   if (!stumm && taub) taub = false; // Mikrofon an hebt „Taub“ auf (wie bei Discord)
+  klang(stumm ? 'stumm' : 'laut');
   mikroAnwenden();
   melden('raum'); melden('leute');
 }
 export function taubUmschalten() {
   if (!beigetreten) return;
   taub = !taub;
+  klang(taub ? 'taub' : 'hoeren');
   mikroAnwenden();
   melden('raum'); melden('leute');
 }
@@ -614,7 +627,7 @@ function sperrenAnwenden() {
   for (const [k, bis] of sperren) if (bis <= jetzt - 60_000) sperren.delete(k);
   if (beigetreten) {
     if (sperreAktiv(beigetreten, meId(), 'raus')) {
-      verlassen();
+      verlassen({ ton: 'entfernt' });
       melden('entfernt');
     } else mikroAnwenden();
   }

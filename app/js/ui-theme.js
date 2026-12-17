@@ -1,6 +1,7 @@
 // Konto-Blatt: Abschnitt „Aussehen“ – Modus (System/Hell/Dunkel) und Farb-Theme wählen.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { icon } from './icons.js';
+import { klang, klaengeAn, klaengeSetzen } from './klaenge.js';
 import { FARBEN, MODI, farbe, farbeSetzen, modus, modusSetzen } from './theme.js';
 import { el, haptik } from './util.js';
 
@@ -50,6 +51,11 @@ export function aussehenAbschnitt() {
   const setzeFarbe = (k) => { if (k.dataset.wert === farbe()) return; haptik('tipp'); farbeSetzen(k.dataset.wert); zeichneFarbe(); };
   radioTasten(farbGruppe, farbKnoepfe, setzeFarbe);
 
+  // --- Töne im Sprachkanal
+  const tonBox = el('input', { class: 'schalter', type: 'checkbox', role: 'switch', id: 'konto-klaenge' });
+  tonBox.checked = klaengeAn();
+  tonBox.addEventListener('change', () => { haptik('tipp'); klaengeSetzen(tonBox.checked); if (tonBox.checked) klang('kommt'); });
+
   zeichneModus();
   zeichneFarbe();
   return el('section', { class: 'verw-abschnitt' }, [
@@ -57,6 +63,13 @@ export function aussehenAbschnitt() {
     modusGruppe,
     farbGruppe,
     farbName,
+    el('label', { class: 'schalter-zeile', for: 'konto-klaenge' }, [
+      el('span', { class: 'verw-zeile__text' }, [
+        el('strong', { text: 'Töne im Sprachkanal' }),
+        el('small', { text: 'Kurzer Ton beim Beitreten und Verlassen, wenn jemand kommt oder geht und beim Stummschalten.' }),
+      ]),
+      tonBox,
+    ]),
     el('p', { class: 'verw-hilfe', text: 'Gilt nur auf diesem Gerät und wird nur in diesem Browser gespeichert – nicht auf dem Server.' }),
   ]);
 }
