@@ -28,7 +28,7 @@ try {
   assert.deepEqual(b.aufrufe.profil.at(-1).daten, { namensschild: 'stadt' });
   ok('Konto: gesperrte Schilder melden die Schwelle, freie werden gespeichert');
   await page.keyboard.press('Escape');
-  await page.locator('.mitglieder-spalte [data-schild="stadt"] .nschild__fenster').first().waitFor({ state: 'attached' });
+  await page.locator('.mitglieder-spalte [data-schild="stadt"] img[src="img/schilder/stadt.svg"]').waitFor({ state: 'attached' });
   await foto(page, 'namensschild-liste');
   ok('Eigenes Schild erscheint sofort in der Mitgliederliste');
   assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');

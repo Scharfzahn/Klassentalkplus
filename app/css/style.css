@@ -966,48 +966,13 @@ select.feld { appearance: auto; }
 .kanal__punkt { width: 8px; height: 8px; border-radius: 50%; background: var(--text); flex: none; margin-inline-end: 6px; animation: poppen .3s var(--ease-spring) both; }
 
 /* Namensschilder (Migration 0026, app/js/namensschild.js): Motiv rechts in der Zeile, läuft nach links weich aus
-   (Name und Bild bleiben frei und lesbar). Eigene Designs, nur CSS; bei prefers-reduced-motion steht alles still (unten). */
+   (Name und Bild bleiben frei und lesbar). Eigene Designs als animierte SVG-Bilder; bei prefers-reduced-motion halten sie selbst still. */
 .mitglied__knopf--schild { position: relative; isolation: isolate; overflow: hidden; }
 .mitglied__knopf--schild .profil-name, .mitglied__knopf--schild small { position: relative; }
 .nschild { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent 30%, rgba(0,0,0,.12) 42%, rgba(0,0,0,.45) 58%, rgba(0,0,0,.85) 76%, #000 90%);
   mask-image: linear-gradient(90deg, transparent 0, transparent 30%, rgba(0,0,0,.12) 42%, rgba(0,0,0,.45) 58%, rgba(0,0,0,.85) 76%, #000 90%); }
-.nschild span { position: absolute; display: block; }
-
-/* Sternenbanner: Streifen wehen (Welle + Lichtband), Sternenfeld rechts oben mit funkelnden Sternen */
-.nschild--usa { background: #7a1a27; }
-.nschild__streifen { top: -12%; bottom: -12%; left: 0; width: 150%;
-  background: linear-gradient(90deg, rgba(0,0,0,.3), rgba(0,0,0,0) 20%, rgba(255,255,255,.22) 30%, rgba(0,0,0,0) 40%, rgba(0,0,0,.28) 55%, rgba(0,0,0,0) 70%, rgba(255,255,255,.18) 80%, rgba(0,0,0,.3)) 0 0 / 66.6% 100% repeat-x,
-    repeating-linear-gradient(180deg, #b0263a 0 14.28%, #ece7df 14.28% 28.57%);
-  animation: nschild-wehen 3.2s linear infinite, nschild-wellen 2.4s ease-in-out infinite alternate; }
-.nschild__feld { right: 0; top: 0; width: 30%; height: 58%; background: #1d2d6e; z-index: 1; }
-.nschild__stern { left: var(--x); top: var(--y); width: 7px; height: 7px; background: #fff;
-  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
-  animation: nschild-funkeln 2.4s ease-in-out var(--d) infinite; }
-@keyframes nschild-wehen { to { background-position: 66.6% 0, 0 0; } }
-@keyframes nschild-wellen { from { transform: skewY(-1.5deg) translateY(-2%); } to { transform: skewY(1.5deg) translateY(2%); } }
-@keyframes nschild-funkeln { 0%, 100% { opacity: .5; transform: scale(.7) rotate(0); } 50% { opacity: 1; transform: scale(1.3) rotate(45deg); filter: drop-shadow(0 0 3px #fff); } }
-
-/* Stadt bei Nacht: Himmel, Mond, Skyline rechts, Fenster gehen an und aus */
-.nschild--stadt { background: linear-gradient(180deg, #0a0f2c, #241d52 65%, #4a2a63); }
-.nschild__mond { right: 7%; top: 14%; width: 12px; height: 12px; border-radius: 50%; background: #f3ecd2; box-shadow: 0 0 10px 2px rgba(243,236,210,.45); }
-.nschild__skyline { left: 52%; right: 0; bottom: 0; height: 100%; display: flex !important; align-items: flex-end; gap: 3px; }
-.nschild__haus { position: relative !important; flex: 1; height: var(--h); background: #0c0f22; display: grid !important; grid-template-columns: 1fr 1fr; align-content: start; gap: 3px; padding: 4px 3px; }
-.nschild__fenster { position: relative !important; height: 4px; background: #ffd76a; opacity: .08; animation: nschild-licht var(--t) steps(1, end) var(--d) infinite; }
-.nschild__fenster--an { opacity: .9; animation-direction: reverse; }
-@keyframes nschild-licht { 0% { opacity: .08; } 35% { opacity: .9; box-shadow: 0 0 4px rgba(255,215,106,.7); } 80% { opacity: .08; box-shadow: none; } }
-
-/* Dunkles Schild: schwarz, rotes Glühen wandert, unten eine glimmende Linie */
-.nschild--schild { background: #060607; }
-.nschild__glut { top: -70%; bottom: -70%; left: 20%; width: 50%; background: radial-gradient(closest-side, rgba(235,25,35,.8), rgba(150,0,10,.3) 55%, transparent);
-  animation: nschild-glut 4.5s ease-in-out infinite alternate; }
-.nschild__kante { left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, #ff2a36 60%, #ff6a6a); box-shadow: 0 0 8px 1px rgba(255,40,50,.8); animation: nschild-puls 2.2s ease-in-out infinite; }
-@keyframes nschild-glut { from { transform: translateX(0); } to { transform: translateX(110%); } }
-@keyframes nschild-puls { 50% { opacity: .45; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .nschild, .nschild * { animation: none !important; }
-}
+.nschild__bild { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right center; }
 
 /* Auswahl in „Mein Konto“ */
 .schild-wahl { display: grid; gap: 8px; }
