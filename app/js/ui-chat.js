@@ -134,20 +134,21 @@ export function chatStarten(wurzel, { beiKonto }) {
   leeren(wurzel).append(huelle);
   const sprach = sprachOberflaeche(huelle); // Sprachkanäle: Leiste „Verbunden mit …“, Teilnehmer in der Liste, Sprachraum-Ansicht
 
+  const kategorienZu = (() => { try { return new Set(JSON.parse(localStorage.getItem('kf_kategorien_zu') ?? '[]')); } catch { return new Set(); } })();
   let ersteListe = true; // nur beim ersten Zeichnen einblenden (sonst flackert die Liste bei jedem Update)
   function zeichneListe() {
     leeren(listeEl);
-    const textKanaele = chat.state.kanaele.filter((k) => k.kind !== 'voice');
-    const sprachKanaele = chat.state.kanaele.filter((k) => k.kind === 'voice');
-    if (textKanaele.length) listeEl.append(el('div', { class: 'kanalliste__titel', 'aria-hidden': 'true', text: 'Kanäle' }));
+    const ohneText = chat.state.kanaele.filter((k) => chat.kanalGruppe(k) === '-text');
+    const ohneSprache = chat.state.kanaele.filter((k) => chat.kanalGruppe(k) === '-sprache');
     if (!chat.state.kanaele.length) {
       listeEl.append(el('p', { class: 'leer-hinweis', text: 'Noch keine Kanäle sichtbar.' }));
     }
-    const eintrag = (k, i) => {
+    let nr = 0;
+    const eintrag = (k) => {
       const n = chat.state.ungelesen.get(k.id) ?? 0;
       listeEl.append(el('a', {
         class: `kanal${kanal?.id === k.id ? ' kanal--aktiv' : ''}${n ? ' kanal--neu' : ''}${ersteListe ? ' kanal--rein' : ''}`,
-        href: `#/k/${encodeURIComponent(k.name)}`, style: { '--i': Math.min(i, 12) },
+        href: `#/k/${encodeURIComponent(k.name)}`, style: { '--i': Math.min(nr++, 12) },
         'aria-current': kanal?.id === k.id ? 'page' : null,
         onclick: () => haptik('tipp'),
       }, [
@@ -160,9 +161,29 @@ export function chatStarten(wurzel, { beiKonto }) {
       ]));
       if (k.kind === 'voice') listeEl.append(sprach.liste(k.id));
     };
-    textKanaele.forEach(eintrag);
-    if (sprachKanaele.length) listeEl.append(el('div', { class: 'kanalliste__titel', 'aria-hidden': 'true', text: 'Sprachkanäle' }));
-    sprachKanaele.forEach((k, i) => eintrag(k, textKanaele.length + i));
+    if (ohneText.length) listeEl.append(el('div', { class: 'kanalliste__titel', 'aria-hidden': 'true', text: 'Kanäle' }));
+    ohneText.forEach(eintrag);
+    if (ohneSprache.length) listeEl.append(el('div', { class: 'kanalliste__titel', 'aria-hidden': 'true', text: 'Sprachkanäle' }));
+    ohneSprache.forEach(eintrag);
+    // Eigene Kategorien (Migration 0023): Überschrift zum Auf- und Zuklappen, zugeklappt bleiben nur der offene Kanal und Ungelesenes sichtbar
+    for (const kat of chat.state.kategorien) {
+      const ks = chat.state.kanaele.filter((k) => k.kategorie_id === kat.id);
+      if (!ks.length && !chat.istAdmin()) continue; // leere Kategorien sehen nur Admins
+      const offen = !kategorienZu.has(kat.id);
+      listeEl.append(el('button', {
+        class: `kanalliste__titel kanalliste__kategorie${offen ? '' : ' kanalliste__kategorie--zu'}`, type: 'button', 'data-kategorie': kat.id,
+        'aria-expanded': String(offen), 'aria-label': `Kategorie ${kat.name}, ${ks.length} ${ks.length === 1 ? 'Kanal' : 'Kanäle'}, ${offen ? 'zuklappen' : 'aufklappen'}`,
+        onclick: () => {
+          haptik('tipp');
+          if (offen) kategorienZu.add(kat.id); else kategorienZu.delete(kat.id);
+          try { localStorage.setItem('kf_kategorien_zu', JSON.stringify([...kategorienZu])); } catch { /* egal */ }
+          zeichneListe();
+          listeEl.querySelector(`[data-kategorie="${kat.id}"]`)?.focus({ preventScroll: true });
+        },
+      }, [el('span', { class: 'kanalliste__pfeil', 'aria-hidden': 'true' }, [icon('runter')]), el('span', { text: kat.name })]));
+      for (const k of ks) if (offen || kanal?.id === k.id || (chat.state.ungelesen.get(k.id) ?? 0) > 0) eintrag(k);
+      if (!ks.length) listeEl.append(el('p', { class: 'kanalliste__leer', text: 'Noch keine Kanäle – ordne sie in der Verwaltung zu.' }));
+    }
     ersteListe = false;
     const gesamt = [...chat.state.ungelesen.values()].reduce((a, b) => a + b, 0);
     document.title = gesamt ? `(${gesamt}) ${TITEL}` : TITEL;

@@ -950,3 +950,13 @@ select.feld { appearance: auto; }
 .buehne__voll { min-height: 36px; padding: 0 14px; font-size: .85rem; }
 .sprecher__live { flex: none; display: grid; color: var(--ok); }
 .sprecher__live .ico { width: 1.05em; height: 1.05em; }
+
+/* ---------- Kategorien in der Kanalliste (Migration 0023) ---------- */
+.kanalliste__kategorie { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 36px; padding-left: 4px; border: 0; background: none; text-align: left; font-family: inherit; cursor: pointer; border-radius: var(--radius); transition: color .12s; }
+.kanalliste__kategorie:hover { color: var(--text); }
+.kanalliste__kategorie span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kanalliste__pfeil { display: grid; place-items: center; font-size: .9rem; transition: transform .2s var(--ease); }
+.kanalliste__kategorie--zu .kanalliste__pfeil { transform: rotate(-90deg); }
+.kanalliste__leer { margin: 0; padding: 2px 10px 6px 28px; font-size: .8rem; color: var(--text-2); }
+.verw-kategorie { padding: 12px 2px 2px; font-size: .74rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.verw__titel--abstand { margin-top: 18px; }

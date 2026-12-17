@@ -17,6 +17,7 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [], badge: [] },
     badges: [],            // Tabelle badges (Migration 0012); leer = Migration noch nicht eingespielt → die App läuft ohne Badges
     aura: [],              // Tabelle aura_gifts (Migrationen 0016/0017): { giver_id, receiver_id, message_id, thanks_id? }
+    kategorien: [],        // Tabelle kategorien (Migration 0023): { id, name, position }
     pins: [],              // Tabelle pins (Migration 0015): { message_id, channel_id, pinned_at }
     profilBadges: [],      // Tabelle profile_badges: { profile_id, badge_key }
     bots: [                // Tabelle bots (Migrationen 0001 und 0009)
@@ -404,6 +405,37 @@ export async function installieren(ctx, sbHost, b) {
       return json(403, { code: '42501', message: 'permission denied for table stickers' });
     }
     if (u.pathname === '/rest/v1/channel_reads' && req.method() === 'GET') return antwort(filtern(b.sichtbarLesezeiger(), u.searchParams).map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/kategorien') {
+      if (b.ohneKategorien) return json(404, { code: 'PGRST205', message: 'Could not find the table public.kategorien in the schema cache' });
+      if (req.method() === 'GET') return antwort([...b.kategorien].sort((x, y) => x.position - y.position || x.name.localeCompare(y.name)).map((z) => spalten(z, auswahl)));
+      if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'new row violates row-level security policy for table "kategorien"' });
+      const doppelt = (k) => b.kategorien.some((x) => x.name.toLowerCase() === k.name.toLowerCase() && x.id !== k.id);
+      if (req.method() === 'POST') {
+        const satz = { id: randomUUID(), position: 0, ...req.postDataJSON() };
+        if (doppelt(satz)) return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "kategorien_name_key"' });
+        b.kategorien.push(satz);
+        b.push('kategorien', 'INSERT', satz);
+        return route.fulfill({ status: 201, headers: cors });
+      }
+      const ziele = filtern(b.kategorien, u.searchParams);
+      if (req.method() === 'PATCH') {
+        const aenderung = req.postDataJSON();
+        for (const z of ziele) {
+          if (doppelt({ ...z, ...aenderung })) return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "kategorien_name_key"' });
+          Object.assign(z, aenderung);
+          b.push('kategorien', 'UPDATE', z);
+        }
+        return antwort(ziele.map((z) => spalten(z, auswahl)));
+      }
+      if (req.method() === 'DELETE') {
+        for (const z of ziele) {
+          b.kategorien.splice(b.kategorien.indexOf(z), 1);
+          for (const k of b.kanaele.filter((c) => c.kategorie_id === z.id)) { k.kategorie_id = null; b.push('channels', 'UPDATE', k); } // on delete set null
+          b.push('kategorien', 'DELETE', { id: z.id }, { id: z.id });
+        }
+        return route.fulfill({ status: 204, headers: cors });
+      }
+    }
     if (u.pathname === '/rest/v1/channels' && req.method() === 'GET') return antwort(filtern(b.kanaele, u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/channels' && req.method() !== 'GET') {
       const rang = { member: 1, moderator: 2, admin: 3 };

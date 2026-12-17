@@ -7,9 +7,8 @@ import { botAufrufen, eventAufrufen, sb, vorschauAufrufen } from './auth.js';
 export const SEITE = 50;
 export const MAX_LAENGE = 4000;
 const NACHRICHT = 'id, channel_id, author_id, bot_slug, kind, body, reply_to, created_at, edited_at, deleted_at, deleted_by, attachment_path, attachment_name, attachment_mime, attachment_size, duration_ms, waveform, sticker_id, payload, tally';
-const KANAL_ALT = 'id, name, topic, is_announcement, min_read_role, min_write_role, position';
-const KANAL = `${KANAL_ALT}, kind`; // Migration 0020: Sprachkanäle (kind = 'voice')
-let kanalSpalten = KANAL;
+// Kanäle mit allen Spalten: je nach eingespielten Migrationen fehlen kind (0020, Sprachkanäle) oder kategorie_id (0023).
+const KANAL = '*';
 const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, muted_until';
 const PERSON_MITTE = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
 const PERSON_NEU = `${PERSON_MITTE}, bio`; // Migration 0012: Bio
@@ -22,6 +21,8 @@ export const state = {
   meId: null,
   leute: new Map(),        // id → Person
   kanaele: [],             // sortiert
+  kategorien: [],          // Kategorien der Kanalliste (Tabelle kategorien, Migration 0023), sortiert
+  kategorienDa: false,     // gibt es die Tabelle schon?
   ungelesen: new Map(),    // Kanal-ID → Anzahl
   verlauf: new Map(),      // Kanal-ID → { liste: [], mehrAlt: bool, geladen: bool }
   index: new Map(),        // Nachrichten-ID → Nachricht (alle Kanäle, für Antwort-Zitate)
@@ -107,7 +108,9 @@ function kanalFelder(f) {
   const topic = (f.topic ?? '').trim();
   if (topic.length > 200) throw new Error('Das Thema darf höchstens 200 Zeichen haben.');
   if (RANG[f.min_write_role] < RANG[f.min_read_role]) throw new Error('Schreiben darf nicht für mehr Leute offen sein als Lesen.');
-  return { name, topic: topic || null, is_announcement: !!f.is_announcement && !f.sprache, min_read_role: f.min_read_role, min_write_role: f.min_write_role };
+  const felder = { name, topic: topic || null, is_announcement: !!f.is_announcement && !f.sprache, min_read_role: f.min_read_role, min_write_role: f.min_write_role };
+  if (state.kategorienDa && 'kategorie_id' in f) felder.kategorie_id = f.kategorie_id || null;
+  return felder;
 }
 const kanalFehler = (e, fallback) => (e?.code === '23505' ? 'Diesen Kanalnamen gibt es schon.'
   : e?.code === '23514' ? 'Die Angaben sind nicht erlaubt.' : fehlerText(e, fallback));
@@ -137,17 +140,74 @@ export async function kanalLoeschen(id) {
   await ladeKanaele();
 }
 
-/** Kanal um eine Stelle nach oben (-1) oder unten (+1). Nummeriert dabei sauber durch. */
+/** Gruppe eines Kanals in der Liste: seine Kategorie, ohne Kategorie getrennt nach Text und Sprache. */
+export const kanalGruppe = (k) => (k.kategorie_id && kategorieNachId(k.kategorie_id) ? k.kategorie_id : k.kind === 'voice' ? '-sprache' : '-text');
+
+/** Kanal innerhalb seiner Gruppe um eine Stelle nach oben (-1) oder unten (+1). Nummeriert dabei sauber durch. */
 export async function kanalVerschieben(id, richtung) {
   const liste = [...state.kanaele];
-  const i = liste.findIndex((k) => k.id === id);
-  const j = i + richtung;
-  if (i < 0 || j < 0 || j >= liste.length) return;
+  const k = liste.find((x) => x.id === id);
+  if (!k) return;
+  const gruppe = liste.filter((x) => kanalGruppe(x) === kanalGruppe(k));
+  const nachbar = gruppe[gruppe.indexOf(k) + richtung];
+  if (!nachbar) return;
+  const i = liste.indexOf(k);
+  const j = liste.indexOf(nachbar);
   [liste[i], liste[j]] = [liste[j], liste[i]];
   const aenderungen = liste.map((k, n) => ({ k, position: n + 1 })).filter(({ k, position }) => k.position !== position);
   const antworten = await Promise.all(aenderungen.map(({ k, position }) => sb.from('channels').update({ position }).eq('id', k.id)));
   if (antworten.some((a) => a.error)) throw new Error('Verschieben hat nicht geklappt.');
   await ladeKanaele();
+}
+
+// ---------------------------------------------------------------- Kategorien (Migration 0023, nur Admins verwalten)
+export const kategorieNachId = (id) => state.kategorien.find((k) => k.id === id) ?? null;
+export const KATEGORIE_MAX = 30;
+function kategorieName(text) {
+  const name = String(text ?? '').trim().replace(/\s+/g, ' ');
+  if (!name) throw new Error('Bitte gib einen Namen für die Kategorie an.');
+  if (name.length > KATEGORIE_MAX) throw new Error(`Der Name darf höchstens ${KATEGORIE_MAX} Zeichen haben.`);
+  return name;
+}
+const kategorieFehler = (e, fallback) => (e?.code === '23505' ? 'Diese Kategorie gibt es schon.'
+  : e?.code === '42P01' || e?.code === 'PGRST205' ? 'Kategorien sind noch nicht freigeschaltet (Migration 0023 fehlt).' : fehlerText(e, fallback));
+
+export async function ladeKategorien() {
+  const { data, error } = await sb.from('kategorien').select('id, name, position').order('position').order('name');
+  state.kategorienDa = !error;
+  state.kategorien = error ? [] : (data ?? []);
+  melden('kanaele');
+}
+export async function kategorieAnlegen(text) {
+  const name = kategorieName(text);
+  const position = Math.max(0, ...state.kategorien.map((k) => k.position)) + 1;
+  const { error } = await sb.from('kategorien').insert({ name, position, created_by: state.meId });
+  if (error) throw new Error(kategorieFehler(error, 'Kategorie anlegen hat nicht geklappt.'));
+  await ladeKategorien();
+  return state.kategorien.find((k) => k.name === name) ?? null;
+}
+export async function kategorieUmbenennen(id, text) {
+  const name = kategorieName(text);
+  const { error } = await sb.from('kategorien').update({ name }).eq('id', id);
+  if (error) throw new Error(kategorieFehler(error, 'Umbenennen hat nicht geklappt.'));
+  await ladeKategorien();
+}
+/** Löscht die Kategorie; ihre Kanäle bleiben erhalten und stehen danach ohne Kategorie da. */
+export async function kategorieLoeschen(id) {
+  const { error } = await sb.from('kategorien').delete().eq('id', id);
+  if (error) throw new Error(kategorieFehler(error, 'Löschen hat nicht geklappt.'));
+  await Promise.all([ladeKategorien(), ladeKanaele()]);
+}
+export async function kategorieVerschieben(id, richtung) {
+  const liste = [...state.kategorien];
+  const i = liste.findIndex((k) => k.id === id);
+  const j = i + richtung;
+  if (i < 0 || j < 0 || j >= liste.length) return;
+  [liste[i], liste[j]] = [liste[j], liste[i]];
+  const aenderungen = liste.map((k, n) => ({ k, position: n + 1 })).filter(({ k, position }) => k.position !== position);
+  const antworten = await Promise.all(aenderungen.map(({ k, position }) => sb.from('kategorien').update({ position }).eq('id', k.id)));
+  if (antworten.some((a) => a.error)) throw new Error('Verschieben hat nicht geklappt.');
+  await ladeKategorien();
 }
 
 export async function rolleSetzen(id, rolle) {
@@ -168,7 +228,7 @@ export async function stummSchalten(id, bis) {
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;
-  await Promise.all([ladePersonen(), ladeKanaele(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins(), ladeAura()]);
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeKategorien(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins(), ladeAura()]);
   echtzeitStarten();
 }
 
@@ -323,11 +383,7 @@ export async function bioSetzen(text) {
 }
 
 export async function ladeKanaele() {
-  let { data, error } = await sb.from('channels').select(kanalSpalten).order('position').order('name');
-  if (error && kanalSpalten === KANAL) { // Datenbank ohne Migration 0020: ohne Sprachkanäle weiter
-    kanalSpalten = KANAL_ALT;
-    ({ data, error } = await sb.from('channels').select(kanalSpalten).order('position').order('name'));
-  }
+  const { data, error } = await sb.from('channels').select(KANAL).order('position').order('name');
   if (error) throw new Error('Kanäle konnten nicht geladen werden.');
   state.kanaele = data;
   melden('kanaele');
@@ -905,6 +961,7 @@ function echtzeitStarten() {
   live = sb.channel('klassentalk-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => nachrichtEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, () => { ladeKanaele(); ladeUngelesen(); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'kategorien' }, () => ladeKategorien())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (p) => personEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'stickers' }, () => ladeSticker())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profile_badges' }, () => ladeBadges())
@@ -944,7 +1001,7 @@ export function stoppen() {
   ausstehend = null;
   aktiv = null;
   vorschauen.clear();
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), auraDanke: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], kategorien: [], kategorienDa: false, ungelesen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), auraDanke: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();
   termine.clear();
@@ -980,7 +1037,7 @@ function personEreignis(p) {
 /** Nach Verbindungsabbruch oder Rückkehr in die App: Verpasstes holen. */
 export async function nachholen() {
   try {
-    await Promise.all([ladeKanaele(), ladeUngelesen()]);
+    await Promise.all([ladeKanaele(), ladeKategorien(), ladeUngelesen()]);
     for (const [kanalId, v] of state.verlauf) {
       if (!v.geladen) continue;
       const { data } = await sb.from('messages').select(NACHRICHT)

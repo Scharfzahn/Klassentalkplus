@@ -62,6 +62,7 @@ export function verwaltungOeffnen({ person = null } = {}) {
     inhalt.classList.add('verw__inhalt--neu');
     if (ansicht.art === 'liste') inhalt.append(tab === 'personen' ? personenListe() : kanalListe());
     else if (ansicht.art === 'person') inhalt.append(personDetail(ansicht.id));
+    else if (ansicht.art === 'kategorie') inhalt.append(kategorieFormular(ansicht.id));
     else inhalt.append(kanalFormular(ansicht.id));
   }
 
@@ -156,26 +157,110 @@ export function verwaltungOeffnen({ person = null } = {}) {
   // ---------------------------------------------------------------- Kanäle
   function kanalListe() {
     const ks = chat.state.kanaele;
-    return el('div', { class: 'verw-liste' }, [
-      kopfzeile(`Kanäle (${ks.length})`),
-      ...ks.map((k, i) => el('div', { class: 'verw-zeile verw-zeile--kanal', style: { '--i': Math.min(i, 12) } }, [
+    const kats = chat.state.kategorien;
+    const gruppen = [['-text', 'Ohne Kategorie · Kanäle'], ['-sprache', 'Ohne Kategorie · Sprachkanäle'], ...kats.map((k) => [k.id, k.name])];
+    let nr = 0;
+    const zeile = (k, i, n) => el('div', { class: 'verw-zeile verw-zeile--kanal', style: { '--i': Math.min(nr++, 12) } }, [
+      el('button', {
+        class: 'verw-zeile__haupt', type: 'button', 'aria-label': `Kanal ${k.name} bearbeiten`,
+        onclick: () => { haptik('tipp'); gehe({ art: 'kanal', id: k.id }); },
+      }, [
+        el('span', { class: 'kanal__symbol', 'aria-hidden': 'true', style: { '--ton': kanalTon(k) } }, [kanalIcon(k)]),
+        el('span', { class: 'verw-zeile__text' }, [
+          el('strong', { text: k.name }),
+          el('small', { text: `${k.kind === 'voice' ? 'Sprachkanal · ' : ''}Sehen: ${ROLLEN_NAME[k.min_read_role]} · ${k.kind === 'voice' ? 'Sprechen' : 'Schreiben'}: ${ROLLEN_NAME[k.min_write_role]}` }),
+        ]),
+      ]),
+      el('div', { class: 'verw-pfeile' }, [
+        el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `${k.name} nach oben`, disabled: i === 0, onclick: () => verschieben(k, -1) }, [icon('hoch')]),
+        el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `${k.name} nach unten`, disabled: i === n - 1, onclick: () => verschieben(k, 1) }, [icon('runter')]),
+      ]),
+    ]);
+    const kanalTeile = [];
+    for (const [id, titel] of gruppen) {
+      const g = ks.filter((k) => chat.kanalGruppe(k) === id);
+      if (!g.length && id.startsWith('-')) continue;
+      if (kats.length || g.length !== ks.length) kanalTeile.push(el('div', { class: 'verw-kategorie', text: titel }));
+      if (!g.length) kanalTeile.push(el('p', { class: 'verw-hilfe', text: 'Noch keine Kanäle in dieser Kategorie.' }));
+      g.forEach((k, i) => kanalTeile.push(zeile(k, i, g.length)));
+    }
+    const kategorieTeile = chat.state.kategorienDa ? [
+      el('h3', { class: 'verw__titel verw__titel--abstand', text: `Kategorien (${kats.length})` }),
+      el('p', { class: 'verw-hilfe', text: 'Eigene Überschriften in der Kanalliste, z. B. „Lernen“ oder „Freizeit“. Kanäle ordnest du beim Bearbeiten eines Kanals zu.' }),
+      ...kats.map((kat, i) => el('div', { class: 'verw-zeile verw-zeile--kanal', style: { '--i': Math.min(nr++, 12) } }, [
         el('button', {
-          class: 'verw-zeile__haupt', type: 'button', 'aria-label': `Kanal ${k.name} bearbeiten`,
-          onclick: () => { haptik('tipp'); gehe({ art: 'kanal', id: k.id }); },
+          class: 'verw-zeile__haupt', type: 'button', 'aria-label': `Kategorie ${kat.name} bearbeiten`,
+          onclick: () => { haptik('tipp'); gehe({ art: 'kategorie', id: kat.id }); },
         }, [
-          el('span', { class: 'kanal__symbol', 'aria-hidden': 'true', style: { '--ton': kanalTon(k) } }, [kanalIcon(k)]),
+          el('span', { class: 'kanal__symbol', 'aria-hidden': 'true' }, [icon('runter')]),
           el('span', { class: 'verw-zeile__text' }, [
-            el('strong', { text: k.name }),
-            el('small', { text: `${k.kind === 'voice' ? 'Sprachkanal · ' : ''}Sehen: ${ROLLEN_NAME[k.min_read_role]} · ${k.kind === 'voice' ? 'Sprechen' : 'Schreiben'}: ${ROLLEN_NAME[k.min_write_role]}` }),
+            el('strong', { text: kat.name }),
+            el('small', { text: (() => { const n = ks.filter((k) => k.kategorie_id === kat.id).length; return `${n} ${n === 1 ? 'Kanal' : 'Kanäle'}`; })() }),
           ]),
         ]),
         el('div', { class: 'verw-pfeile' }, [
-          el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `${k.name} nach oben`, disabled: i === 0, onclick: () => verschieben(k, -1) }, [icon('hoch')]),
-          el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `${k.name} nach unten`, disabled: i === ks.length - 1, onclick: () => verschieben(k, 1) }, [icon('runter')]),
+          el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `Kategorie ${kat.name} nach oben`, disabled: i === 0, onclick: () => katVerschieben(kat, -1) }, [icon('hoch')]),
+          el('button', { class: 'knopf-klein', type: 'button', 'aria-label': `Kategorie ${kat.name} nach unten`, disabled: i === kats.length - 1, onclick: () => katVerschieben(kat, 1) }, [icon('runter')]),
         ]),
       ])),
+      el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { haptik('tipp'); gehe({ art: 'kategorie', id: null }); } }, [icon('plus'), 'Neue Kategorie']),
+    ] : [];
+    return el('div', { class: 'verw-liste' }, [
+      kopfzeile(`Kanäle (${ks.length})`),
+      ...kanalTeile,
       el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: () => { haptik('tipp'); gehe({ art: 'kanal', id: null }); } }, [icon('plus'), 'Neuer Kanal']),
+      ...kategorieTeile,
     ]);
+  }
+
+  async function katVerschieben(kat, richtung) {
+    haptik('tipp');
+    try { await chat.kategorieVerschieben(kat.id, richtung); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+  }
+
+  function kategorieFormular(id) {
+    const alt = id ? chat.kategorieNachId(id) : null;
+    if (id && !alt) return el('div', {}, [zurueck('Kanäle', { art: 'liste' }), el('p', { class: 'leer-hinweis', text: 'Diese Kategorie gibt es nicht mehr.' })]);
+    const name = el('input', { class: 'feld', id: 'verw-kat-name', maxlength: chat.KATEGORIE_MAX, autocomplete: 'off', value: alt?.name ?? '' });
+    const meldung = el('div', { class: 'meldung meldung--fehler', role: 'alert', hidden: true });
+    const speichern = el('button', { class: 'btn btn--primaer btn--voll', type: 'submit', text: alt ? 'Speichern' : 'Kategorie anlegen' });
+    const form = el('form', { class: 'verw-form', novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      meldung.hidden = true;
+      speichern.disabled = true;
+      try {
+        if (alt) await chat.kategorieUmbenennen(alt.id, name.value); else await chat.kategorieAnlegen(name.value);
+        haptik('erfolg');
+        toast(alt ? 'Gespeichert.' : 'Kategorie angelegt.', 'ok');
+        gehe({ art: 'liste' });
+      } catch (err) {
+        haptik('fehler');
+        meldung.textContent = err.message;
+        meldung.hidden = false;
+        speichern.disabled = false;
+      }
+    } }, [
+      el('label', { for: 'verw-kat-name', class: 'verw-label', text: 'Name' }), name,
+      el('p', { class: 'verw-hilfe', text: 'Bis 30 Zeichen, Leerzeichen erlaubt (z. B. „Lernen & Hausaufgaben“).' }),
+      meldung, speichern,
+      alt && el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', text: 'Kategorie löschen …', onclick: () => katLoeschen(alt) }),
+    ]);
+    return el('div', { class: 'verw-detail' }, [
+      zurueck('Kanäle', { art: 'liste' }),
+      el('h3', { class: 'verw__titel', tabindex: '-1', 'data-fokus': '', text: alt ? `Kategorie „${alt.name}“ bearbeiten` : 'Neue Kategorie' }),
+      form,
+    ]);
+  }
+
+  function katLoeschen(kat) {
+    bestaetigen(`Kategorie „${kat.name}“ löschen?`, 'Die Kanäle darin bleiben mit allen Nachrichten erhalten und stehen danach ohne Kategorie in der Liste.', 'Kategorie löschen', async () => {
+      try {
+        await chat.kategorieLoeschen(kat.id);
+        haptik('erfolg');
+        toast(`Kategorie „${kat.name}“ gelöscht.`, 'ok');
+        gehe({ art: 'liste' });
+      } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); throw e; }
+    });
   }
 
   async function verschieben(k, richtung) {
@@ -194,6 +279,11 @@ export function verwaltungOeffnen({ person = null } = {}) {
     const sprachSchalter = el('input', { class: 'schalter', type: 'checkbox', role: 'switch', id: 'verw-sprache', disabled: !!alt });
     sprachSchalter.checked = alt?.kind === 'voice';
     const optionen = (von = 'member') => chat.ROLLEN.filter((r) => chat.RANG[r] >= chat.RANG[von]).map((r) => el('option', { value: r, text: ROLLEN_NAME[r] }));
+    const kategorie = el('select', { class: 'feld', id: 'verw-kategorie' }, [
+      el('option', { value: '', text: 'Ohne Kategorie' }),
+      ...chat.state.kategorien.map((kat) => el('option', { value: kat.id, text: kat.name })),
+    ]);
+    kategorie.value = alt?.kategorie_id && chat.kategorieNachId(alt.kategorie_id) ? alt.kategorie_id : '';
     const lesen = el('select', { class: 'feld', id: 'verw-lesen' }, optionen());
     const schreiben = el('select', { class: 'feld', id: 'verw-schreiben' }, optionen());
     lesen.value = alt?.min_read_role ?? 'member';
@@ -220,7 +310,7 @@ export function verwaltungOeffnen({ person = null } = {}) {
 
     const meldung = el('div', { class: 'meldung meldung--fehler', role: 'alert', hidden: true });
     const speichern = el('button', { class: 'btn btn--primaer btn--voll', type: 'submit', text: alt ? 'Speichern' : 'Kanal anlegen' });
-    const felder = () => ({ name: name.value, topic: thema.value, is_announcement: ankuendigung.checked, min_read_role: lesen.value, min_write_role: schreiben.value, sprache: sprachSchalter.checked });
+    const felder = () => ({ name: name.value, topic: thema.value, is_announcement: ankuendigung.checked, min_read_role: lesen.value, min_write_role: schreiben.value, sprache: sprachSchalter.checked, kategorie_id: kategorie.value || null });
 
     const form = el('form', { class: 'verw-form', novalidate: true, onsubmit: async (e) => {
       e.preventDefault();
@@ -246,6 +336,8 @@ export function verwaltungOeffnen({ person = null } = {}) {
         sprachSchalter,
       ]),
       ankuendigungZeile,
+      chat.state.kategorienDa && el('label', { for: 'verw-kategorie', class: 'verw-label', text: 'Kategorie' }),
+      chat.state.kategorienDa && kategorie,
       el('label', { for: 'verw-lesen', class: 'verw-label', text: 'Sehen darf ab' }), lesen,
       schreibenLabel, schreiben,
       meldung, speichern,
@@ -273,8 +365,9 @@ export function verwaltungOeffnen({ person = null } = {}) {
   const abbestellen = chat.beobachten((art) => {
     if (art === 'leute' || art === 'kanaele') {
       // Nur Listen und Personen-Ansichten frisch zeichnen; ein offenes Formular behält seine Eingaben.
-      if (ansicht.art !== 'kanal') zeichne();
-      else if (art === 'kanaele' && ansicht.id && !chat.kanalNachId(ansicht.id)) gehe({ art: 'liste' });
+      if (ansicht.art !== 'kanal' && ansicht.art !== 'kategorie') zeichne();
+      else if (art === 'kanaele' && ansicht.art === 'kanal' && ansicht.id && !chat.kanalNachId(ansicht.id)) gehe({ art: 'liste' });
+      else if (art === 'kanaele' && ansicht.art === 'kategorie' && ansicht.id && !chat.kategorieNachId(ansicht.id)) gehe({ art: 'liste' });
       else if (!chat.istAdmin()) zeichne();
     }
   });

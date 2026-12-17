@@ -949,5 +949,39 @@ begin
   perform t.eq('Aufgeräumt: keine Sprachkanäle mehr', (select count(*) from public.channels where kind = 'voice'), 0::bigint);
 end $$;
 
+\echo == Kategorien (Migration 0023)
+do $$
+declare k uuid; ch uuid;
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; M uuid := 'a0000000-0000-0000-0000-000000000002';
+  C uuid := 'a0000000-0000-0000-0000-000000000004';
+begin
+  perform t.login(C);
+  perform t.fails('Mitglied legt keine Kategorie an', 'insert into public.kategorien (name) values (''Lernen'')', 'row-level security');
+  perform t.login(M);
+  perform t.fails('Moderation legt keine Kategorie an', 'insert into public.kategorien (name) values (''Lernen'')', 'row-level security');
+  perform t.login(A);
+  insert into public.kategorien (name, position) values ('Lernen', 1);
+  perform t.fails('Name nicht leer', 'insert into public.kategorien (name) values ('' '')', 'check');
+  perform t.fails('Name höchstens 30 Zeichen', format('insert into public.kategorien (name) values (%L)', repeat('x', 31)), 'check');
+  perform t.fails('Name eindeutig (ohne Groß/klein)', 'insert into public.kategorien (name) values (''lernen'')', 'duplicate');
+  select id into k from public.kategorien where name = 'Lernen';
+  select id into ch from public.channels where name = 'hausaufgaben';
+  update public.channels set kategorie_id = k where id = ch;
+  perform t.login(C);
+  perform t.eq('Mitglied sieht die Kategorie', (select count(*) from public.kategorien), 1::bigint);
+  perform t.eq('… und die Zuordnung des Kanals', (select kategorie_id from public.channels where id = ch), k);
+  update public.kategorien set name = 'Hack' where id = k;
+  perform t.eq('Mitglied benennt nicht um (keine Zeile)', (select name from public.kategorien where id = k), 'Lernen');
+  delete from public.kategorien where id = k;
+  perform t.eq('Mitglied löscht nicht (keine Zeile)', (select count(*) from public.kategorien), 1::bigint);
+  perform t.login(A);
+  update public.kategorien set name = 'Schule' where id = k;
+  perform t.eq('Admin benennt um', (select name from public.kategorien where id = k), 'Schule');
+  delete from public.kategorien where id = k;
+  perform t.eq('Admin löscht die Kategorie', (select count(*) from public.kategorien), 0::bigint);
+  perform t.eq('Der Kanal bleibt, nur ohne Kategorie', (select kategorie_id is null from public.channels where id = ch), true);
+  perform t.root();
+end $$;
+
 \echo
 \echo ALLE TESTS BESTANDEN
