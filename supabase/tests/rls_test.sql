@@ -983,5 +983,35 @@ begin
   perform t.root();
 end $$;
 
+\echo == Aura einstellen (Migration 0024)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; M uuid := 'a0000000-0000-0000-0000-000000000002';
+  C uuid := 'a0000000-0000-0000-0000-000000000004';
+  vorher bigint;
+begin
+  perform t.login(C);
+  select coalesce((select n from public.aura_totals() where profile_id = C), 0) into vorher;
+  perform t.fails('Mitglied stellt keine Aura ein', format('select public.aura_setzen(%L, 99)', C), 'Nur Admins');
+  perform t.fails('Direkt in die Tabelle schreiben verboten', format('insert into public.aura_korrektur (profile_id, delta) values (%L, 5)', C), 'permission denied');
+  perform t.login(M);
+  perform t.fails('Moderation stellt keine Aura ein', format('select public.aura_setzen(%L, 99)', C), 'Nur Admins');
+  perform t.login(A);
+  perform t.fails('Keine negative Aura', format('select public.aura_setzen(%L, -1)', C), 'zwischen');
+  perform public.aura_setzen(C, 55);
+  perform t.eq('Admin setzt Aura auf 55', (select n from public.aura_totals() where profile_id = C), 55::bigint);
+  perform t.eq('Badges ab 10 und 50 vergeben', (select count(*) from public.profile_badges where profile_id = C and badge_key in ('aura_10', 'aura_50')), 2::bigint);
+  perform t.login(C);
+  perform t.eq('Alle sehen die neue Summe', (select n from public.aura_totals() where profile_id = C), 55::bigint);
+  perform t.login(A);
+  perform public.aura_setzen(C, 12);
+  perform t.eq('Runtersetzen auf 12', (select n from public.aura_totals() where profile_id = C), 12::bigint);
+  perform t.eq('Aura-Meister weg, Hilfsbereit bleibt', (select array_agg(badge_key order by badge_key) from public.profile_badges where profile_id = C and badge_key like 'aura%'), array['aura_10']);
+  perform public.aura_setzen(C, 0);
+  perform t.eq('Auf 0', (select n from public.aura_totals() where profile_id = C), 0::bigint);
+  perform t.eq('Keine Aura-Badges mehr', (select count(*) from public.profile_badges where profile_id = C and badge_key like 'aura%'), 0::bigint);
+  perform t.root();
+end $$;
+
 \echo
 \echo ALLE TESTS BESTANDEN

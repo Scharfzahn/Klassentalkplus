@@ -16,6 +16,7 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
   const b = {
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [], badge: [] },
     badges: [],            // Tabelle badges (Migration 0012); leer = Migration noch nicht eingespielt → die App läuft ohne Badges
+    auraKorrektur: {},     // Tabelle aura_korrektur (Migration 0024): Personen-ID → delta
     aura: [],              // Tabelle aura_gifts (Migrationen 0016/0017): { giver_id, receiver_id, message_id, thanks_id? }
     kategorien: [],        // Tabelle kategorien (Migration 0023): { id, name, position }
     pins: [],              // Tabelle pins (Migration 0015): { message_id, channel_id, pinned_at }
@@ -501,7 +502,17 @@ export async function installieren(ctx, sbHost, b) {
     if (u.pathname === '/rest/v1/rpc/aura_totals') {
       const m = new Map();
       for (const z of b.aura) m.set(z.receiver_id, (m.get(z.receiver_id) ?? 0) + 1);
+      for (const [id, d] of Object.entries(b.auraKorrektur)) m.set(id, Math.max(0, (m.get(id) ?? 0) + d));
       return json(200, [...m].map(([profile_id, n]) => ({ profile_id, n })));
+    }
+    if (u.pathname === '/rest/v1/rpc/aura_setzen') {
+      if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'Nur Admins dürfen Aura einstellen.' });
+      const { ziel, wert } = req.postDataJSON();
+      if (!Number.isInteger(wert) || wert < 0 || wert > 100000) return json(400, { code: '22023', message: 'Aura muss zwischen 0 und 100000 liegen.' });
+      b.auraKorrektur[ziel] = wert - b.aura.filter((z) => z.receiver_id === ziel).length;
+      b.aufrufe.auraSetzen = [...(b.aufrufe.auraSetzen ?? []), { ziel, wert }];
+      b.push('aura_korrektur', 'INSERT', { profile_id: ziel, delta: b.auraKorrektur[ziel] });
+      return route.fulfill({ status: 204, headers: cors });
     }
     if (u.pathname === '/rest/v1/rpc/give_aura') {
       const { msg } = req.postDataJSON();

@@ -3,7 +3,7 @@
 // Start: node tests/e2e/admin.mjs   (Bildschirmfotos landen in $KF_SHOTS, wenn gesetzt)
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
-import { EMANUEL, NOAH, beenden, csp, daten, foto, ok, oeffnen, verlauf } from './umgebung.mjs';
+import { EMANUEL, LENA, NOAH, beenden, csp, daten, foto, ok, oeffnen, verlauf } from './umgebung.mjs';
 
 let fehler = 0;
 const verw = (page) => page.locator('.blatt--hoch');
@@ -220,6 +220,40 @@ try {
     await verw(page).getByRole('button', { name: /Lena, Mitglied/ }).waitFor();
     await foto(page, 'admin-dunkel');
     ok('Dunkelmodus');
+    await ctx.close();
+  }
+  // Aura einstellen (Admin, Migration 0024)
+  {
+    const b = daten(EMANUEL);
+    b.aura = [{ giver_id: NOAH.id, receiver_id: LENA.id, message_id: 'm-1' }];
+    const { ctx, page } = await oeffnen(b);
+    await knopf(page).click();
+    const v = verw(page);
+    await v.getByRole('button', { name: /Lena, Mitglied/ }).click();
+    const feld = v.getByLabel('Aura von Lena');
+    assert.equal(await feld.inputValue(), '1');
+    await feld.fill('-3');
+    await v.getByRole('button', { name: 'Speichern' }).click();
+    await page.locator('.toast', { hasText: 'ganze Zahl' }).waitFor();
+    await feld.fill('42');
+    await v.getByRole('button', { name: 'Speichern' }).click();
+    await page.locator('.toast', { hasText: 'Lena hat jetzt 42 Aura' }).waitFor();
+    assert.deepEqual(b.aufrufe.auraSetzen, [{ ziel: LENA.id, wert: 42 }]);
+    assert.equal(b.auraKorrektur[LENA.id], 41, 'Korrektur = Wert − Geschenke');
+    await page.getByRole('button', { name: 'Fertig' }).click();
+    ok('Admin: Aura einer Person einstellen (Fehler bei negativ, Summe gespeichert)');
+    await ctx.close();
+  }
+  // Mitglieder/Moderation sehen kein Aura-Feld
+  {
+    const b = daten(EMANUEL);
+    b.leute.find((p) => p.id === EMANUEL.id).role = 'moderator';
+    const { ctx, page } = await oeffnen(b);
+    await knopf(page).click();
+    await verw(page).getByRole('button', { name: /Lena, Mitglied/ }).click();
+    await verw(page).getByRole('heading', { name: 'Stummschalten' }).waitFor();
+    assert.equal(await verw(page).getByLabel('Aura von Lena').count(), 0);
+    ok('Moderation: kein Aura-Feld');
     await ctx.close();
   }
   console.log('\nALLE ADMIN-TESTS BESTANDEN');

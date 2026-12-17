@@ -289,6 +289,20 @@ export async function ladeAura() {
   melden('aura');
 }
 export const auraVon = (id) => state.aura.get(id) ?? 0;
+export const AURA_MAX = 100000;
+/** Admins: Aura einer Person direkt einstellen (Migration 0024). */
+export async function auraSetzen(personId, wert) {
+  const n = Number(wert);
+  if (!Number.isInteger(n) || n < 0 || n > AURA_MAX) throw new Error(`Bitte eine ganze Zahl von 0 bis ${AURA_MAX} eingeben.`);
+  const { error } = await sb.rpc('aura_setzen', { ziel: personId, wert: n });
+  if (error) {
+    throw new Error(error.code === 'PGRST202' || error.code === '42883' ? 'Aura einstellen ist noch nicht freigeschaltet (Migration 0024 fehlt).'
+      : /Nur Admins/i.test(error.message ?? '') ? error.message : 'Aura einstellen hat nicht geklappt.');
+  }
+  state.aura.set(personId, n);
+  melden('aura');
+  ladeBadges().catch(() => {});
+}
 /** Trägt diese Nachricht einen Aura-Hinweis (Dankes-Nachricht oder per „Danke sagen“ gelobte Nachricht)? → { giver, receiver } oder null (nur für Beteiligte sichtbar). */
 export const auraAn = (msgId) => state.auraDanke.get(msgId) ?? null;
 /** Darf ich mich für diese Nachricht bedanken? (nicht eigene, nicht vom Bot, nicht doppelt) */
@@ -971,6 +985,7 @@ function echtzeitStarten() {
       if (p.eventType === 'INSERT' && p.new?.receiver_id === state.meId) melden('aura-erhalten', { von: p.new.giver_id });
       ladeAura();
     })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'aura_korrektur' }, () => ladeAura())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => ladeEinstellungen())
     .subscribe((status) => {
       if (ch !== live) return; // alte, schon ersetzte Verbindung

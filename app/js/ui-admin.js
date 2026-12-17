@@ -134,6 +134,22 @@ export function verwaltungOeffnen({ person = null } = {}) {
       ]));
     }
 
+    if (chat.istAdmin()) {
+      const feld = el('input', { class: 'feld verw-aura__feld', id: 'verw-aura', type: 'number', inputmode: 'numeric', 'aria-label': `Aura von ${p.display_name}`, min: 0, max: chat.AURA_MAX, step: 1, value: String(chat.auraVon(p.id)) });
+      const speichern = el('button', { class: 'btn btn--primaer', type: 'submit', text: 'Speichern' });
+      teile.push(el('section', { class: 'verw-abschnitt' }, [
+        el('h4', { text: 'Aura' }),
+        el('form', { class: 'verw-aura', novalidate: true, onsubmit: async (e) => {
+          e.preventDefault();
+          speichern.disabled = true;
+          try { await chat.auraSetzen(p.id, feld.value.trim() === '' ? NaN : Number(feld.value)); haptik('erfolg'); toast(`${p.display_name} hat jetzt ${feld.value} Aura.`, 'ok'); }
+          catch (err) { haptik('fehler'); toast(err.message, 'fehler'); }
+          finally { speichern.disabled = false; }
+        } }, [feld, speichern]),
+        el('p', { class: 'verw-hilfe', text: 'Stellt die Summe direkt ein (z. B. als Startwert oder Korrektur). Ab 10 gibt es „Hilfsbereit“, ab 50 „Aura-Meister“.' }),
+      ]));
+    }
+
     if (teile.length === 2) teile.push(el('p', { class: 'leer-hinweis', text: 'Für diese Person gibt es keine Aktionen, die du ausführen darfst.' }));
     return el('div', { class: 'verw-detail' }, teile);
   }
