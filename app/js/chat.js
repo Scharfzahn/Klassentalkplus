@@ -13,7 +13,10 @@ const PERSON_ALT = 'id, display_name, role, status_manual, share_read_receipts, 
 const PERSON_MITTE = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 0006: Profilbild und Spiel-Freigabe
 const PERSON_NEU = `${PERSON_MITTE}, bio`; // Migration 0012: Bio
 const PERSON_SCHILD = `${PERSON_NEU}, namensschild`; // Migration 0026: Namensschild
-let PERSON = PERSON_SCHILD;
+const PERSON_TAG = `${PERSON_SCHILD}, tag, tag_symbol, tag_farbe`; // Migration 0027: Tag neben dem Namen
+// Neueste zuerst: fehlt eine Spalte (Migration noch nicht eingespielt, Fehler 42703), läuft die App mit der nächstälteren Auswahl weiter.
+const PERSON_STUFEN = [PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
+let PERSON = PERSON_TAG;
 export const BIO_MAX = 600;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 export const BOT_NAME = 'Klasse8TBot';
@@ -238,16 +241,8 @@ export async function start(meId) {
 
 async function ladePersonen() {
   let { data, error } = await sb.from('profiles').select(PERSON);
-  if (error?.code === '42703' && PERSON === PERSON_SCHILD) { // Migration 0026 (Namensschild) fehlt noch → ohne Schild weiterlaufen
-    PERSON = PERSON_NEU;
-    ({ data, error } = await sb.from('profiles').select(PERSON));
-  }
-  if (error?.code === '42703') { // Spalte unbekannt: Migration 0012 (Bio) fehlt noch → ohne Bio weiterlaufen
-    PERSON = PERSON_MITTE;
-    ({ data, error } = await sb.from('profiles').select(PERSON));
-  }
-  if (error?.code === '42703') { // auch Migration 0006 fehlt noch → ohne Profilbild weiterlaufen
-    PERSON = PERSON_ALT;
+  while (error?.code === '42703' && PERSON !== PERSON_ALT) {
+    PERSON = PERSON_STUFEN[PERSON_STUFEN.indexOf(PERSON) + 1];
     ({ data, error } = await sb.from('profiles').select(PERSON));
   }
   if (error) throw new Error('Personen konnten nicht geladen werden.');
@@ -1047,6 +1042,27 @@ export async function namensschildSetzen(schild) {
   }
   const m = ich();
   if (m) { state.leute.set(m.id, { ...m, namensschild: schild }); melden('leute'); }
+}
+
+/** Eigenen Tag setzen (Migration 0027): { tag, symbol, farbe }; tag = null legt ihn ab. Die Datenbank prüft die Form. */
+export async function tagSetzen({ tag, symbol, farbe }) {
+  const felder = { tag: tag ? tag.toUpperCase() : null, tag_symbol: symbol, tag_farbe: farbe };
+  if (felder.tag && !TAG_FORM.test(felder.tag)) throw new Error('Ein Tag hat 2 bis 4 Buchstaben oder Ziffern.');
+  const { error } = await sb.from('profiles').update(felder).eq('id', state.meId);
+  if (error) {
+    throw new Error(error.code === '42703' || error.code === 'PGRST204' ? 'Tags sind noch nicht freigeschaltet (Migration 0027 fehlt).'
+      : error.code === '23514' ? 'Ein Tag hat 2 bis 4 Buchstaben oder Ziffern.' : 'Tag speichern hat nicht geklappt.');
+  }
+  const m = ich();
+  if (m) { state.leute.set(m.id, { ...m, ...felder }); melden('leute'); }
+}
+export const TAG_FORM = /^[A-Z0-9ÄÖÜ]{2,4}$/;
+/** Moderation/Admins: unpassenden Tag einer Person entfernen. */
+export async function tagEntfernen(id) {
+  const { error } = await sb.rpc('tag_entfernen', { ziel: id });
+  if (error) throw new Error(/Nur Moderation/.test(error.message ?? '') ? error.message : 'Tag entfernen hat nicht geklappt.');
+  const p = person(id);
+  if (p) { state.leute.set(id, { ...p, tag: null }); melden('leute'); }
 }
 
 // ---------------------------------------------------------------- Echtzeit

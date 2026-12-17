@@ -135,6 +135,19 @@ export function verwaltungOeffnen({ person = null } = {}) {
       ]));
     }
 
+    if (p.tag && chat.istModeration()) {
+      teile.push(el('section', { class: 'verw-abschnitt' }, [
+        el('h4', { text: 'Tag' }),
+        el('p', { class: 'verw-hilfe', text: `${p.display_name} zeigt den Tag „${p.tag}“ neben dem Namen.` }),
+        el('button', {
+          class: 'btn btn--gefahr btn--voll', type: 'button', text: 'Tag entfernen',
+          onclick: () => bestaetigen('Tag entfernen?', `Der Tag „${p.tag}“ verschwindet bei ${p.display_name}. Die Person kann später einen neuen wählen.`, 'Entfernen', async () => {
+            try { await chat.tagEntfernen(p.id); haptik('erfolg'); toast('Tag entfernt.', 'ok'); zeichne(); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); throw e; }
+          }),
+        }),
+      ]));
+    }
+
     if (chat.istAdmin()) {
       const feld = el('input', { class: 'feld verw-aura__feld', id: 'verw-aura', type: 'number', inputmode: 'numeric', 'aria-label': `Aura von ${p.display_name}`, min: 0, max: chat.AURA_MAX, step: 1, value: String(chat.auraVon(p.id)) });
       const speichern = el('button', { class: 'btn btn--primaer', type: 'submit', text: 'Speichern' });

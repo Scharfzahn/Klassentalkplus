@@ -1023,3 +1023,28 @@ select.feld { appearance: auto; }
 .rmenue__symbol { display: grid; place-items: center; font-size: 1.15rem; color: var(--ton, var(--text-2)); }
 @keyframes rmenue-auf { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
 @keyframes rmenue-emoji { from { opacity: 0; transform: translateY(8px) scale(.5); } to { opacity: 1; transform: none; } }
+
+/* Tags (Migration 0027, app/js/tag.js): Kürzel mit Symbol neben dem Namen, Farbe über data-farbe */
+.tag-pille { --tf: #8b5cf6; display: inline-flex; align-items: center; gap: 3px; flex: none; height: 20px; padding: 0 6px 0 4px; border-radius: 6px;
+  background: color-mix(in srgb, var(--tf) 18%, var(--flaeche-2)); color: color-mix(in srgb, var(--tf) 70%, var(--text)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tf) 40%, transparent);
+  font-size: .72rem; font-weight: 800; letter-spacing: .03em; line-height: 1; vertical-align: middle; white-space: nowrap; animation: poppen .25s var(--ease-spring) both; }
+.tag-pille--klein { height: 18px; font-size: .68rem; }
+.tag-pille__symbol { display: grid; place-items: center; font-size: .95em; color: var(--tf); }
+.tag-pille__symbol .ico { width: 1.1em; height: 1.1em; }
+[data-farbe="violett"] { --tf: #8b5cf6; } [data-farbe="blau"] { --tf: #3b82f6; } [data-farbe="tuerkis"] { --tf: #14b8a6; } [data-farbe="gruen"] { --tf: #22c55e; }
+[data-farbe="gelb"] { --tf: #eab308; } [data-farbe="orange"] { --tf: #f97316; } [data-farbe="rot"] { --tf: #ef4444; } [data-farbe="pink"] { --tf: #ec4899; }
+.name-zeile { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.name-zeile > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blase__kopf .tag-pille, .antwort__kopf .tag-pille { margin-inline-start: 2px; }
+.profil__namezeile .tag-pille { height: 22px; font-size: .78rem; }
+
+/* Tag-Auswahl im Konto */
+.tag-wahl__zeile { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tag-wahl__feld { width: 6.5em; text-transform: uppercase; font-weight: 800; letter-spacing: .08em; }
+.tag-wahl__vorschau { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; border-radius: var(--radius); background: var(--flaeche-2); }
+.tag-wahl__reihe { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-wahl__knopf { width: 40px; height: 40px; display: grid; place-items: center; border: 2px solid transparent; border-radius: 10px; background: var(--flaeche-2); color: var(--tf, var(--text)); font-size: 1.2rem; cursor: pointer; transition: transform .12s var(--ease-spring), border-color .12s; }
+.tag-wahl__knopf:active { transform: scale(.9); }
+.tag-wahl__knopf[aria-checked="true"] { border-color: var(--primaer); }
+.tag-wahl__farbe { width: 20px; height: 20px; border-radius: 50%; background: var(--tf); }
+.tag-wahl__knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }

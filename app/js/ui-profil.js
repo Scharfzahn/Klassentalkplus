@@ -6,10 +6,11 @@ import { avatarEntfernen, avatarKnoten, avatarSpeichern, bildVorbereiten } from 
 import * as chat from './chat.js';
 import { icon } from './icons.js';
 import { SCHILDER, schildHintergrund } from './namensschild.js';
+import { tagPille } from './tag.js';
 import * as status from './status.js';
 import { avatarMitStatus, statusPunkt, statusUntertitel } from './ui-status.js';
 import { badgeSymbole, nameFarbe } from './ui-profil-ansicht.js';
-import { el, farbeFuer, haptik, leeren, toast } from './util.js';
+import { append, el, farbeFuer, haptik, leeren, toast } from './util.js';
 
 const ROLLEN = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
 
@@ -23,15 +24,15 @@ export function nutzerLeiste({ beiOeffnen }) {
     const sub = statusUntertitel(ich.id);
     const schild = schildHintergrund(ich.namensschild); // wie bei Discord: mein Namensschild auch unten in meiner Leiste
     knopf.classList.toggle('nutzer--schild', !!schild);
-    leeren(knopf).append(
+    append(leeren(knopf), [ // append aus util.js überspringt null (das native append würde „null“ als Text einfügen)
       schild,
       avatarMitStatus(ich.id, ich.display_name, ''),
       el('span', { class: 'nutzer__text' }, [
-        el('strong', { text: ich.display_name }),
+        el('span', { class: 'name-zeile' }, [el('strong', { text: ich.display_name }), tagPille(ich, { klein: true })]),
         el('small', { class: sub.spiel ? 'nutzer__spiel' : null }, sub.knoten),
       ]),
       el('span', { class: 'nutzer__zahnrad', 'aria-hidden': 'true' }, [icon('einstellungen')]),
-    );
+    ]);
   };
   zeichne();
   const abos = [status.beobachten(zeichne), chat.beobachten((art) => { if (art === 'leute') zeichne(); })];

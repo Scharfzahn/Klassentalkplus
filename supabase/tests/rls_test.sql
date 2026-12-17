@@ -1043,5 +1043,29 @@ begin
   perform t.root();
 end $$;
 
+
+\echo == Tags (Migration 0027)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; M uuid := 'a0000000-0000-0000-0000-000000000002';
+  C uuid := 'a0000000-0000-0000-0000-000000000004';
+begin
+  perform t.login(C);
+  update public.profiles set tag = 'PRME', tag_symbol = 'stern', tag_farbe = 'violett' where id = auth.uid();
+  perform t.eq('Eigenen Tag setzen', (select tag || '/' || tag_symbol || '/' || tag_farbe from public.profiles where id = C), 'PRME/stern/violett');
+  perform t.fails('Tag zu lang', 'update public.profiles set tag = ''ABCDE'' where id = auth.uid()', 'profiles_tag_form');
+  perform t.fails('Tag mit Kleinbuchstaben', 'update public.profiles set tag = ''abc'' where id = auth.uid()', 'profiles_tag_form');
+  perform t.fails('Tag mit einem Zeichen', 'update public.profiles set tag = ''A'' where id = auth.uid()', 'profiles_tag_form');
+  perform t.fails('Unbekanntes Symbol', 'update public.profiles set tag_symbol = ''totenkopf'' where id = auth.uid()', 'profiles_tag_symbol_check');
+  perform t.fails('Unbekannte Farbe', 'update public.profiles set tag_farbe = ''gold'' where id = auth.uid()', 'profiles_tag_farbe_check');
+  perform t.fails('Mitglied entfernt keine Tags', format('select public.tag_entfernen(%L)', A), 'Nur Moderation');
+  perform t.login(M);
+  update public.profiles set tag = 'HACK' where id = C; -- RLS: fremde Zeile still übergangen
+  perform public.tag_entfernen(C);
+  perform t.eq('Moderation entfernt den Tag', (select tag from public.profiles where id = C), null::text);
+  perform t.eq('Symbol bleibt', (select tag_symbol from public.profiles where id = C), 'stern');
+  perform t.root();
+end $$;
+
 \echo
 \echo ALLE TESTS BESTANDEN

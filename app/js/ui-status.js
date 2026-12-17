@@ -8,6 +8,7 @@ import * as chat from './chat.js';
 import * as status from './status.js';
 import { icon } from './icons.js';
 import { schildHintergrund } from './namensschild.js';
+import { tagPille } from './tag.js';
 import { blatt } from './ui.js';
 import { badgePille, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { el, haptik, leeren, toast } from './util.js';
@@ -89,13 +90,16 @@ export function mitgliederListe() {
           }, [
             el('button', {
               class: `mitglied__knopf${schildHintergrund(p.namensschild) ? ' mitglied__knopf--schild' : ''}`, type: 'button', 'data-person': p.id, 'data-schild': p.namensschild || null,
-              'aria-label': `${p.display_name}${ich ? ' (du)' : ''}, ${sub.text}, ${ROLLEN_TEXT[p.role] ?? ''}, Profil öffnen`,
+              'aria-label': `${p.display_name}${ich ? ' (du)' : ''}${p.tag ? `, Tag ${p.tag}` : ''}, ${sub.text}, ${ROLLEN_TEXT[p.role] ?? ''}, Profil öffnen`,
               onclick: () => { haptik('tipp'); profilOeffnen(p.id); },
             }, [
               schildHintergrund(p.namensschild),
               avatarMitStatus(p.id, p.display_name, ''),
               el('span', { class: 'mitglied__text', 'aria-hidden': 'true' }, [
-                el('strong', { class: `profil-name ${f.klasse}`.trim(), style: f.style, text: p.display_name + (ich ? ' (du)' : '') }),
+                el('span', { class: 'name-zeile' }, [
+                  el('strong', { class: `profil-name ${f.klasse}`.trim(), style: f.style, text: p.display_name + (ich ? ' (du)' : '') }),
+                  tagPille(p, { klein: true }),
+                ]),
                 el('small', { class: sub.spiel ? 'mitglied__spiel' : null }, sub.knoten),
               ]),
               badges.length > 0 && el('span', { class: 'mitglied__badges', 'aria-hidden': 'true' }, badges.slice(0, 3).map((b) => badgePille(b, { nurSymbol: true }))),

@@ -11,6 +11,7 @@ import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
 import { lesenSchalter } from './ui-lesen.js';
 import { aktivitaetAbschnitt, namensschildAbschnitt, profilKopf } from './ui-profil.js';
+import { tagAbschnitt } from './tag.js';
 import { bioEditor } from './ui-profil-ansicht.js';
 import { statusAbschnitt } from './ui-status.js';
 import { desktopAnbinden } from './aktivitaet.js';
@@ -85,12 +86,14 @@ function kontoBlatt() {
   const kopf = profilKopf();
   const spiel = aktivitaetAbschnitt();
   const schild = namensschildAbschnitt();
+  const tag = tagAbschnitt();
   const zu = blatt([
     el('h2', { class: 'nur-vorlesen', text: 'Mein Konto' }),
     kopf.knoten,
     bioEditor().knoten,
     statusAbschnitt(),
     aussehenAbschnitt(),
+    tag.knoten,
     schild.knoten,
     spiel.knoten,
     lesenSchalter(),

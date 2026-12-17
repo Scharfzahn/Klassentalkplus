@@ -374,10 +374,14 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
       if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
       // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
-      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'tag', 'tag_symbol', 'tag_farbe'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
       // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
       if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
       if (typeof aenderung.bio === 'string' && aenderung.bio.length > 600) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });
+      // wie Migration 0027: Form des Tags, feste Listen für Symbol und Farbe
+      if (aenderung.tag != null && !/^[A-Z0-9ÄÖÜ]{2,4}$/.test(aenderung.tag)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_tag_form"' });
+      if (aenderung.tag_symbol != null && !['stern', 'herz', 'funke', 'schild', 'spiel', 'kopfhoerer', 'wuerfel', 'glocke'].includes(aenderung.tag_symbol)) return json(400, { code: '23514', message: 'profiles_tag_symbol_check' });
+      if (aenderung.tag_farbe != null && !['rot', 'orange', 'gelb', 'gruen', 'tuerkis', 'blau', 'violett', 'pink'].includes(aenderung.tag_farbe)) return json(400, { code: '23514', message: 'profiles_tag_farbe_check' });
       // wie Migration 0026: Check-Liste und Aura-Schwelle je Namensschild (Trigger)
       if (aenderung.namensschild != null) {
         const schwelle = { usa: 10, stadt: 25, schild: 50 }[aenderung.namensschild];
@@ -573,6 +577,16 @@ export async function installieren(ctx, sbHost, b) {
       b.pins = b.pins.filter((x) => x.message_id !== msg);
       if (pin) b.pins.push({ message_id: msg, channel_id: m.channel_id, pinned_at: new Date().toISOString() });
       b.push('pins', 'INSERT', { message_id: msg });
+      return json(200, null);
+    }
+    if (u.pathname === '/rest/v1/rpc/tag_entfernen') {
+      const { ziel } = req.postDataJSON();
+      b.aufrufe.tagWeg = [...(b.aufrufe.tagWeg ?? []), ziel];
+      if (b.ich.role === 'member') return json(403, { code: '42501', message: 'Nur Moderation und Admins dürfen Tags entfernen.' });
+      const p = b.leute.find((x) => x.id === ziel);
+      if (!p) return json(404, { code: 'P0002', message: 'Person nicht gefunden.' });
+      p.tag = null;
+      b.push('profiles', 'UPDATE', p);
       return json(200, null);
     }
     if (u.pathname === '/rest/v1/rpc/set_role') {

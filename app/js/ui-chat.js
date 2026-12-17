@@ -19,6 +19,7 @@ import { badgeSymbole, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { anhangEingabe, anhangKnoten } from './ui-dateien.js';
 import { anhangText } from './dateien.js';
 import { reaktionsLeiste, reaktionsMenue } from './ui-reaktionen.js';
+import { tagPille } from './tag.js';
 import { angepinntBlatt, halten, klickIstTouch, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
 import { sprachOberflaeche } from './ui-sprachraum.js';
 import { append, el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
@@ -459,6 +460,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     if (!gruppiert) {
       inhalt.push(el('div', { class: 'blase__kopf' }, [
         nameKnoten(msg.bot_slug ? null : msg.author_id, name),
+        !msg.bot_slug && tagPille(chat.person(msg.author_id), { klein: true }),
         !msg.bot_slug && badgeSymbole(msg.author_id),
         msg.bot_slug && el('span', { class: 'blase__marke', text: 'BOT' }),
         el('time', { class: 'blase__zeit', datetime: msg.created_at, text: hm(msg.created_at) }),
@@ -551,6 +553,7 @@ export function chatStarten(wurzel, { beiKonto }) {
       el('div', { class: 'antwort__inhalt' }, [
         el('div', { class: 'antwort__kopf' }, [
           nameKnoten(m.bot_slug ? null : m.author_id, name),
+          !m.bot_slug && tagPille(chat.person(m.author_id), { klein: true }),
           !m.bot_slug && badgeSymbole(m.author_id),
           el('time', { class: 'blase__zeit', datetime: m.created_at, text: hm(m.created_at) }),
           m.edited_at && !geloescht && el('span', { class: 'blase__zeit', text: 'bearbeitet' }),

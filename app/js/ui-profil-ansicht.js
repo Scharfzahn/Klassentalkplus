@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { avatarKnoten } from './avatar.js';
 import * as chat from './chat.js';
+import { tagPille } from './tag.js';
 import { icon } from './icons.js';
 import { rendern } from './markdown.js';
 import * as status from './status.js';
@@ -133,6 +134,7 @@ export function profilOeffnen(id) {
         el('div', { class: 'profil__name' }, [
           el('div', { class: 'profil__namezeile' }, [
             el('strong', { class: `profil-name ${f.klasse}`.trim(), style: f.style, text: p.display_name + (ich ? ' (du)' : '') }),
+            tagPille(p),
             badgeSymbole(p.id, 6),
           ]),
           el('small', { class: `profil-rolle profil-rolle--${p.role}`, text: ROLLEN[p.role] ?? p.role }),
