@@ -165,8 +165,12 @@ export function vorschlagsliste(feld, aktiv = () => true) {
     eintraege.forEach((b, i) => {
       const o = el('li', {
         class: `vorschlag${i === markiert ? ' vorschlag--an' : ''}`, role: 'option', id: `${id}-${i}`, 'aria-selected': String(i === markiert),
-        // pointerdown + preventDefault: das Feld behält den Fokus (die Tastatur bleibt offen)
-        onpointerdown: (e) => { e.preventDefault(); waehlen(b); },
+        // pointerdown/mousedown + preventDefault: das Feld behält den Fokus (die Tastatur bleibt offen).
+        // Gewählt wird erst beim Loslassen (click): sonst verschwindet die Liste unter dem Finger und der Tipp landet auf
+        // dem, was darunter liegt (z. B. eine Nachricht) – das schloss auf dem Handy die Tastatur.
+        onpointerdown: (e) => e.preventDefault(),
+        onmousedown: (e) => e.preventDefault(),
+        onclick: (e) => { e.preventDefault(); waehlen(b); },
       }, [
         el('strong', { class: 'vorschlag__befehl', text: b.titel }),
         el('span', { class: 'vorschlag__text', text: b.text }),

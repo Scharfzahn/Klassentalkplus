@@ -60,6 +60,18 @@ try {
   assert.equal(await page.locator('.verbindung-banner, [role="status"].offline').filter({ visible: true }).count(), 0);
   ok('Nach Netzwechsel: neue Verbindung, Nachrichten kommen weiter live an');
 
+  // 5) @-Vorschlag antippen (Touch): Feld behält den Fokus, die Tastatur bleibt offen
+  const feld = page.locator('.eingabe__feld');
+  await feld.tap();
+  await feld.pressSequentially('Hallo @Le');
+  const vorschlag = page.locator('.vorschlaege .vorschlag', { hasText: 'Lena' });
+  await vorschlag.waitFor();
+  await vorschlag.tap();
+  assert.equal(await feld.inputValue(), 'Hallo @Lena ');
+  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('eingabe__feld')), true, 'Feld hat noch den Fokus');
+  assert.equal(await page.locator('.blatt').count(), 0, 'kein Aktionsblatt durch den Tipp darunter');
+  ok('@-Vorschlag antippen: Text eingesetzt, Tastatur bleibt offen');
+
   assert.deepEqual(csp(probleme), []);
   await ctx.close();
   console.log('\nALLE LIVE-TESTS BESTANDEN');
