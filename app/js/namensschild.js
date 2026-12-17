@@ -20,7 +20,7 @@ function folge(start) {
 function usa() {
   const z = folge(7);
   const sterne = Array.from({ length: 9 }, (_, i) => el('span', {
-    class: 'nschild__stern', style: { '--x': `${8 + (i % 3) * 30 + z() * 8}%`, '--y': `${12 + Math.floor(i / 3) * 28 + z() * 6}%`, '--d': `${(z() * 2.4).toFixed(2)}s` },
+    class: 'nschild__stern', style: { '--x': `${10 + (i % 3) * 28 + z() * 8}%`, '--y': `${10 + Math.floor(i / 3) * 28 + z() * 6}%`, '--d': `${(z() * 2.4).toFixed(2)}s` },
   }));
   return [el('span', { class: 'nschild__streifen' }), el('span', { class: 'nschild__feld' }, sterne)];
 }
