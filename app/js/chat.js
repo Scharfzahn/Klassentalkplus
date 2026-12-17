@@ -96,9 +96,9 @@ export function darfStummschalten(p) {
 }
 export const darfRolleAendern = (p) => istAdmin() && !!p && p.id !== state.meId;
 
-/** Kanalname so umformen, wie ihn die Datenbank erlaubt (klein, a–z 0–9 äöüß _ -, höchstens 30). */
+/** Kanalname so umformen, wie ihn die Datenbank erlaubt (Groß- und Kleinschreibung bleibt, A–Z 0–9 ÄÖÜäöüß _ -, höchstens 30). */
 export function kanalNameBereinigen(text) {
-  return String(text ?? '').trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9äöüß_-]/g, '').slice(0, 30);
+  return String(text ?? '').trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9äöüÄÖÜß_-]/g, '').slice(0, 30);
 }
 
 function kanalFelder(f) {

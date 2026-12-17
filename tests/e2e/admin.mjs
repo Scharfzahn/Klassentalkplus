@@ -93,16 +93,16 @@ try {
     await v.getByRole('button', { name: /Neuer Kanal/ }).click();
     await v.getByLabel('Name', { exact: true }).fill('Mathe Hausaufgaben!');
     await v.getByRole('button', { name: 'Kanal anlegen' }).click();
-    await v.getByRole('button', { name: 'Kanal mathe-hausaufgaben bearbeiten' }).waitFor();
-    const neu = b.kanaele.find((k) => k.name === 'mathe-hausaufgaben');
+    await v.getByRole('button', { name: 'Kanal Mathe-Hausaufgaben bearbeiten' }).waitFor();
+    const neu = b.kanaele.find((k) => k.name === 'Mathe-Hausaufgaben');
     assert.ok(neu, 'angelegt');
     assert.equal(neu.position, 4);
-    await liste.locator('.kanal__name', { hasText: 'mathe-hausaufgaben' }).waitFor();
+    await liste.locator('.kanal__name', { hasText: 'Mathe-Hausaufgaben' }).waitFor();
     ok('Kanal anlegen: Name bereinigt, ans Ende, erscheint live in der Kanalliste');
 
     // doppelter Name, leerer Name
     await v.getByRole('button', { name: /Neuer Kanal/ }).click();
-    await v.getByLabel('Name', { exact: true }).fill('allgemein');
+    await v.getByLabel('Name', { exact: true }).fill('Allgemein');
     await v.getByRole('button', { name: 'Kanal anlegen' }).click();
     await v.getByRole('alert').filter({ hasText: 'gibt es schon' }).waitFor();
     await v.getByLabel('Name', { exact: true }).fill('!!!');
@@ -130,22 +130,22 @@ try {
     await v.getByRole('button', { name: 'hausaufgaben nach oben', exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll('.verw-zeile--kanal strong')[1]?.textContent === 'hausaufgaben');
     const reihenfolge = [...b.kanaele].sort((x, y) => x.position - y.position).map((k) => k.name);
-    assert.deepEqual(reihenfolge, ['ankündigungen', 'hausaufgaben', 'allgemein', 'mathe-hausaufgaben']);
+    assert.deepEqual(reihenfolge, ['ankündigungen', 'hausaufgaben', 'allgemein', 'Mathe-Hausaufgaben']);
     assert.equal(await v.getByRole('button', { name: 'ankündigungen nach oben', exact: true }).isDisabled(), true);
     ok('Kanal verschieben: Reihenfolge und Positionen stimmen');
 
     // löschen (mit Rückfrage)
-    await v.getByRole('button', { name: 'Kanal mathe-hausaufgaben bearbeiten' }).click();
+    await v.getByRole('button', { name: 'Kanal Mathe-Hausaufgaben bearbeiten' }).click();
     await v.getByRole('button', { name: /Kanal löschen/ }).click();
     await letzterDialog(page).getByText(/Alle Nachrichten in diesem Kanal/).waitFor();
     await letzterDialog(page).getByRole('button', { name: 'Abbrechen' }).click();
     await page.waitForTimeout(400);
-    assert.ok(b.kanaele.some((k) => k.name === 'mathe-hausaufgaben'), 'Abbrechen löscht nichts');
+    assert.ok(b.kanaele.some((k) => k.name === 'Mathe-Hausaufgaben'), 'Abbrechen löscht nichts');
     await v.getByRole('button', { name: /Kanal löschen/ }).click();
     await letzterDialog(page).getByRole('button', { name: 'Kanal löschen' }).click();
-    await v.getByRole('button', { name: 'Kanal mathe-hausaufgaben bearbeiten' }).waitFor({ state: 'detached' });
-    assert.equal(b.kanaele.some((k) => k.name === 'mathe-hausaufgaben'), false);
-    await liste.locator('.kanal__name', { hasText: 'mathe-hausaufgaben' }).waitFor({ state: 'detached' });
+    await v.getByRole('button', { name: 'Kanal Mathe-Hausaufgaben bearbeiten' }).waitFor({ state: 'detached' });
+    assert.equal(b.kanaele.some((k) => k.name === 'Mathe-Hausaufgaben'), false);
+    await liste.locator('.kanal__name', { hasText: 'Mathe-Hausaufgaben' }).waitFor({ state: 'detached' });
     ok('Kanal löschen: Rückfrage, Abbrechen wirkungslos, danach weg (auch in der Liste)');
     assert.deepEqual(csp(probleme), []);
     await ctx.close();

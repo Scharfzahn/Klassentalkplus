@@ -239,7 +239,7 @@ export function verwaltungOeffnen({ person = null } = {}) {
       }
     } }, [
       el('label', { for: 'verw-name', class: 'verw-label', text: 'Name' }), name,
-      el('p', { class: 'verw-hilfe', text: 'Klein geschrieben, ohne Leerzeichen (z. B. mathe-hausaufgaben).' }),
+      el('p', { class: 'verw-hilfe', text: 'Groß oder klein, ohne Leerzeichen (z. B. Mathe-Hausaufgaben). Leerzeichen werden zu „-“.' }),
       el('label', { for: 'verw-thema', class: 'verw-label', text: 'Thema (optional)' }), thema,
       el('label', { class: 'schalter-zeile', for: 'verw-sprache' }, [
         el('span', { class: 'verw-zeile__text' }, [el('strong', { text: 'Sprachkanal' }), el('small', { text: alt ? 'Die Art lässt sich nach dem Anlegen nicht ändern.' : 'Zum Live-Sprechen statt Schreiben (ohne Aufnahme).' })]),

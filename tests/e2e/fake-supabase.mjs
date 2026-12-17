@@ -408,9 +408,9 @@ export async function installieren(ctx, sbHost, b) {
     if (u.pathname === '/rest/v1/channels' && req.method() !== 'GET') {
       const rang = { member: 1, moderator: 2, admin: 3 };
       if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'new row violates row-level security policy for table "channels"' });
-      const pruefen = (k) => (!/^[a-z0-9äöüß_-]{1,30}$/.test(k.name) || rang[k.min_write_role] < rang[k.min_read_role]
+      const pruefen = (k) => (!/^[A-Za-z0-9äöüÄÖÜß_-]{1,30}$/.test(k.name) || rang[k.min_write_role] < rang[k.min_read_role]
         ? json(400, { code: '23514', message: 'new row for relation "channels" violates check constraint' })
-        : b.kanaele.some((x) => x.name === k.name && x.id !== k.id) ? json(409, { code: '23505', message: 'duplicate key value violates unique constraint "channels_name_key"' }) : null);
+        : b.kanaele.some((x) => x.name.toLowerCase() === k.name.toLowerCase() && x.id !== k.id) ? json(409, { code: '23505', message: 'duplicate key value violates unique constraint "channels_name_key"' }) : null);
       if (req.method() === 'POST') {
         // Wie die echte Datenbank: "insert … returning" prüft die Leseregel, solange die Zeile noch unsichtbar ist → abgelehnt.
         if (u.searchParams.get('select')) return json(403, { code: '42501', message: 'new row violates row-level security policy for table "channels"' });

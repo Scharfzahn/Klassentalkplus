@@ -101,6 +101,11 @@ do $$ begin
   update public.channels set name = 'neu2' where name = 'neu';
   perform t.eq('Admin legt an und benennt um', (select count(*) from public.channels where name = 'neu2'), 1::bigint);
   delete from public.channels where name = 'neu2';
+  insert into public.channels (name, position) values ('Mathe-Übung', 9);
+  perform t.eq('Großbuchstaben im Kanalnamen erlaubt', (select count(*) from public.channels where name = 'Mathe-Übung'), 1::bigint);
+  perform t.fails('Name ohne Rücksicht auf Groß/Klein eindeutig', 'insert into public.channels (name) values (''MATHE-ÜBUNG'')', 'unique');
+  perform t.fails('Leerzeichen im Kanalnamen verboten', 'insert into public.channels (name) values (''Mathe Übung'')', 'check');
+  delete from public.channels where name = 'Mathe-Übung';
   perform t.eq('Admin löscht Kanal', (select count(*) from public.channels where name = 'neu2'), 0::bigint);
   perform t.fails('Schreibrolle unter Leserolle verboten',
     'insert into public.channels (name, min_read_role, min_write_role) values (''bad'', ''admin'', ''member'')', 'check');
