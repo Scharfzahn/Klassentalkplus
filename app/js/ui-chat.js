@@ -819,6 +819,8 @@ export function chatStarten(wurzel, { beiKonto }) {
         if (!neu) { toast('Dieser Kanal ist nicht mehr verfügbar.'); location.hash = '#/'; }
         else if (neu.kind === 'voice' && kanal.kind === 'voice') kanal = neu;
         else { kanal = neu; zeichneKopf(); zeichneEingabe(); }
+        // Umbenannt: Adresse nachziehen, sonst findet route() den alten Namen nicht und schließt den Kanal
+        if (neu && location.hash.startsWith('#/k/') && location.hash !== `#/k/${encodeURIComponent(neu.name)}`) history.replaceState(null, '', `#/k/${encodeURIComponent(neu.name)}`);
       }
       zeichneListe();
       route();

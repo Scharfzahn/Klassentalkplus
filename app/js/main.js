@@ -144,7 +144,7 @@ async function hauptAnsichtBauen(userId) {
 
 async function start() {
   themeAnwenden();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  updatesAktivieren();
   desktopAnbinden(); // Spiel-Anzeige: hört auf die (spätere) Desktop-App
 
   const rueck = rueckkehrLesen();
@@ -170,3 +170,23 @@ function abonnieren() {
 }
 
 start();
+
+/**
+ * Neue App-Version ohne App-Schließen: beim Zurückkehren in die App nach einer neuen Version fragen; ist sie da, lädt die
+ * Seite neu – aber nie mitten in einem Sprachkanal oder während man etwas eintippt (dann beim nächsten Wechsel in den Hintergrund).
+ */
+function updatesAktivieren() {
+  if (!('serviceWorker' in navigator)) return;
+  const hatteAlte = !!navigator.serviceWorker.controller; // bei der allerersten Installation nicht neu laden
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    setInterval(() => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); }, 30 * 60_000);
+  }).catch(() => {});
+  let wartet = false;
+  const beschaeftigt = () => !!document.querySelector('.huelle-chat--voice')
+    || [...document.querySelectorAll('textarea, input[type="text"], input:not([type])')].some((f) => f.value.trim());
+  const neuLaden = () => { if (!beschaeftigt() || document.visibilityState === 'hidden') location.reload(); else wartet = true; };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hatteAlte) neuLaden(); });
+  document.addEventListener('visibilitychange', () => { if (wartet && document.visibilityState === 'hidden' && !document.querySelector('.huelle-chat--voice')) location.reload(); });
+}
+

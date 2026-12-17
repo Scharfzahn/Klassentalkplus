@@ -958,7 +958,8 @@ function tippenStarten() {
 function echtzeitStarten() {
   if (live) return;
   tippenStarten();
-  live = sb.channel('klassentalk-live')
+  const ch = sb.channel('klassentalk-live');
+  live = ch
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => nachrichtEreignis(p))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, () => { ladeKanaele(); ladeUngelesen(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'kategorien' }, () => ladeKategorien())
@@ -972,6 +973,7 @@ function echtzeitStarten() {
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => ladeEinstellungen())
     .subscribe((status) => {
+      if (ch !== live) return; // alte, schon ersetzte Verbindung
       if (status === 'SUBSCRIBED') {
         state.verbunden = true;
         melden('verbindung');
@@ -984,11 +986,28 @@ function echtzeitStarten() {
     });
   if (!hoertZu) {
     hoertZu = true;
-    document.addEventListener('visibilitychange', () => { if (live && document.visibilityState === 'visible') nachholen(); });
-    addEventListener('online', () => { if (live) nachholen(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') { verstecktSeit = Date.now(); return; }
+      if (!live) return;
+      // Länger im Hintergrund (Handy gesperrt, App gewechselt): die Live-Verbindung ist oft still gestorben → neu aufbauen
+      if (Date.now() - verstecktSeit > NEU_VERBINDEN_MS || live.state !== 'joined') echtzeitNeu();
+      nachholen();
+    });
+    addEventListener('online', () => { if (live) { echtzeitNeu(); nachholen(); } });
   }
 }
 let hoertZu = false;
+let verstecktSeit = Date.now();
+const NEU_VERBINDEN_MS = 20_000;
+
+/** Live-Verbindung (Datenbank-Änderungen und „schreibt …“) frisch aufbauen. */
+function echtzeitNeu() {
+  if (live) sb.removeChannel(live);
+  live = null;
+  if (tippKanal) sb.removeChannel(tippKanal);
+  tippKanal = null; tippBereit = false;
+  echtzeitStarten();
+}
 
 /** Abmelden: Echtzeit beenden, alle geladenen Daten vergessen. */
 export function stoppen() {
@@ -1037,7 +1056,10 @@ function personEreignis(p) {
 /** Nach Verbindungsabbruch oder Rückkehr in die App: Verpasstes holen. */
 export async function nachholen() {
   try {
-    await Promise.all([ladeKanaele(), ladeKategorien(), ladeUngelesen()]);
+    // Alles, was sich in der Zwischenzeit geändert haben kann: Kanäle, Kategorien, Personen (neue Mitglieder, Namen, Rollen), Sticker, Badges …
+    await Promise.all([ladeKanaele(), ladeKategorien(), ladeUngelesen(),
+      ladePersonen().then(() => melden('leute')).catch(() => {}),
+      ladeSticker().catch(() => {}), ladeBadges().catch(() => {}), ladePins().catch(() => {}), ladeAura().catch(() => {}), ladeEinstellungen().catch(() => {})]);
     for (const [kanalId, v] of state.verlauf) {
       if (!v.geladen) continue;
       const { data } = await sb.from('messages').select(NACHRICHT)
