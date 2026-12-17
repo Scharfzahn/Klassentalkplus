@@ -490,7 +490,12 @@ export function chatStarten(wurzel, { beiKonto }) {
       gruppiert && el('time', { datetime: msg.created_at, text: hm(msg.created_at) }),
       !msg.lokal && hakenKnoten(msg, kanal),
     ].filter(Boolean);
-    if (metaTeile.length) inhalt.push(el('div', { class: 'blase__meta' }, metaTeile));
+    // Ohne Kopfzeile (Folgenachricht): oben rechts schwebend, der Inhalt weicht aus. Mit Kopfzeile: rechts in der Kopfzeile.
+    if (metaTeile.length) {
+      const meta = el('div', { class: 'blase__meta' }, metaTeile);
+      if (gruppiert) inhalt.unshift(meta);
+      else inhalt[0].append(meta);
+    }
     if (kanal.is_announcement && !geloescht && !msg.lokal) inhalt.push(fadenEl(msg, antworten));
     const aktionen = !geloescht && aktionenFuer(msg).length > 0;
     const blase = el('div', {
