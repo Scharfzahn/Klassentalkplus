@@ -221,7 +221,7 @@ export function namensschildAbschnitt() {
     }
   };
   // Eigenes Bild hochladen (ab 50 Aura, Migration 0028)
-  const datei = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true });
+  const datei = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/webm', hidden: true });
   const hochladen = el('button', { class: 'btn btn--voll', type: 'button', onclick: () => {
     const aura = chat.auraVon(chat.state.meId);
     if (aura < EIGEN.schwelle) { haptik('fehler'); toast(`Eigene Namensschilder gibt es ab ${EIGEN.schwelle} Aura (du hast ${aura}).`, 'fehler'); return; }
@@ -244,7 +244,7 @@ export function namensschildAbschnitt() {
     const aura = chat.auraVon(chat.state.meId);
     hochladen.setAttribute('aria-disabled', aura >= EIGEN.schwelle ? 'false' : 'true');
     eigenHilfe.textContent = aura >= EIGEN.schwelle
-      ? 'Breites Bild (z. B. 600 × 120), PNG, JPEG, WebP oder animiertes GIF, höchstens 1 MB. Alle Mitglieder sehen es – bitte nichts Unpassendes.'
+      ? 'Breites Bild (z. B. 600 × 120), PNG, JPEG, WebP, animiertes GIF oder WebM-Video (ohne Ton), höchstens 3 MB. Alle Mitglieder sehen es – bitte nichts Unpassendes.'
       : `Ab ${EIGEN.schwelle} Aura kannst du ein eigenes Bild hochladen.`;
   };
   const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'aura') { zeichne(); zeichneEigen(); } });

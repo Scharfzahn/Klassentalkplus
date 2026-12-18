@@ -1044,13 +1044,13 @@ export async function namensschildSetzen(schild) {
   if (m) { state.leute.set(m.id, { ...m, namensschild: schild }); melden('leute'); }
 }
 
-export const SCHILD_BILD_MAX = 1024 * 1024;
-const SCHILD_TYPEN = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
-/** Eigenes Namensschild hochladen (Migration 0028, ab 50 Aura): Bild unverändert (GIFs bleiben animiert), höchstens 1 MB. */
+export const SCHILD_BILD_MAX = 3 * 1024 * 1024;
+const SCHILD_TYPEN = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'video/webm': 'webm' };
+/** Eigenes Namensschild hochladen (Migration 0028, ab 50 Aura): Bild oder WebM-Video unverändert (GIFs bleiben animiert), höchstens 3 MB. */
 export async function eigenesSchildHochladen(datei) {
   const endung = SCHILD_TYPEN[datei?.type];
-  if (!endung) throw new Error('Bitte ein PNG, JPEG, WebP oder GIF wählen.');
-  if (datei.size > SCHILD_BILD_MAX) throw new Error('Das Bild ist zu groß (höchstens 1 MB).');
+  if (!endung) throw new Error('Bitte ein PNG, JPEG, WebP, GIF oder WebM wählen.');
+  if (datei.size > SCHILD_BILD_MAX) throw new Error('Die Datei ist zu groß (höchstens 3 MB).');
   const speicher = sb.storage.from('namensschilder');
   const pfad = `${state.meId}/${crypto.randomUUID()}.${endung}`;
   const { error } = await speicher.upload(pfad, datei, { contentType: datei.type, cacheControl: '31536000', upsert: false });

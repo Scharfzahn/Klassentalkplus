@@ -181,3 +181,6 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 ### Migration 0028 – eigene Namensschilder
 * `profiles.namensschild` erlaubt zusätzlich `eigen`; neue Spalte `profiles.namensschild_bild` (Pfad `<uid>/<uuid>.<png|jpg|webp|gif>`, nur eigener Ordner).
 * Bucket `namensschilder` (öffentlich lesbar, 1 MB, PNG/JPEG/WebP/GIF). Hochladen nur im eigenen Ordner und ab 50 Aura (`private.darf_eigenes_schild()`); löschen: eigener Ordner oder Admin/Moderator.
+
+### Migration 0029 – Namensschild als WebM
+* `namensschild_bild` darf auch auf `.webm` enden; Bucket `namensschilder`: zusätzlich `video/webm`, Grenze 3 MB.
