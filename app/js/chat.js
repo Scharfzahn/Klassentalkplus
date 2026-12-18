@@ -1068,14 +1068,17 @@ export async function eigenesSchildHochladen(datei) {
 }
 
 // ---- Shop (Migration 0030): Admins stellen Namensschilder ein, Mitglieder kaufen mit Aura
-export const shop = { da: false, artikel: [], gekauft: new Set() };
+export const shop = { da: false, artikel: [], gekauft: new Set(), kategorien: new Map() };
 export async function ladeShop() {
-  const [a, k] = await Promise.all([
+  const [a, k, kat] = await Promise.all([
     sb.from('shop_artikel').select('*').order('created_at', { ascending: false }),
     sb.from('shop_kaeufe').select('artikel_id').eq('user_id', state.meId),
+    sb.from('shop_kategorien').select('*'), // Migration 0032; fehlt sie, gibt es einfach keine Einstellungen
   ]);
   shop.da = !a.error;
-  shop.artikel = a.data ?? [];
+  // Reihenfolge von Hand (0032: position), sonst neueste zuerst
+  shop.artikel = (a.data ?? []).map((x, i) => ({ ...x, position: x.position ?? 0, _neu: i })).sort((x, y) => x.position - y.position || x._neu - y._neu);
+  shop.kategorien = new Map((kat.error ? [] : kat.data ?? []).map((z) => [z.name, z]));
   shop.gekauft = new Set((k.data ?? []).map((x) => x.artikel_id));
   melden('shop');
 }
@@ -1114,6 +1117,66 @@ export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kat
   let { error: e2 } = await sb.from('shop_artikel').insert(satz);
   if (e2 && satz.kategorie && (e2.code === 'PGRST204' || e2.code === '42703')) { delete satz.kategorie; ({ error: e2 } = await sb.from('shop_artikel').insert(satz)); } // 0031 fehlt
   if (e2) { await speicher.remove([pfad]).catch(() => {}); throw new Error('Speichern hat nicht geklappt.'); }
+  await ladeShop();
+}
+
+export const shopKategorieVon = (a) => a.kategorie || 'Allgemein';
+/** Kategorien in der festgelegten Reihenfolge (ohne Einstellung: alphabetisch dahinter). */
+export function shopKategorien() {
+  const namen = [...new Set(shop.artikel.map(shopKategorieVon))];
+  const pos = (n) => shop.kategorien.get(n)?.position ?? 100000;
+  return namen.sort((x, y) => pos(x) - pos(y) || x.localeCompare(y, 'de'));
+}
+const fehlt0032 = (e) => e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === '42703' || e.code === 'PGRST204');
+
+/** Admin: Banner und Untertitel einer Kategorie (datei = neues Banner, entfernen = Banner weg). */
+export async function shopKategorieSpeichern(name, { untertitel, datei, entfernen }) {
+  const alt = shop.kategorien.get(name);
+  const satz = { name, untertitel: untertitel?.trim() || null, position: alt?.position ?? shopKategorien().indexOf(name) };
+  let neuPfad = null;
+  if (datei) {
+    const endung = SCHILD_TYPEN[datei.type];
+    if (!endung) throw new Error('Bitte ein PNG, JPEG, WebP, GIF oder WebM wählen.');
+    if (datei.size > SCHILD_BILD_MAX) throw new Error('Die Datei ist zu groß (höchstens 3 MB).');
+    neuPfad = `shop/${crypto.randomUUID()}.${endung}`;
+    const { error } = await sb.storage.from('namensschilder').upload(neuPfad, datei, { contentType: datei.type, cacheControl: '31536000', upsert: false });
+    if (error) throw new Error('Das Banner konnte nicht hochgeladen werden.');
+    satz.banner_pfad = neuPfad;
+  } else satz.banner_pfad = entfernen ? null : alt?.banner_pfad ?? null;
+  const { error } = await sb.from('shop_kategorien').upsert(satz);
+  if (error) {
+    if (neuPfad) sb.storage.from('namensschilder').remove([neuPfad]).catch(() => {});
+    throw new Error(fehlt0032(error) ? 'Banner einstellen geht erst mit Migration 0032.' : 'Speichern hat nicht geklappt.');
+  }
+  if (alt?.banner_pfad && alt.banner_pfad !== satz.banner_pfad) sb.storage.from('namensschilder').remove([alt.banner_pfad]).catch(() => {});
+  await ladeShop();
+}
+
+/** Admin: Kategorie eine Stelle nach vorne (-1) oder hinten (+1). Schreibt die Positionen aller Kategorien neu. */
+export async function shopKategorieVerschieben(name, richtung) {
+  const liste = shopKategorien();
+  const i = liste.indexOf(name), j = i + richtung;
+  if (i < 0 || j < 0 || j >= liste.length) return;
+  [liste[i], liste[j]] = [liste[j], liste[i]];
+  const saetze = liste.map((n, position) => ({ name: n, position, untertitel: shop.kategorien.get(n)?.untertitel ?? null, banner_pfad: shop.kategorien.get(n)?.banner_pfad ?? null }));
+  const { error } = await sb.from('shop_kategorien').upsert(saetze);
+  if (error) throw new Error(fehlt0032(error) ? 'Reihenfolge geht erst mit Migration 0032.' : 'Speichern hat nicht geklappt.');
+  await ladeShop();
+}
+
+/** Admin: Schild innerhalb seiner Kategorie eine Stelle nach vorne (-1) oder hinten (+1). */
+export async function shopArtikelVerschieben(id, richtung) {
+  const a = shopArtikel(id);
+  if (!a) return;
+  const liste = shop.artikel.filter((x) => shopKategorieVon(x) === shopKategorieVon(a));
+  const i = liste.indexOf(a), j = i + richtung;
+  if (j < 0 || j >= liste.length) return;
+  [liste[i], liste[j]] = [liste[j], liste[i]];
+  const geaendert = liste.map((x, position) => ({ x, position })).filter(({ x, position }) => x.position !== position);
+  for (const { x, position } of geaendert) {
+    const { error } = await sb.from('shop_artikel').update({ position }).eq('id', x.id);
+    if (error) throw new Error(fehlt0032(error) ? 'Reihenfolge geht erst mit Migration 0032.' : 'Speichern hat nicht geklappt.');
+  }
   await ladeShop();
 }
 

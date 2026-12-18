@@ -1105,7 +1105,9 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .shop2__titel { flex: 1; margin: 0 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 1.2rem; }
 .shop2__aura { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--flaeche-2); font-weight: 700; font-variant-numeric: tabular-nums; }
 .shop2__aura .ico { color: #f0b232; }
-.shop2__reiter { flex: none; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 8px 12px; border-bottom: 1px solid var(--linie); }
+.shop2__leiste { flex: none; display: flex; align-items: center; gap: 8px; padding-right: 12px; border-bottom: 1px solid var(--linie); }
+.shop2__reiter { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 8px 12px; }
+.shop2__sortierung { flex: none; max-width: 44%; height: 32px; padding: 0 8px; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche); color: var(--text); font: inherit; font-size: .85rem; }
 .shop2__reiter::-webkit-scrollbar { display: none; }
 .shop2__tab { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font: inherit; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
 .shop2__tab:hover { background: var(--hover); color: var(--text); }
@@ -1117,7 +1119,9 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .shop2-banner .nschild { z-index: -1; -webkit-mask-image: none; mask-image: none; }
 .shop2-banner .nschild__bild { object-position: center; transform: scale(1.15); }
 .shop2-banner::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(0 0 0 / .75), rgb(0 0 0 / .15) 70%); }
-.shop2-banner__name { flex: 1; font-size: 1.6rem; font-weight: 800; letter-spacing: .01em; text-transform: uppercase; text-shadow: 0 2px 8px rgb(0 0 0 / .6); }
+.shop2-banner__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.shop2-banner__unter { font-size: .9rem; font-weight: 600; opacity: .9; text-shadow: 0 1px 4px rgb(0 0 0 / .7); }
+.shop2-banner__name { font-size: 1.6rem; font-weight: 800; letter-spacing: .01em; text-transform: uppercase; text-shadow: 0 2px 8px rgb(0 0 0 / .6); }
 .shop2-banner__pfeil { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / .55); font-size: 1.2rem; }
 .shop2__reihe { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; padding: 0 16px 4px; scrollbar-width: none; }
 .shop2__reihe::-webkit-scrollbar { display: none; }
@@ -1145,3 +1149,14 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
   .shop2-banner { aspect-ratio: 16 / 3; }
 }
 @media (prefers-reduced-motion: reduce) { .shop2, .shop2__abschnitt { animation: none; } }
+
+.shop2-banner-huelle { position: relative; }
+.shop2-banner--eigen .nschild__bild { transform: none; object-position: center; }
+.shop2-banner--eigen::after { background: linear-gradient(90deg, rgb(0 0 0 / .55), transparent 65%); }
+.shop2-banner__bearbeiten { position: absolute; top: 8px; right: 24px; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
+.shop2__reihenfolge { display: flex; gap: 8px; }
+.shop2__reihenfolge .btn { flex: 1; }
+.shop2__banner-vorschau { position: relative; isolation: isolate; aspect-ratio: 4 / 1; border-radius: 10px; overflow: hidden; background: #1e1f22; }
+.shop2__banner-vorschau .nschild { z-index: 0; -webkit-mask-image: none; mask-image: none; }
+.shop2__banner-vorschau .nschild__bild { object-position: center; }
+.shop2__haken { display: flex; align-items: center; gap: 8px; }

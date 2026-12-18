@@ -193,3 +193,7 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 
 ### Migration 0031 – Shop-Kategorien
 * `shop_artikel.kategorie` (Text, 1–30 Zeichen, Standard „Allgemein“). Der Shop ist eine eigene Seite mit Kategorien.
+
+### Migration 0032 – Shop-Banner und Reihenfolge
+* `shop_kategorien` (name, untertitel, banner_pfad, position): Banner und Reihenfolge je Kategorie, schreiben nur Admins.
+* `shop_artikel.position`: Reihenfolge innerhalb der Kategorie. Mitglieder können zusätzlich nach Preis oder Datum sortieren (nur im Gerät).

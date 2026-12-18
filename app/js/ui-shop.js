@@ -14,7 +14,17 @@ import { el, haptik, leeren, toast } from './util.js';
 
 const ALLE = '__alle';
 const MEINE = '__meine';
-const katVon = (a) => a.kategorie || 'Allgemein';
+const katVon = chat.shopKategorieVon;
+// Sortierung (nur auf diesem Gerät): Empfohlen = Reihenfolge der Admins
+const SORTEN = [['empfohlen', 'Empfohlen'], ['preis-auf', 'Preis: niedrig zuerst'], ['preis-ab', 'Preis: hoch zuerst'], ['neu', 'Neueste zuerst']];
+let sorte = 'empfohlen';
+function sortiert(liste) {
+  const l = [...liste];
+  if (sorte === 'preis-auf') l.sort((x, y) => x.preis - y.preis);
+  else if (sorte === 'preis-ab') l.sort((x, y) => y.preis - x.preis);
+  else if (sorte === 'neu') l.sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+  return l;
+}
 let offen = null;
 
 /** Eine Zeile wie in der Mitgliederliste, mit dem Schild dahinter (dekorativ). */
@@ -45,6 +55,9 @@ export function shopOeffnen() {
 
   const auraChip = el('span', { class: 'shop2__aura', 'aria-live': 'polite' });
   const reiter = el('nav', { class: 'shop2__reiter', role: 'tablist', 'aria-label': 'Kategorien' });
+  const sortWahl = el('select', { class: 'shop2__sortierung', 'aria-label': 'Sortieren' }, SORTEN.map(([w, t]) => el('option', { value: w, text: t })));
+  sortWahl.value = sorte;
+  sortWahl.addEventListener('change', () => { haptik('tipp'); sorte = sortWahl.value; zeichne(); });
   const inhalt = el('main', { class: 'shop2__inhalt' });
 
   const tu = async (fn, ok) => {
@@ -83,6 +96,10 @@ export function shopOeffnen() {
       el('p', { text: a.beschreibung || katVon(a) }),
       el('p', { class: 'shop2__preis' }, z === 'neu' ? [icon('funke'), `${a.preis} Aura`] : [icon('haken'), z === 'an' ? 'Trägst du gerade' : 'Gekauft']),
       knopf,
+      chat.istAdmin() ? el('div', { class: 'shop2__reihenfolge', role: 'group', 'aria-label': 'Reihenfolge in der Kategorie' }, [
+        el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopArtikelVerschieben(a.id, -1)) }, [icon('zurueck'), 'Nach vorne']),
+        el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopArtikelVerschieben(a.id, 1)) }, ['Nach hinten', icon('weiter')]),
+      ]) : null,
       chat.istAdmin() ? el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', onclick: () => {
         zu?.();
         bestaetigen('Aus dem Shop nehmen?', 'Wer es gekauft hat, verliert es. Aura gibt es nicht zurück.', 'Entfernen', () => tu(() => chat.shopArtikelLoeschen(a.id), 'Entfernt.'));
@@ -105,19 +122,59 @@ export function shopOeffnen() {
   };
 
   // Banner einer Kategorie: Hintergrund = Schild des neuesten Artikels, darüber der Name groß; Pfeil öffnet die Kategorie
-  const banner = (kat, artikel) => el('button', {
-    class: 'shop2-banner', type: 'button', 'aria-label': `${kat}, alle ${artikel.length} anzeigen`,
-    onclick: () => { haptik('tipp'); ansicht = kat; zeichne(); inhalt.scrollTop = 0; },
-  }, [
-    schildAusPfad(artikel[0].pfad, 'banner'),
-    el('span', { class: 'shop2-banner__name', text: kat }),
-    el('span', { class: 'shop2-banner__pfeil', 'aria-hidden': 'true' }, [icon('weiter')]),
-  ]);
+  // Banner einer Kategorie: eingestelltes Bild/Video (0032), sonst das erste Schild; dazu Name, Untertitel, Pfeil
+  const banner = (kat, artikel) => {
+    const e = chat.shop.kategorien.get(kat);
+    const knopf = el('button', {
+      class: `shop2-banner${e?.banner_pfad ? ' shop2-banner--eigen' : ''}`, type: 'button', 'aria-label': `${kat}, alle ${artikel.length} anzeigen`,
+      onclick: () => { haptik('tipp'); ansicht = kat; zeichne(); inhalt.scrollTop = 0; },
+    }, [
+      schildAusPfad(e?.banner_pfad || artikel[0].pfad, 'banner'),
+      el('span', { class: 'shop2-banner__text' }, [
+        el('span', { class: 'shop2-banner__name', text: kat }),
+        e?.untertitel ? el('span', { class: 'shop2-banner__unter', text: e.untertitel }) : null,
+      ].filter(Boolean)),
+      el('span', { class: 'shop2-banner__pfeil', 'aria-hidden': 'true' }, [icon('weiter')]),
+    ]);
+    return el('div', { class: 'shop2-banner-huelle' }, [
+      knopf,
+      chat.istAdmin() ? el('button', { class: 'shop2-banner__bearbeiten', type: 'button', 'aria-label': `Kategorie ${kat} bearbeiten`, title: 'Banner und Reihenfolge', onclick: () => kategorieBearbeiten(kat) }, [icon('bearbeiten')]) : null,
+    ].filter(Boolean));
+  };
+
+  // Admins: Banner, Untertitel und Reihenfolge einer Kategorie
+  function kategorieBearbeiten(kat) {
+    haptik('tipp');
+    const e = chat.shop.kategorien.get(kat);
+    const untertitel = el('input', { class: 'feld', type: 'text', maxlength: '80', placeholder: 'Untertitel (optional)', 'aria-label': 'Untertitel', value: e?.untertitel ?? '' });
+    const datei = el('input', { class: 'feld', type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/webm', 'aria-label': 'Neues Banner (Bild, GIF oder WebM)' });
+    const weg = el('input', { type: 'checkbox', id: 'shop-banner-weg' });
+    let zu = null;
+    const speichern = el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: async () => {
+      speichern.disabled = true;
+      const ok = await tu(() => chat.shopKategorieSpeichern(kat, { untertitel: untertitel.value, datei: datei.files?.[0], entfernen: weg.checked }), 'Gespeichert.');
+      speichern.disabled = false;
+      if (ok) zu?.();
+    } }, ['Speichern']);
+    zu = blatt([
+      el('h2', { text: `Kategorie „${kat}“` }),
+      e?.banner_pfad ? el('div', { class: 'shop2__banner-vorschau' }, [schildAusPfad(e.banner_pfad, 'banner')]) : null,
+      el('p', { class: 'verw-hilfe', text: 'Banner: breites Bild oder Video (z. B. 1200 × 300), PNG, JPEG, WebP, GIF oder WebM, höchstens 3 MB. Ohne Banner wird das erste Schild gezeigt.' }),
+      datei,
+      e?.banner_pfad ? el('label', { class: 'shop2__haken', for: 'shop-banner-weg' }, [weg, 'Banner entfernen']) : null,
+      untertitel,
+      el('div', { class: 'shop2__reihenfolge', role: 'group', 'aria-label': 'Reihenfolge der Kategorie' }, [
+        el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopKategorieVerschieben(kat, -1), 'Nach oben verschoben.') }, [icon('hoch'), 'Nach oben']),
+        el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopKategorieVerschieben(kat, 1), 'Nach unten verschoben.') }, [icon('runter'), 'Nach unten']),
+      ]),
+      speichern,
+    ].filter(Boolean));
+  }
 
   function zeichne() {
     auraChip.replaceChildren(icon('funke'), String(chat.auraVon(chat.state.meId)));
     const alle = chat.shop.artikel;
-    const kats = [...new Set(alle.map(katVon))].sort((x, y) => x.localeCompare(y, 'de'));
+    const kats = chat.shopKategorien();
     const meine = alle.filter((a) => chat.shop.gekauft.has(a.id));
     if (![ALLE, MEINE, ...kats].includes(ansicht) || (ansicht === MEINE && !meine.length)) ansicht = ALLE;
     leeren(reiter);
@@ -132,14 +189,14 @@ export function shopOeffnen() {
     if (!alle.length) { inhalt.append(el('p', { class: 'leer-hinweis', text: chat.istAdmin() ? 'Noch leer – oben auf „+“ tippen.' : 'Noch leer – bald gibt es hier Namensschilder.' })); return; }
     if (ansicht === ALLE) {
       for (const k of kats) {
-        const liste = alle.filter((a) => katVon(a) === k);
+        const liste = sortiert(alle.filter((a) => katVon(a) === k));
         inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': k }, [
           banner(k, liste),
           el('div', { class: 'shop2__reihe', role: 'list' }, liste.map(karte)),
         ]));
       }
     } else {
-      const liste = ansicht === MEINE ? meine : alle.filter((a) => katVon(a) === ansicht);
+      const liste = sortiert(ansicht === MEINE ? meine : alle.filter((a) => katVon(a) === ansicht));
       inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': ansicht === MEINE ? 'Meine Schilder' : ansicht }, [
         el('h2', { class: 'shop2__ueberschrift', text: ansicht === MEINE ? 'Meine Schilder' : ansicht }),
         el('div', { class: 'shop2__gitter', role: 'list' }, liste.map(karte)),
@@ -178,7 +235,7 @@ export function shopOeffnen() {
       auraChip,
       chat.istAdmin() ? el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Neues Schild', title: 'Neues Schild', onclick: neuesSchild }, [icon('plus')]) : null,
     ].filter(Boolean)),
-    reiter,
+    el('div', { class: 'shop2__leiste' }, [reiter, sortWahl]),
     inhalt,
   ]);
 
