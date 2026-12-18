@@ -1,6 +1,7 @@
 // Namensschilder (Migration 0026): animierte Hintergründe hinter dem Namen in der Mitgliederliste.
 // Eigene Designs als animierte SVG-Bilder (app/img/schilder, erzeugt mit tools/namensschilder.py). Die Aura-Schwellen entscheidet die Datenbank – die Werte hier sind nur zur Anzeige.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { sb } from './auth.js';
 import { el } from './util.js';
 
 export const SCHILDER = [
@@ -8,13 +9,15 @@ export const SCHILDER = [
   { key: 'stadt', name: 'Stadt bei Nacht', text: 'Skyline, Fenster gehen an und aus', schwelle: 25 },
   { key: 'schild', name: 'Dunkles Schild', text: 'Schwarz mit rotem, wanderndem Glühen', schwelle: 50 },
 ];
-export const schildInfo = (key) => SCHILDER.find((s) => s.key === key) ?? null;
+export const EIGEN = { key: 'eigen', name: 'Eigenes Bild', text: 'PNG, JPEG, WebP oder GIF, bis 1 MB', schwelle: 50 };
+export const schildInfo = (key) => SCHILDER.find((s) => s.key === key) ?? (key === 'eigen' ? EIGEN : null);
+const bildUrl = (pfad) => sb.storage.from('namensschilder').getPublicUrl(pfad).data.publicUrl;
 
 /** Hintergrund-Knoten für ein Schild (dekorativ, aria-hidden) oder null. Das Bild ist ein animiertes SVG aus app/img/schilder
  *  (erzeugt mit tools/namensschilder.py); es hält bei prefers-reduced-motion selbst still. */
-export function schildHintergrund(key) {
-  if (!schildInfo(key)) return null;
+export function schildHintergrund(key, bild = null) {
+  if (!schildInfo(key) || (key === 'eigen' && !bild)) return null;
   return el('span', { class: `nschild nschild--${key}`, 'aria-hidden': 'true' }, [
-    el('img', { class: 'nschild__bild', src: `img/schilder/${key}.svg`, alt: '', decoding: 'async', draggable: 'false' }),
+    el('img', { class: 'nschild__bild', src: key === 'eigen' ? bildUrl(bild) : `img/schilder/${key}.svg`, alt: '', decoding: 'async', draggable: 'false' }),
   ]);
 }

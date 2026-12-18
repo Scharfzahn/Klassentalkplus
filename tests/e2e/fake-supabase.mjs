@@ -374,7 +374,7 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
       if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
       // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
-      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'tag', 'tag_symbol', 'tag_farbe'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'tag', 'tag_symbol', 'tag_farbe'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
       // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
       if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
       if (typeof aenderung.bio === 'string' && aenderung.bio.length > 600) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });
@@ -384,7 +384,7 @@ export async function installieren(ctx, sbHost, b) {
       if (aenderung.tag_farbe != null && !['rot', 'orange', 'gelb', 'gruen', 'tuerkis', 'blau', 'violett', 'pink'].includes(aenderung.tag_farbe)) return json(400, { code: '23514', message: 'profiles_tag_farbe_check' });
       // wie Migration 0026: Check-Liste und Aura-Schwelle je Namensschild (Trigger)
       if (aenderung.namensschild != null) {
-        const schwelle = { usa: 10, stadt: 25, schild: 50 }[aenderung.namensschild];
+        const schwelle = { usa: 10, stadt: 25, schild: 50, eigen: 50 }[aenderung.namensschild];
         if (!schwelle) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_namensschild_check"' });
         const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));
         if (summe < schwelle) return json(403, { code: '42501', message: `Für dieses Namensschild brauchst du ${schwelle} Aura.` });

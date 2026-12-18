@@ -89,11 +89,11 @@ export function mitgliederListe() {
             class: `mitglied${erste ? ' mitglied--neu' : ''}${status.istDa(st) ? '' : ' mitglied--aus'}`, style: { '--i': Math.min(i++, 14) },
           }, [
             el('button', {
-              class: `mitglied__knopf${schildHintergrund(p.namensschild) ? ' mitglied__knopf--schild' : ''}`, type: 'button', 'data-person': p.id, 'data-schild': p.namensschild || null,
+              class: `mitglied__knopf${schildHintergrund(p.namensschild, p.namensschild_bild) ? ' mitglied__knopf--schild' : ''}`, type: 'button', 'data-person': p.id, 'data-schild': p.namensschild || null,
               'aria-label': `${p.display_name}${ich ? ' (du)' : ''}${p.tag ? `, Tag ${p.tag}` : ''}, ${sub.text}, ${ROLLEN_TEXT[p.role] ?? ''}, Profil öffnen`,
               onclick: () => { haptik('tipp'); profilOeffnen(p.id); },
             }, [
-              schildHintergrund(p.namensschild),
+              schildHintergrund(p.namensschild, p.namensschild_bild),
               avatarMitStatus(p.id, p.display_name, ''),
               el('span', { class: 'mitglied__text', 'aria-hidden': 'true' }, [
                 el('span', { class: 'name-zeile' }, [

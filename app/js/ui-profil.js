@@ -5,7 +5,7 @@ import * as aktivitaet from './aktivitaet.js';
 import { avatarEntfernen, avatarKnoten, avatarSpeichern, bildVorbereiten } from './avatar.js';
 import * as chat from './chat.js';
 import { icon } from './icons.js';
-import { SCHILDER, schildHintergrund } from './namensschild.js';
+import { EIGEN, SCHILDER, schildHintergrund } from './namensschild.js';
 import { tagPille } from './tag.js';
 import * as status from './status.js';
 import { avatarMitStatus, statusPunkt, statusUntertitel } from './ui-status.js';
@@ -22,7 +22,7 @@ export function nutzerLeiste({ beiOeffnen }) {
     const ich = chat.ich();
     if (!ich) return;
     const sub = statusUntertitel(ich.id);
-    const schild = schildHintergrund(ich.namensschild); // wie bei Discord: mein Namensschild auch unten in meiner Leiste
+    const schild = schildHintergrund(ich.namensschild, ich.namensschild_bild); // wie bei Discord: mein Namensschild auch unten in meiner Leiste
     knopf.classList.toggle('nutzer--schild', !!schild);
     append(leeren(knopf), [ // append aus util.js überspringt null (das native append würde „null“ als Text einfügen)
       schild,
@@ -193,7 +193,10 @@ export function namensschildAbschnitt() {
     const aktuell = ich?.namensschild ?? null;
     hilfe.textContent = `Ein animierter Hintergrund hinter deinem Namen in der Mitgliederliste. Freigeschaltet über Aura – du hast ${aura}.`;
     leeren(wahl);
-    for (const s of [{ key: null, name: 'Kein Schild', text: 'Schlichte Zeile', schwelle: 0 }, ...SCHILDER]) {
+    const eigenBild = ich?.namensschild_bild ?? null;
+    const liste = [{ key: null, name: 'Kein Schild', text: 'Schlichte Zeile', schwelle: 0 }, ...SCHILDER];
+    if (eigenBild) liste.push(EIGEN); // schon hochgeladen: wählbar wie die anderen
+    for (const s of liste) {
       const frei = aura >= s.schwelle;
       const an = aktuell === s.key;
       wahl.append(el('button', {
@@ -210,15 +213,43 @@ export function namensschildAbschnitt() {
           zeichne();
         },
       }, [
-        schildHintergrund(s.key),
+        schildHintergrund(s.key, eigenBild),
         el('span', { class: 'schild-wahl__text' }, [el('strong', { text: s.name }), el('small', { text: s.text })]),
         !frei ? el('span', { class: 'schild-wahl__schloss' }, [icon('schloss'), `${s.schwelle} Aura`])
           : an && el('span', { class: 'schild-wahl__schloss' }, [icon('haken')]),
       ]));
     }
   };
-  const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'aura') zeichne(); });
+  // Eigenes Bild hochladen (ab 50 Aura, Migration 0028)
+  const datei = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true });
+  const hochladen = el('button', { class: 'btn btn--voll', type: 'button', onclick: () => {
+    const aura = chat.auraVon(chat.state.meId);
+    if (aura < EIGEN.schwelle) { haptik('fehler'); toast(`Eigene Namensschilder gibt es ab ${EIGEN.schwelle} Aura (du hast ${aura}).`, 'fehler'); return; }
+    haptik('tipp');
+    datei.click();
+  } }, [icon('kamera'), 'Eigenes Namensschild hochladen']);
+  datei.addEventListener('change', async () => {
+    const f = datei.files?.[0];
+    datei.value = '';
+    if (!f || beschaeftigt) return;
+    beschaeftigt = true;
+    hochladen.disabled = true;
+    try { await chat.eigenesSchildHochladen(f); haptik('erfolg'); toast('Namensschild gespeichert.', 'ok'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+    beschaeftigt = false;
+    hochladen.disabled = false;
+    zeichne();
+  });
+  const eigenHilfe = el('p', { class: 'verw-hilfe' });
+  const zeichneEigen = () => {
+    const aura = chat.auraVon(chat.state.meId);
+    hochladen.setAttribute('aria-disabled', aura >= EIGEN.schwelle ? 'false' : 'true');
+    eigenHilfe.textContent = aura >= EIGEN.schwelle
+      ? 'Breites Bild (z. B. 600 × 120), PNG, JPEG, WebP oder animiertes GIF, höchstens 1 MB. Alle Mitglieder sehen es – bitte nichts Unpassendes.'
+      : `Ab ${EIGEN.schwelle} Aura kannst du ein eigenes Bild hochladen.`;
+  };
+  const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'aura') { zeichne(); zeichneEigen(); } });
   zeichne();
-  const knoten = el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Namensschild' }), hilfe, wahl]);
+  zeichneEigen();
+  const knoten = el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Namensschild' }), hilfe, wahl, hochladen, eigenHilfe, datei]);
   return { knoten, ende: abo };
 }

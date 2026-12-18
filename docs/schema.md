@@ -177,3 +177,7 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 **Tags (Migration 0027):** `profiles.tag` (2–4 Zeichen `A–Z 0–9 ÄÖÜ`, Check `profiles_tag_form`), `tag_symbol` (feste Liste: stern, herz, funke, schild, spiel, kopfhoerer, wuerfel, glocke) und `tag_farbe` (rot, orange, gelb, gruen, tuerkis, blau, violett, pink); selbst änderbar (`grant update (tag, tag_symbol, tag_farbe)`). `tag_entfernen(ziel)` (nur Moderation/Admins, `private.is_staff()`) setzt einen unpassenden Tag auf null. Anzeige als Pille neben dem Namen (Chat, Mitgliederliste, eigene Leiste, Profil; `app/js/tag.js`).
 
 **Reaktionen:** Tabelle `message_reactions` (seit 0001, PK `message_id, user_id, emoji`, RLS: lesen wer den Kanal lesen darf, eigene setzen/entfernen, Realtime). Die App erlaubt eine Reaktion je Person und Nachricht (ein neues Emoji ersetzt das alte); die Datenbank ließe mehrere zu.
+
+### Migration 0028 – eigene Namensschilder
+* `profiles.namensschild` erlaubt zusätzlich `eigen`; neue Spalte `profiles.namensschild_bild` (Pfad `<uid>/<uuid>.<png|jpg|webp|gif>`, nur eigener Ordner).
+* Bucket `namensschilder` (öffentlich lesbar, 1 MB, PNG/JPEG/WebP/GIF). Hochladen nur im eigenen Ordner und ab 50 Aura (`private.darf_eigenes_schild()`); löschen: eigener Ordner oder Admin/Moderator.

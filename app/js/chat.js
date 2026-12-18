@@ -14,9 +14,10 @@ const PERSON_MITTE = `${PERSON_ALT}, avatar_path, share_activity`; // Migration 
 const PERSON_NEU = `${PERSON_MITTE}, bio`; // Migration 0012: Bio
 const PERSON_SCHILD = `${PERSON_NEU}, namensschild`; // Migration 0026: Namensschild
 const PERSON_TAG = `${PERSON_SCHILD}, tag, tag_symbol, tag_farbe`; // Migration 0027: Tag neben dem Namen
+const PERSON_BILD = `${PERSON_TAG}, namensschild_bild`; // Migration 0028: eigenes Namensschild
 // Neueste zuerst: fehlt eine Spalte (Migration noch nicht eingespielt, Fehler 42703), läuft die App mit der nächstälteren Auswahl weiter.
-const PERSON_STUFEN = [PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
-let PERSON = PERSON_TAG;
+const PERSON_STUFEN = [PERSON_BILD, PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
+let PERSON = PERSON_BILD;
 export const BIO_MAX = 600;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 export const BOT_NAME = 'Klasse8TBot';
@@ -1041,6 +1042,28 @@ export async function namensschildSetzen(schild) {
   }
   const m = ich();
   if (m) { state.leute.set(m.id, { ...m, namensschild: schild }); melden('leute'); }
+}
+
+export const SCHILD_BILD_MAX = 1024 * 1024;
+const SCHILD_TYPEN = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+/** Eigenes Namensschild hochladen (Migration 0028, ab 50 Aura): Bild unverändert (GIFs bleiben animiert), höchstens 1 MB. */
+export async function eigenesSchildHochladen(datei) {
+  const endung = SCHILD_TYPEN[datei?.type];
+  if (!endung) throw new Error('Bitte ein PNG, JPEG, WebP oder GIF wählen.');
+  if (datei.size > SCHILD_BILD_MAX) throw new Error('Das Bild ist zu groß (höchstens 1 MB).');
+  const speicher = sb.storage.from('namensschilder');
+  const pfad = `${state.meId}/${crypto.randomUUID()}.${endung}`;
+  const { error } = await speicher.upload(pfad, datei, { contentType: datei.type, cacheControl: '31536000', upsert: false });
+  if (error) throw new Error(/row-level|403|Unauthorized/i.test(error.message ?? '') ? 'Eigene Namensschilder gibt es ab 50 Aura.' : 'Das Bild konnte nicht hochgeladen werden.');
+  const alt = ich()?.namensschild_bild;
+  const { error: e2 } = await sb.from('profiles').update({ namensschild: 'eigen', namensschild_bild: pfad }).eq('id', state.meId);
+  if (e2) {
+    await speicher.remove([pfad]).catch(() => {});
+    throw new Error(e2.code === '42703' || e2.code === 'PGRST204' || e2.code === '23514' ? 'Eigene Namensschilder sind noch nicht freigeschaltet (Migration 0028 fehlt).' : /Aura/.test(e2.message ?? '') ? e2.message : 'Namensschild speichern hat nicht geklappt.');
+  }
+  if (alt) speicher.remove([alt]).catch(() => {});
+  const m = ich();
+  if (m) { state.leute.set(m.id, { ...m, namensschild: 'eigen', namensschild_bild: pfad }); melden('leute'); }
 }
 
 /** Eigenen Tag setzen (Migration 0027): { tag, symbol, farbe }; tag = null legt ihn ab. Die Datenbank prüft die Form. */
