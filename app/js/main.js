@@ -1,8 +1,7 @@
 // KlassenTalk+ – Start: Anmelde-Rücksprung auswerten, Sitzung prüfen, passende Ansicht zeigen.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { bedienungAbschnitt } from './ui-reaktionen.js';
 import { cfg } from './config.js';
-import { abmelden, anmelden, anmeldungStarten, datenExportieren, kontoLoeschen, rueckkehrLesen, sb } from './auth.js';
+import { abmelden, anmelden, anmeldungStarten, kontoLoeschen, rueckkehrLesen, sb } from './auth.js';
 import { append, el, haptik, leeren, toast } from './util.js';
 import * as chat from './chat.js';
 import * as lesen from './lesen.js';
@@ -10,8 +9,8 @@ import * as sprache from './sprache.js';
 import * as sprachraum from './sprachraum.js';
 import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
-import { lesenSchalter } from './ui-lesen.js';
-import { aktivitaetAbschnitt, namensschildAbschnitt, profilKopf } from './ui-profil.js';
+import { namensschildAbschnitt, profilKopf } from './ui-profil.js';
+import { einstellungenOeffnen } from './ui-einstellungen.js';
 import { tagAbschnitt } from './tag.js';
 import { bioEditor } from './ui-profil-ansicht.js';
 import { statusAbschnitt } from './ui-status.js';
@@ -19,7 +18,6 @@ import { desktopAnbinden } from './aktivitaet.js';
 import { icon } from './icons.js';
 import { blatt } from './ui.js';
 import { themeAnwenden } from './theme.js';
-import { aussehenAbschnitt } from './ui-theme.js';
 
 const app = document.getElementById('app');
 
@@ -85,28 +83,21 @@ function loeschenDialog() {
 
 function kontoBlatt() {
   const kopf = profilKopf();
-  const spiel = aktivitaetAbschnitt();
   const schild = namensschildAbschnitt();
   const tag = tagAbschnitt();
-  const zu = blatt([
+  return blatt([
     el('h2', { class: 'nur-vorlesen', text: 'Mein Konto' }),
     kopf.knoten,
     bioEditor().knoten,
     statusAbschnitt(),
-    aussehenAbschnitt(),
     tag.knoten,
     schild.knoten,
-    spiel.knoten,
-    bedienungAbschnitt(),
-    lesenSchalter(),
-    el('button', { class: 'btn btn--voll', type: 'button', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      try { await datenExportieren(); toast('Deine Daten wurden heruntergeladen.', 'ok'); } catch (err) { toast(err.message, 'fehler'); }
-      e.currentTarget.disabled = false;
-    } }, [icon('download'), 'Meine Daten herunterladen']),
-    el('button', { class: 'btn btn--voll', type: 'button', text: 'Abmelden', onclick: async () => { zu(); await abmelden(); } }),
-    el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', text: 'Konto löschen …', onclick: () => { zu(); loeschenDialog(); } }),
-  ], { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); spiel.ende(); schild.ende(); } });
+  ], { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); schild.ende(); } });
+}
+
+/** Einstellungen: eigener Screen (ui-einstellungen.js). Abmelden und der Lösch-Dialog liegen hier. */
+function einstellungenBlatt() {
+  einstellungenOeffnen({ beiAbmelden: abmelden, beiLoeschen: loeschenDialog });
 }
 
 let chatUi = null;
@@ -146,7 +137,7 @@ async function hauptAnsichtBauen(userId) {
   status.starten(userId);
   lesen.starten();
   sprachraum.starten();
-  chatUi = chatStarten(huelle, { beiKonto: () => kontoBlatt() });
+  chatUi = chatStarten(huelle, { beiKonto: () => kontoBlatt(), beiEinstellungen: () => einstellungenBlatt() });
 }
 
 async function start() {

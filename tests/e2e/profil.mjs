@@ -15,6 +15,7 @@ const warteBis = async (fn, text, ms = 8000) => {
 };
 const blatt = (page) => page.getByRole('dialog');
 const kontoOeffnen = async (page) => { await page.getByRole('button', { name: 'Mein Konto' }).click(); await blatt(page).waitFor(); };
+const einstOeffnen = async (page) => { await page.getByRole('button', { name: 'Einstellungen', exact: true }).click(); await blatt(page).waitFor(); };
 const kontoSchliessen = async (page) => { await page.keyboard.press('Escape'); await blatt(page).waitFor({ state: 'detached' }); };
 const mitglied = (page, name) => page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${name}`) });
 
@@ -38,7 +39,7 @@ try {
     await foto(page, 'profil-konto');
     const dlg = blatt(page);
     assert.equal(await dlg.getByRole('button', { name: 'Entfernen' }).count(), 0, 'ohne Bild kein "Entfernen"');
-    const eingabe = dlg.locator('input[type=file]');
+    const eingabe = dlg.locator('input[type=file][accept="image/*"]'); // das Profilbild (das Namensschild hat eine zweite Eingabe)
 
     await eingabe.setInputFiles(await testBild(page));
     await dlg.getByRole('button', { name: 'Übernehmen' }).waitFor();
@@ -175,7 +176,7 @@ try {
 
     // Freigabe aus: Nutzlast ohne Spiel, Anzeige weg
     await page.getByRole('link', { name: 'Zurück zu den Kanälen' }).click();
-    await kontoOeffnen(page);
+    await einstOeffnen(page);
     const schalter = blatt(page).getByRole('switch', { name: /Spiel anzeigen/ });
     await warteBis(async () => /Spielt Minecraft/.test(await blatt(page).locator('.profil__jetzt').innerText()), 'Konto zeigt "Gerade: Spielt …"');
     await schalter.click();
@@ -183,9 +184,11 @@ try {
     await warteBis(() => spuren().at(-1).payload.akt === undefined, 'Presence ohne Spiel');
     await kontoSchliessen(page);
     await warteBis(async () => !/Spielt/.test(await nutzer.innerText()), 'Anzeige weg');
-    await kontoOeffnen(page);
+    await einstOeffnen(page);
     await schalter.click();
     await warteBis(() => spuren().at(-1).payload.akt?.name === 'Minecraft', 'wieder erlaubt → Spiel wieder in der Presence');
+    await kontoSchliessen(page);
+    await kontoOeffnen(page); // Status liegt im Konto-Blatt
     // Unsichtbar: gar keine Presence → kein Spiel
     await blatt(page).getByRole('radio', { name: 'Unsichtbar' }).click();
     await warteBis(() => !b.praesenzSchluessel().includes(NOAH.id), 'Unsichtbar meldet sich ab');

@@ -6,7 +6,7 @@ import { browser, csp, daten, foto, ok, oeffnen, beenden, server } from './umgeb
 
 let fehler = 0;
 const blatt = (page) => page.getByRole('dialog');
-const kontoOeffnen = async (page) => { await page.getByRole('button', { name: 'Mein Konto' }).click(); await blatt(page).waitFor(); };
+const kontoOeffnen = async (page) => { await page.getByRole('button', { name: 'Einstellungen', exact: true }).click(); await blatt(page).waitFor(); }; // Aussehen liegt in den Einstellungen
 const html = (page, fn, arg) => page.evaluate(fn, arg);
 const farbeVon = (page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primaer').trim());
 const hintergrund = (page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -111,7 +111,7 @@ try {
   // 4) Zocken: Pille statt Dreieck, mit sauberem Rand; Ankündigungs-Symbol
   {
     const { ctx, page } = await oeffnen(daten());
-    await kontoOeffnen(page);
+    await page.getByRole('button', { name: 'Mein Konto' }).click(); // Status liegt im Konto-Blatt
     await blatt(page).getByRole('radio', { name: 'Zocken' }).click();
     await blatt(page).getByRole('radio', { name: 'Zocken', checked: true }).waitFor();
     await page.keyboard.press('Escape');

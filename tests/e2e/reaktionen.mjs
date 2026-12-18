@@ -122,10 +122,10 @@ try {
     await warteBis(async () => (await chip('❤️').textContent()) === '❤️1', 'Doppeltippen nimmt zurück');
     ok('Doppeltippen reagiert mit der Standardreaktion, nochmal nimmt sie zurück');
 
-    // Konto → Bedienung: Standardreaktion 😂, Feedback aus
+    // Einstellungen → Bedienung: Standardreaktion 😂, Feedback aus
     await page.evaluate(() => { location.hash = '#/'; });
-    await page.getByRole('button', { name: 'Mein Konto' }).click();
-    const konto = page.locator('.blatt');
+    await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+    const konto = page.getByRole('dialog', { name: 'Einstellungen' });
     await konto.getByRole('radiogroup', { name: 'Standardreaktion' }).getByRole('radio', { name: '😂' }).click();
     const schalter = konto.getByRole('switch', { name: /Spürbares Feedback/ });
     assert.equal(await schalter.isChecked(), true);
@@ -136,7 +136,7 @@ try {
     await page.getByRole('link', { name: /allgemein/ }).click();
     await tipp(); await page.waitForTimeout(120); await tipp();
     await chip('😂').waitFor();
-    ok('Konto: Standardreaktion wählbar, Feedback abschaltbar');
+    ok('Einstellungen: Standardreaktion wählbar, Feedback abschaltbar');
     assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
     await ctx.close();
   }

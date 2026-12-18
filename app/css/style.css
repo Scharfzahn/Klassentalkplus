@@ -284,7 +284,9 @@ body {
 .nutzer__text strong { font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nutzer__text small { font-size: .78rem; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nutzer__text small .ico, .mitglied__text small .ico { width: 1.1em; height: 1.1em; margin-right: 4px; vertical-align: -.2em; }
-.nutzer__zahnrad { flex: none; color: var(--text-2); font-size: 1.25rem; display: grid; place-items: center; }
+.nutzer-zeile { display: flex; align-items: center; gap: 4px; }
+.nutzer-zeile .nutzer { flex: 1; width: auto; min-width: 0; }
+.nutzer-zeile__einst { flex: none; color: var(--text-2); }
 
 /* ---------- Verlauf: Nachrichten als Zeilen (wie Discord) ---------- */
 .verlauf { --rand: var(--bg); flex: 1; overflow-y: auto; overflow-x: hidden; padding: 8px 0 8px; display: flex; flex-direction: column; overscroll-behavior: contain; outline: none; }
@@ -645,8 +647,8 @@ select.feld { appearance: auto; }
 .sende:active { transform: scale(.9); }
 .avatar { transition: transform .2s var(--ease-spring), box-shadow .2s; }
 .nachricht:hover .avatar { transform: scale(1.06); }
-.nutzer__zahnrad .ico { transition: transform .4s var(--ease); }
-.nutzer:hover .nutzer__zahnrad .ico { transform: rotate(90deg); }
+.nutzer-zeile__einst .ico { transition: transform .4s var(--ease); }
+.nutzer-zeile__einst:hover .ico { transform: rotate(90deg); }
 .anfang__symbol, .leer__symbol { animation: einfedern .55s var(--ease-spring) both; }
 .anfang__symbol .ico--megafon { transform-origin: 30% 60%; animation: wackeln .8s var(--ease) .6s 1 both; }
 .status-knopf { transition: background .15s, box-shadow .15s, transform .15s var(--ease); }
@@ -980,7 +982,6 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 /* Mein Namensschild unten in meiner Leiste (Nutzer-Leiste): Zahnrad auf dunklem Kreis, damit es auf dem Motiv lesbar bleibt */
 .nutzer--schild { position: relative; isolation: isolate; overflow: hidden; }
 .nutzer--schild:hover, .nutzer--schild:active { background: none; filter: brightness(1.1); }
-.nutzer--schild .nutzer__zahnrad { width: 36px; height: 36px; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; }
 
 /* Auswahl in „Mein Konto“ */
 .schild-wahl { display: grid; gap: 8px; }
@@ -1168,3 +1169,11 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .shop2__haken { display: flex; align-items: center; gap: 8px; }
 
 .verw-schenken { display: flex; flex-direction: column; gap: 8px; }
+
+/* Einstellungen: eigener Vollbild-Screen (wie der Shop) */
+.einst { position: fixed; inset: 0; z-index: 19; display: flex; flex-direction: column; background: var(--bg); animation: aufsteigen .28s var(--ease) both; }
+.einst--zu { animation: absinken .2s var(--ease) both; pointer-events: none; }
+.einst__kopf { flex: none; display: flex; align-items: center; gap: 6px; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; border-bottom: 1px solid var(--linie); }
+.einst__titel { flex: 1; margin: 0 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 1.2rem; }
+.einst__inhalt { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px calc(24px + var(--sicher-unten)); }
+.einst__spalte { display: flex; flex-direction: column; gap: 18px; max-width: 640px; margin: 0 auto; }

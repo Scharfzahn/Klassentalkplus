@@ -105,7 +105,7 @@ try {
     await page.keyboard.press('Escape');
 
     // Ich schalte meine eigene Bestätigung aus → ich sehe bei anderen nichts mehr
-    await page.getByRole('button', { name: 'Mein Konto' }).click();
+    await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
     const schalter = blatt(page).getByRole('switch', { name: /Lesebestätigung teilen/ });
     assert.equal(await schalter.isChecked(), true);
     await schalter.click();
@@ -119,13 +119,13 @@ try {
     assert.equal(await blatt(page).getByRole('listitem').count(), 0, 'keine Namen');
     await page.keyboard.press('Escape');
     // wieder einschalten: alles kommt zurück
-    await page.getByRole('button', { name: 'Mein Konto' }).click();
+    await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
     await blatt(page).getByRole('switch', { name: /Lesebestätigung teilen/ }).click();
     await page.keyboard.press('Escape');
     await warteBis(async () => (await label(page)) === 'Von allen gelesen', '✓✓ kommt zurück');
     // Fehler beim Speichern: Schalter springt zurück, freundliche Meldung
     b.profilFehler = true;
-    await page.getByRole('button', { name: 'Mein Konto' }).click();
+    await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
     const s2 = blatt(page).getByRole('switch', { name: /Lesebestätigung teilen/ });
     await s2.click();
     await page.getByRole('alert').filter({ hasText: 'Speichern hat nicht geklappt.' }).waitFor();

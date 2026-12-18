@@ -17,7 +17,7 @@ const ROLLEN = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
 
 // ---------------------------------------------------------------- Nutzer-Leiste (wie in Discord unten links)
 /** Kleine Leiste mit meinem Bild, Namen und Status/Spiel; antippen öffnet das Profil. Gibt { knoten, ende } zurück. */
-export function nutzerLeiste({ beiOeffnen }) {
+export function nutzerLeiste({ beiOeffnen, beiEinstellungen }) {
   const knopf = el('button', { class: 'nutzer', type: 'button', 'aria-label': 'Mein Konto', onclick: () => { haptik('tipp'); beiOeffnen(); } });
   let letztesSchild = null;
   let schildKnoten = null;
@@ -37,12 +37,17 @@ export function nutzerLeiste({ beiOeffnen }) {
         el('span', { class: 'name-zeile' }, [el('strong', { text: ich.display_name }), tagPille(ich, { klein: true })]),
         el('small', { class: sub.spiel ? 'nutzer__spiel' : null }, sub.knoten),
       ]),
-      el('span', { class: 'nutzer__zahnrad', 'aria-hidden': 'true' }, [icon('einstellungen')]),
     ]);
   };
   zeichne();
   const abos = [status.beobachten(zeichne), chat.beobachten((art) => { if (art === 'leute' || art === 'shop') zeichne(); })];
-  return { knoten: knopf, ende: () => abos.forEach((f) => f()) };
+  // Zahnrad daneben: eigener Knopf für die Einstellungen (eigener Screen), der Rest der Leiste öffnet das Konto
+  const einstellungen = el('button', {
+    class: 'knopf-rund nutzer-zeile__einst', type: 'button', 'aria-label': 'Einstellungen', title: 'Einstellungen',
+    onclick: () => { haptik('tipp'); beiEinstellungen(); },
+  }, [icon('einstellungen')]);
+  const zeile = el('div', { class: 'nutzer-zeile' }, [knopf, einstellungen]);
+  return { knoten: zeile, ende: () => abos.forEach((f) => f()) };
 }
 
 // ---------------------------------------------------------------- Profilkopf (Bild ändern)

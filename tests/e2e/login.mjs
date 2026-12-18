@@ -106,6 +106,8 @@ try {
     await page.getByRole('dialog').getByText('Admin · über den Schulplaner').waitFor();
     await page.waitForTimeout(500);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/konto-hell.png` });
+    await page.keyboard.press('Escape'); // Konto-Blatt zu, Einstellungen auf (dort liegt „Konto löschen“)
+    await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
     await page.getByRole('button', { name: /Konto löschen/ }).click();
     const weg = page.getByRole('button', { name: 'Konto endgültig löschen' });
     assert.equal(await weg.isDisabled(), true);

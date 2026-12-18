@@ -104,9 +104,9 @@ function nameKnoten(quelle, name, klasse = 'blase__name', tag = 'span') {
 // ---------------------------------------------------------------- Hauptteil
 /**
  * Baut die Chat-Oberfläche in `wurzel`.
- * @param {{ beiKonto: () => void }} opt
+ * @param {{ beiKonto: () => void, beiEinstellungen: () => void }} opt
  */
-export function chatStarten(wurzel, { beiKonto }) {
+export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
   const me = () => chat.ich();
   let kanal = null;                 // geöffneter Kanal
   let ansicht = null;               // Verweise auf Elemente des geöffneten Chats
@@ -124,7 +124,7 @@ export function chatStarten(wurzel, { beiKonto }) {
     onclick: () => { haptik('tipp'); shopOeffnen(); },
   }, [icon('laden')]);
   const zeichneVerwaltungsknopf = () => { verwaltungKnopf.hidden = !chat.istModeration(); };
-  const nutzer = nutzerLeiste({ beiOeffnen: beiKonto });
+  const nutzer = nutzerLeiste({ beiOeffnen: beiKonto, beiEinstellungen });
   const seite = el('aside', { class: 'seite' }, [
     el('header', { class: 'leiste' }, [
       el('h1', { class: 'leiste__titel', text: TITEL }),
