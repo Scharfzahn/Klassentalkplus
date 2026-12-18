@@ -52,27 +52,25 @@ const HAPTIK_AUS = 'kf_haptik';
 export const haptikAn = () => { try { return localStorage.getItem(HAPTIK_AUS) !== 'aus'; } catch { return true; } };
 export function haptikSetzen(an) { try { if (an) localStorage.removeItem(HAPTIK_AUS); else localStorage.setItem(HAPTIK_AUS, 'aus'); } catch { /* egal */ } }
 
-// iPhone/iPad kennen kein navigator.vibrate. Seit iOS 18 gibt aber ein Schalter (<input type="checkbox" switch>)
-// beim Umlegen ein spürbares Klicken – darum ein unsichtbarer Schalter, der bei jeder Aktion kurz umgelegt wird.
-let schalter = null;
-function unsichtbarerSchalter() {
-  if (schalter?.isConnected) return schalter;
+// iPhone/iPad kennen kein navigator.vibrate. Seit iOS 18 gibt aber ein Schalter (<input type="checkbox" switch>) beim Umlegen
+// ein spürbares Klicken. Zuverlässig klappt das nur mit einem frischen Schalter je Feedback: anlegen, antippen, gleich wieder weg.
+// iOS erlaubt das nur direkt nach einer Berührung (nicht nach einer Wartezeit, z. B. erst wenn der Server geantwortet hat).
+function schalterKlick() {
   const box = el('input', { type: 'checkbox', switch: true, tabindex: '-1' });
-  schalter = el('label', { class: 'haptik-schalter', 'aria-hidden': 'true', 'data-haptik': '' }, [box]);
-  // Der Klick gehört niemandem sonst (Menüs schließen, Klick-Schlucker …)
-  schalter.addEventListener('click', (e) => e.stopPropagation());
-  document.body.append(schalter);
-  return schalter;
+  const label = el('label', { class: 'haptik-schalter', 'aria-hidden': 'true', 'data-haptik': '' }, [box]);
+  label.addEventListener('click', (e) => e.stopPropagation()); // der Klick gehört niemandem sonst (Menüs, Klick-Schlucker …)
+  document.head.append(label);
+  label.click();
+  label.remove();
 }
 
-/** Kurzes Feedback bei echten Aktionen: Vibration (Android) bzw. unsichtbarer Schalter (iOS). Abschaltbar im Konto. */
+/** Kurzes Feedback bei echten Aktionen: Vibration (Android) bzw. Schalter-Klick (iOS). Abschaltbar im Konto. */
 export function haptik(art = 'tipp') {
   if (!haptikAn()) return;
   try {
     if (typeof navigator.vibrate === 'function') { navigator.vibrate(art === 'fehler' ? [30, 40, 30] : art === 'erfolg' ? 18 : 8); return; }
-    const s = unsichtbarerSchalter();
-    s.click();
-    if (art === 'fehler' || art === 'erfolg') setTimeout(() => s.click(), art === 'fehler' ? 90 : 60);
+    schalterKlick();
+    if (art === 'fehler') setTimeout(schalterKlick, 110);
   } catch { /* egal */ }
 }
 

@@ -1069,7 +1069,7 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 @media (prefers-reduced-motion: reduce) { .emoji-wahl__emoji, .emoji-wahl__emoji:hover { transition: none; transform: none; } }
 
 /* Unsichtbarer Schalter für das spürbare Feedback auf iPhones (siehe haptik() in util.js) */
-.haptik-schalter { position: fixed; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; clip-path: inset(50%); }
+.haptik-schalter { display: none; }
 
 /* Doppeltippen auf eine Nachricht = Standardreaktion: kein Zoomen beim Doppeltippen */
 .blase--aktiv:not(.blase--wischbar), .antwort--aktiv { touch-action: manipulation; }
