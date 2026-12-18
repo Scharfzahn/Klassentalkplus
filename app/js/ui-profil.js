@@ -228,7 +228,13 @@ export function namensschildAbschnitt() {
     }
   };
 
-  const zumShop = el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { haptik('tipp'); shopOeffnen(); } }, [icon('laden'), 'Zum Shop']);
+  const zumShop = el('button', { class: 'btn btn--voll', type: 'button', onclick: (e) => {
+    haptik('tipp');
+    // Konto-Blatt schließen (Klick auf den Schleier) und den Shop öffnen
+    const schleier = e.currentTarget.closest('.schleier');
+    schleier?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    shopOeffnen();
+  } }, [icon('laden'), 'Zum Shop']);
 
   // Eigenes Bild hochladen (ab 50 Aura, Migration 0028)
   const datei = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/webm', hidden: true });

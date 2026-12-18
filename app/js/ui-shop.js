@@ -1,143 +1,185 @@
-// Shop (Migration 0030/0031): eigene Vollbild-Seite wie bei Discord – Kategorien (Handy: Reiter oben, breit: Leiste links),
-// große Karten mit Vorschau des Schilds hinter dem eigenen Namen, Kaufen mit Aura. Admins stellen Schilder ein und nehmen sie heraus.
+// Shop (Migration 0030/0031): eigene Vollbild-Seite im Stil des Discord-Shops. Startseite: je Kategorie ein Banner (Pfeil → ganze
+// Kategorie) und eine Reihe Karten zum Wischen. Die Vorschau ist eine echte Zeile wie in der Mitgliederliste (Profilbild, Name, Status,
+// Schild dahinter). Antippen öffnet die Details mit Kaufen/Tragen. Admins stellen über „+“ ein und nehmen in den Details heraus.
 // Die Datenbank prüft alles (shop_kaufen: genug Aura, nicht doppelt; Anlegen/Löschen nur Admins).
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { avatarKnoten } from './avatar.js';
 import * as chat from './chat.js';
 import { icon } from './icons.js';
 import { schildAusPfad } from './namensschild.js';
+import { tagPille } from './tag.js';
 import { bestaetigen, blatt } from './ui.js';
+import { nameFarbe } from './ui-profil-ansicht.js';
+import { avatarMitStatus, statusUntertitel } from './ui-status.js';
 import { el, haptik, leeren, toast } from './util.js';
 
 const ALLE = '__alle';
+const MEINE = '__meine';
 const katVon = (a) => a.kategorie || 'Allgemein';
 let offen = null;
+
+/** Eine Zeile wie in der Mitgliederliste, mit dem Schild dahinter (dekorativ). */
+export function mitgliedVorschau(pfad) {
+  const ich = chat.ich();
+  const f = nameFarbe(ich?.id);
+  const sub = ich ? statusUntertitel(ich.id) : { knoten: [] };
+  return el('div', { class: 'shop-zeile', 'aria-hidden': 'true' }, [
+    el('div', { class: 'mitglied__knopf mitglied__knopf--schild', 'data-schild': 'shop' }, [
+      schildAusPfad(pfad, 'shop'),
+      ich ? avatarMitStatus(ich.id, ich.display_name, '') : null,
+      el('span', { class: 'mitglied__text' }, [
+        el('span', { class: 'name-zeile' }, [
+          el('strong', { class: `profil-name ${f.klasse}`.trim(), style: f.style, text: ich?.display_name ?? 'Du' }),
+          ich ? tagPille(ich, { klein: true }) : null,
+        ].filter(Boolean)),
+        el('small', {}, sub.knoten),
+      ]),
+    ].filter(Boolean)),
+  ]);
+}
 
 export function shopOeffnen() {
   if (offen) return;
   const vorher = document.activeElement;
-  let kat = ALLE;
+  let ansicht = ALLE;
   let beschaeftigt = false;
 
-  const auraPille = el('span', { class: 'shopseite__aura', 'aria-live': 'polite' });
-  const reiter = el('nav', { class: 'shopseite__kats', role: 'tablist', 'aria-label': 'Kategorien' });
-  const titel = el('h2', { class: 'shopseite__titel' });
-  const unter = el('p', { class: 'shopseite__unter' });
-  const gitter = el('div', { class: 'shopseite__gitter', role: 'list' });
-  const neuKnopf = chat.istAdmin() ? el('button', { class: 'btn btn--primaer', type: 'button', onclick: () => { haptik('tipp'); neuesSchild(); } }, [icon('plus'), 'Neues Schild']) : null;
+  const auraChip = el('span', { class: 'shop2__aura', 'aria-live': 'polite' });
+  const reiter = el('nav', { class: 'shop2__reiter', role: 'tablist', 'aria-label': 'Kategorien' });
+  const inhalt = el('main', { class: 'shop2__inhalt' });
 
   const tu = async (fn, ok) => {
-    if (beschaeftigt) return;
+    if (beschaeftigt) return false;
     beschaeftigt = true;
-    try { await fn(); haptik('erfolg'); if (ok) toast(ok, 'ok'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+    let geklappt = true;
+    try { await fn(); haptik('erfolg'); if (ok) toast(ok, 'ok'); } catch (e) { geklappt = false; haptik('fehler'); toast(e.message, 'fehler'); }
     beschaeftigt = false;
     zeichne();
+    return geklappt;
   };
+  const zustand = (a) => (chat.ich()?.namensschild_artikel === a.id ? 'an' : chat.shop.gekauft.has(a.id) ? 'gekauft' : 'neu');
 
-  const karte = (a, i) => {
-    const gekauft = chat.shop.gekauft.has(a.id);
-    const traegt = chat.ich()?.namensschild_artikel === a.id;
+  // ---- Details (Blatt): große Vorschau, Kaufen / Tragen / Ablegen, Admin: herausnehmen
+  function details(a) {
+    haptik('tipp');
+    let zu = null;
     const aura = chat.auraVon(chat.state.meId);
-    const ich = chat.ich();
-    const knopf = traegt
-      ? el('button', { class: 'shop-karte__knopf shop-karte__knopf--an', type: 'button', onclick: () => { haptik('tipp'); tu(() => chat.shopSchildTragen(null), 'Schild abgelegt.'); } }, [icon('haken'), 'Trägst du'])
-      : gekauft
-        ? el('button', { class: 'shop-karte__knopf', type: 'button', onclick: () => { haptik('tipp'); tu(() => chat.shopSchildTragen(a.id), 'Schild angelegt.'); } }, ['Tragen'])
+    const z = zustand(a);
+    const knopf = z === 'an'
+      ? el('button', { class: 'btn btn--voll', type: 'button', onclick: async () => { if (await tu(() => chat.shopSchildTragen(null), 'Schild abgelegt.')) zu?.(); } }, ['Ablegen'])
+      : z === 'gekauft'
+        ? el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: async () => { if (await tu(() => chat.shopSchildTragen(a.id), 'Schild angelegt.')) zu?.(); } }, ['Tragen'])
         : el('button', {
-          class: `shop-karte__knopf shop-karte__knopf--kaufen${aura < a.preis ? ' shop-karte__knopf--zu-teuer' : ''}`, type: 'button',
-          'aria-label': `Für ${a.preis} Aura kaufen`,
+          class: 'btn btn--primaer btn--voll', type: 'button',
           onclick: () => {
             if (aura < a.preis) { haptik('fehler'); toast(`Dafür brauchst du ${a.preis} Aura (du hast ${aura}).`, 'fehler'); return; }
-            haptik('tipp');
+            zu?.();
             bestaetigen(`„${a.name}“ kaufen?`, `Kostet ${a.preis} Aura. Danach hast du noch ${aura - a.preis}.`, 'Kaufen',
               () => tu(async () => { await chat.shopKaufen(a.id); await chat.shopSchildTragen(a.id); }, 'Gekauft und angelegt!'), false);
           },
-        }, [icon('funke'), String(a.preis)]);
-    const k = el('article', { class: `shop-karte${traegt ? ' shop-karte--an' : ''}`, role: 'listitem', 'aria-label': `${a.name}, ${traegt ? 'trägst du' : gekauft ? 'gekauft' : `${a.preis} Aura`}` }, [
-      el('div', { class: 'shop-karte__vorschau' }, [
-        schildAusPfad(a.pfad, 'shop'),
-        el('div', { class: 'shop-karte__probe', 'aria-hidden': 'true' }, [
-          ich ? avatarKnoten(ich.id, ich.display_name, { klasse: 'avatar--klein' }) : null,
-          el('span', { class: 'shop-karte__name' }, [ich?.display_name ?? 'Du']),
-        ].filter(Boolean)),
-        gekauft && !traegt ? el('span', { class: 'shop-karte__marke' }, ['Gekauft']) : null,
-      ].filter(Boolean)),
-      el('div', { class: 'shop-karte__fuss' }, [
-        el('div', { class: 'shop-karte__text' }, [el('strong', { text: a.name }), el('small', { text: a.beschreibung || katVon(a) })]),
-        knopf,
-      ]),
-      chat.istAdmin() ? el('button', {
-        class: 'shop-karte__weg', type: 'button', 'aria-label': `${a.name} aus dem Shop nehmen`, title: 'Aus dem Shop nehmen',
-        onclick: () => bestaetigen('Aus dem Shop nehmen?', 'Wer es gekauft hat, verliert es. Aura gibt es nicht zurück.', 'Entfernen', () => tu(() => chat.shopArtikelLoeschen(a.id), 'Entfernt.')),
-      }, [icon('loeschen')]) : null,
-    ].filter(Boolean));
-    k.style.setProperty('--i', String(Math.min(i, 12)));
-    return k;
-  };
-
-  function zeichne() {
-    auraPille.replaceChildren(icon('funke'), `${chat.auraVon(chat.state.meId)} Aura`);
-    const kats = [...new Set(chat.shop.artikel.map(katVon))].sort((x, y) => x.localeCompare(y, 'de'));
-    if (kat !== ALLE && !kats.includes(kat)) kat = ALLE;
-    leeren(reiter);
-    const gekaufteZahl = chat.shop.artikel.filter((a) => chat.shop.gekauft.has(a.id)).length;
-    for (const [wert, text, zahl] of [[ALLE, 'Alles', chat.shop.artikel.length], ...kats.map((k) => [k, k, chat.shop.artikel.filter((a) => katVon(a) === k).length]), ...(gekaufteZahl ? [['__meine', 'Meine Schilder', gekaufteZahl]] : [])]) {
-      reiter.append(el('button', {
-        class: 'shopseite__kat', type: 'button', role: 'tab', 'aria-selected': String(kat === wert),
-        onclick: () => { if (kat === wert) return; haptik('tipp'); kat = wert; zeichne(); gitter.scrollIntoView?.({ block: 'nearest' }); },
-      }, [el('span', { text }), el('small', { text: String(zahl) })]));
-    }
-    const liste = kat === ALLE ? chat.shop.artikel : kat === '__meine' ? chat.shop.artikel.filter((a) => chat.shop.gekauft.has(a.id)) : chat.shop.artikel.filter((a) => katVon(a) === kat);
-    titel.textContent = kat === ALLE ? 'Namensschilder' : kat === '__meine' ? 'Meine Schilder' : kat;
-    unter.textContent = kat === ALLE ? 'Ein animierter Hintergrund hinter deinem Namen – bezahlt wird mit Aura.' : `${liste.length} ${liste.length === 1 ? 'Schild' : 'Schilder'}`;
-    leeren(gitter);
-    if (!chat.shop.da) { gitter.append(el('p', { class: 'leer-hinweis', text: 'Der Shop ist noch nicht freigeschaltet (Migration 0030 fehlt).' })); return; }
-    if (!liste.length) { gitter.append(el('p', { class: 'leer-hinweis', text: chat.istAdmin() ? 'Noch leer – oben „Neues Schild“ antippen.' : 'Noch leer – bald gibt es hier Namensschilder.' })); return; }
-    liste.forEach((a, i) => gitter.append(karte(a, i)));
+        }, [`Für ${a.preis} Aura kaufen`]);
+    zu = blatt([
+      el('div', { class: 'shop2__detail-vorschau' }, [mitgliedVorschau(a.pfad)]),
+      el('h2', { text: a.name }),
+      el('p', { text: a.beschreibung || katVon(a) }),
+      el('p', { class: 'shop2__preis' }, z === 'neu' ? [icon('funke'), `${a.preis} Aura`] : [icon('haken'), z === 'an' ? 'Trägst du gerade' : 'Gekauft']),
+      knopf,
+      chat.istAdmin() ? el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', onclick: () => {
+        zu?.();
+        bestaetigen('Aus dem Shop nehmen?', 'Wer es gekauft hat, verliert es. Aura gibt es nicht zurück.', 'Entfernen', () => tu(() => chat.shopArtikelLoeschen(a.id), 'Entfernt.'));
+      } }, [icon('loeschen'), 'Aus dem Shop nehmen']) : null,
+    ].filter(Boolean), { klasse: 'blatt--shop-detail' });
   }
 
-  // Admins: neues Schild einstellen (Blatt über der Seite)
+  const karte = (a) => {
+    const z = zustand(a);
+    return el('button', {
+      class: `shop2-karte${z === 'an' ? ' shop2-karte--an' : ''}`, type: 'button', role: 'listitem',
+      'aria-label': `${a.name}, ${z === 'an' ? 'trägst du' : z === 'gekauft' ? 'gekauft' : `${a.preis} Aura`}`,
+      onclick: () => details(a),
+    }, [
+      el('span', { class: 'shop2-karte__bild' }, [mitgliedVorschau(a.pfad)]),
+      el('span', { class: 'shop2-karte__name', text: a.name }),
+      el('span', { class: 'shop2-karte__preis' }, z === 'neu' ? [icon('funke'), String(a.preis)]
+        : [el('span', { class: 'shop2-karte__marke', text: z === 'an' ? 'Trägst du' : 'Gekauft' })]),
+    ]);
+  };
+
+  // Banner einer Kategorie: Hintergrund = Schild des neuesten Artikels, darüber der Name groß; Pfeil öffnet die Kategorie
+  const banner = (kat, artikel) => el('button', {
+    class: 'shop2-banner', type: 'button', 'aria-label': `${kat}, alle ${artikel.length} anzeigen`,
+    onclick: () => { haptik('tipp'); ansicht = kat; zeichne(); inhalt.scrollTop = 0; },
+  }, [
+    schildAusPfad(artikel[0].pfad, 'banner'),
+    el('span', { class: 'shop2-banner__name', text: kat }),
+    el('span', { class: 'shop2-banner__pfeil', 'aria-hidden': 'true' }, [icon('weiter')]),
+  ]);
+
+  function zeichne() {
+    auraChip.replaceChildren(icon('funke'), String(chat.auraVon(chat.state.meId)));
+    const alle = chat.shop.artikel;
+    const kats = [...new Set(alle.map(katVon))].sort((x, y) => x.localeCompare(y, 'de'));
+    const meine = alle.filter((a) => chat.shop.gekauft.has(a.id));
+    if (![ALLE, MEINE, ...kats].includes(ansicht) || (ansicht === MEINE && !meine.length)) ansicht = ALLE;
+    leeren(reiter);
+    for (const [wert, text] of [[ALLE, 'Startseite'], ...kats.map((k) => [k, k]), ...(meine.length ? [[MEINE, 'Meine Schilder']] : [])]) {
+      reiter.append(el('button', {
+        class: 'shop2__tab', type: 'button', role: 'tab', 'aria-selected': String(ansicht === wert), text,
+        onclick: () => { if (ansicht === wert) return; haptik('tipp'); ansicht = wert; zeichne(); inhalt.scrollTop = 0; },
+      }));
+    }
+    leeren(inhalt);
+    if (!chat.shop.da) { inhalt.append(el('p', { class: 'leer-hinweis', text: 'Der Shop ist noch nicht freigeschaltet (Migration 0030 fehlt).' })); return; }
+    if (!alle.length) { inhalt.append(el('p', { class: 'leer-hinweis', text: chat.istAdmin() ? 'Noch leer – oben auf „+“ tippen.' : 'Noch leer – bald gibt es hier Namensschilder.' })); return; }
+    if (ansicht === ALLE) {
+      for (const k of kats) {
+        const liste = alle.filter((a) => katVon(a) === k);
+        inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': k }, [
+          banner(k, liste),
+          el('div', { class: 'shop2__reihe', role: 'list' }, liste.map(karte)),
+        ]));
+      }
+    } else {
+      const liste = ansicht === MEINE ? meine : alle.filter((a) => katVon(a) === ansicht);
+      inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': ansicht === MEINE ? 'Meine Schilder' : ansicht }, [
+        el('h2', { class: 'shop2__ueberschrift', text: ansicht === MEINE ? 'Meine Schilder' : ansicht }),
+        el('div', { class: 'shop2__gitter', role: 'list' }, liste.map(karte)),
+      ]));
+    }
+  }
+
+  // Admins: neues Schild einstellen
   function neuesSchild() {
+    haptik('tipp');
     const kats = [...new Set(chat.shop.artikel.map(katVon))];
-    const liste = el('datalist', { id: 'shop-kategorien' }, kats.map((k) => el('option', { value: k })));
+    const vorschlag = el('datalist', { id: 'shop-kategorien' }, kats.map((k) => el('option', { value: k })));
     const datei = el('input', { class: 'feld', type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/webm', 'aria-label': 'Datei (Bild, GIF oder WebM)' });
     const name = el('input', { class: 'feld', type: 'text', maxlength: '40', placeholder: 'Name', 'aria-label': 'Name' });
     const text = el('input', { class: 'feld', type: 'text', maxlength: '120', placeholder: 'Beschreibung (optional)', 'aria-label': 'Beschreibung' });
-    const kategorie = el('input', { class: 'feld', type: 'text', maxlength: '30', placeholder: 'Kategorie (z. B. Filme, Länder)', 'aria-label': 'Kategorie', list: 'shop-kategorien', value: kat !== ALLE && kat !== '__meine' ? kat : '' });
+    const kategorie = el('input', { class: 'feld', type: 'text', maxlength: '30', placeholder: 'Kategorie (z. B. Filme, Länder)', 'aria-label': 'Kategorie', list: 'shop-kategorien', value: ansicht !== ALLE && ansicht !== MEINE ? ansicht : '' });
     const preis = el('input', { class: 'feld', type: 'number', min: '0', max: '100000', step: '1', placeholder: 'Preis in Aura', 'aria-label': 'Preis in Aura', inputmode: 'numeric' });
     let zu = null;
     const los = el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: async () => {
-      if (beschaeftigt) return;
-      beschaeftigt = true; los.disabled = true;
-      try {
-        await chat.shopArtikelAnlegen({ name: name.value, beschreibung: text.value, preis: Number(preis.value), datei: datei.files?.[0], kategorie: kategorie.value });
-        haptik('erfolg'); toast('Im Shop!', 'ok');
-        if (kategorie.value.trim()) kat = kategorie.value.trim();
-        beschaeftigt = false;
-        zu?.();
-      } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); beschaeftigt = false; los.disabled = false; }
-      zeichne();
+      los.disabled = true;
+      const ok = await tu(() => chat.shopArtikelAnlegen({ name: name.value, beschreibung: text.value, preis: Number(preis.value), datei: datei.files?.[0], kategorie: kategorie.value }), 'Im Shop!');
+      los.disabled = false;
+      if (ok) zu?.();
     } }, [icon('plus'), 'In den Shop stellen']);
     zu = blatt([
       el('h2', { text: 'Neues Schild' }),
       el('p', { class: 'verw-hilfe', text: 'Breites Bild oder Video (z. B. 448 × 84), PNG, JPEG, WebP, GIF oder WebM, höchstens 3 MB.' }),
-      datei, name, text, kategorie, liste, preis, los,
-    ], { klasse: 'blatt--shop-neu' });
+      datei, name, text, kategorie, vorschlag, preis, los,
+    ]);
   }
 
-  const seite = el('div', { class: 'shopseite', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Shop' }, [
-    el('header', { class: 'shopseite__kopf' }, [
-      el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Shop schließen', onclick: () => schliessen() }, [icon('zurueck')]),
-      el('h1', { class: 'shopseite__name' }, [icon('laden'), 'Shop']),
-      auraPille,
-    ]),
-    el('div', { class: 'shopseite__koerper' }, [
-      el('aside', { class: 'shopseite__seite' }, [reiter]),
-      el('main', { class: 'shopseite__haupt' }, [
-        el('section', { class: 'shopseite__banner' }, [el('div', {}, [titel, unter]), neuKnopf].filter(Boolean)),
-        gitter,
-      ]),
-    ]),
+  const seite = el('div', { class: 'shop2', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Shop' }, [
+    el('header', { class: 'shop2__kopf' }, [
+      el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Shop schließen', onclick: () => schliessen() }, [icon('schliessen')]),
+      el('h1', { class: 'shop2__titel' }, [icon('laden'), 'Shop']),
+      auraChip,
+      chat.istAdmin() ? el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Neues Schild', title: 'Neues Schild', onclick: neuesSchild }, [icon('plus')]) : null,
+    ].filter(Boolean)),
+    reiter,
+    inhalt,
   ]);
 
   const esc = (e) => { if (e.key === 'Escape' && !document.querySelector('.schleier:not(.schleier--zu)')) schliessen(); };
@@ -148,7 +190,7 @@ export function shopOeffnen() {
     abo();
     document.removeEventListener('keydown', esc);
     removeEventListener('hashchange', schliessen);
-    seite.classList.add('shopseite--zu');
+    seite.classList.add('shop2--zu');
     setTimeout(() => seite.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200);
     vorher?.focus?.();
   }
