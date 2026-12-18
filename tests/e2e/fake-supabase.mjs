@@ -16,6 +16,8 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
   const b = {
     ich, leute, kanaele, nachrichten, aufrufe: { login: null, verify: null, markRead: [], geloescht: [], eingefuegt: [], kanal: [], rollen: [], stumm: [], profil: [], track: [], leser: [], upload: [], entfernt: [], signiert: [], avatarUpload: [], avatarEntfernt: [], stickerUpload: [], stickerEntfernt: [], badge: [] },
     badges: [],            // Tabelle badges (Migration 0012); leer = Migration noch nicht eingespielt → die App läuft ohne Badges
+    shop: [],              // Tabelle shop_artikel: { id, name, beschreibung, preis, pfad, aktiv, created_at }
+    kaeufe: [],            // Tabelle shop_kaeufe: { user_id, artikel_id, preis }
     reaktionen: [],        // Tabelle message_reactions: { message_id, user_id, emoji, created_at }
     auraKorrektur: {},     // Tabelle aura_korrektur (Migration 0024): Personen-ID → delta
     aura: [],              // Tabelle aura_gifts (Migrationen 0016/0017): { giver_id, receiver_id, message_id, thanks_id? }
@@ -374,7 +376,7 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
       if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
       // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
-      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'tag', 'tag_symbol', 'tag_farbe'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'namensschild_artikel', 'tag', 'tag_symbol', 'tag_farbe'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
       // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
       if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
       if (typeof aenderung.bio === 'string' && aenderung.bio.length > 600) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });
@@ -578,6 +580,20 @@ export async function installieren(ctx, sbHost, b) {
       if (pin) b.pins.push({ message_id: msg, channel_id: m.channel_id, pinned_at: new Date().toISOString() });
       b.push('pins', 'INSERT', { message_id: msg });
       return json(200, null);
+    }
+    // Shop (Migration 0030)
+    if (u.pathname === '/rest/v1/shop_artikel' && req.method() === 'GET') return antwort(b.shop.map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/shop_kaeufe' && req.method() === 'GET') return antwort(filtern(b.kaeufe, u.searchParams).map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/rpc/shop_kaufen') {
+      const { artikel } = req.postDataJSON();
+      const a = b.shop.find((x) => x.id === artikel && x.aktiv);
+      if (!a) return json(404, { code: 'P0002', message: 'Dieses Schild gibt es nicht (mehr).' });
+      if (b.kaeufe.some((k) => k.user_id === b.ich.id && k.artikel_id === artikel)) return json(409, { code: '23505', message: 'Hast du schon gekauft.' });
+      const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));
+      if (summe < a.preis) return json(403, { code: '42501', message: `Dafür brauchst du ${a.preis} Aura.` });
+      b.kaeufe.push({ user_id: b.ich.id, artikel_id: artikel, preis: a.preis });
+      b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) - a.preis;
+      return json(200, summe - a.preis);
     }
     if (u.pathname === '/rest/v1/rpc/tag_entfernen') {
       const { ziel } = req.postDataJSON();

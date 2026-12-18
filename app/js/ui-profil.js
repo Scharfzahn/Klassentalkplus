@@ -5,7 +5,8 @@ import * as aktivitaet from './aktivitaet.js';
 import { avatarEntfernen, avatarKnoten, avatarSpeichern, bildVorbereiten } from './avatar.js';
 import * as chat from './chat.js';
 import { icon } from './icons.js';
-import { EIGEN, SCHILDER, schildHintergrund } from './namensschild.js';
+import { EIGEN, schildAusPfad, schildFuer, schildVon } from './namensschild.js';
+import { shopOeffnen } from './ui-shop.js';
 import { tagPille } from './tag.js';
 import * as status from './status.js';
 import { avatarMitStatus, statusPunkt, statusUntertitel } from './ui-status.js';
@@ -25,8 +26,8 @@ export function nutzerLeiste({ beiOeffnen }) {
     if (!ich) return;
     const sub = statusUntertitel(ich.id);
     // wie bei Discord: mein Namensschild auch unten in meiner Leiste. Gleiches Schild → den laufenden Knoten behalten (Video startet nicht neu)
-    const schluessel = `${ich.namensschild}|${ich.namensschild_bild}`;
-    if (schluessel !== letztesSchild) { letztesSchild = schluessel; schildKnoten = schildHintergrund(ich.namensschild, ich.namensschild_bild); }
+    const schluessel = schildVon(ich)?.key ?? null;
+    if (schluessel !== letztesSchild) { letztesSchild = schluessel; schildKnoten = schildFuer(ich); }
     const schild = schildKnoten;
     knopf.classList.toggle('nutzer--schild', !!schild);
     append(leeren(knopf), [ // append aus util.js überspringt null (das native append würde „null“ als Text einfügen)
@@ -40,7 +41,7 @@ export function nutzerLeiste({ beiOeffnen }) {
     ]);
   };
   zeichne();
-  const abos = [status.beobachten(zeichne), chat.beobachten((art) => { if (art === 'leute') zeichne(); })];
+  const abos = [status.beobachten(zeichne), chat.beobachten((art) => { if (art === 'leute' || art === 'shop') zeichne(); })];
   return { knoten: knopf, ende: () => abos.forEach((f) => f()) };
 }
 
@@ -186,8 +187,8 @@ export function aktivitaetAbschnitt() {
   return { knoten, ende: abo };
 }
 
-// ---------------------------------------------------------------- Namensschild (Migration 0026)
-/** Auswahl des Namensschilds: Vorschau je Schild, gesperrt unter der Aura-Schwelle. Gibt { knoten, ende } zurück. */
+// ---------------------------------------------------------------- Namensschild (Shop 0030, eigenes Bild 0028)
+/** Auswahl des Namensschilds: Kein Schild, gekaufte Shop-Schilder, eigenes Bild. Gibt { knoten, ende } zurück. */
 export function namensschildAbschnitt() {
   const wahl = el('div', { class: 'schild-wahl', role: 'radiogroup', 'aria-label': 'Namensschild' });
   const hilfe = el('p', { class: 'verw-hilfe' });
@@ -195,36 +196,40 @@ export function namensschildAbschnitt() {
   const zeichne = () => {
     const ich = chat.ich();
     const aura = chat.auraVon(chat.state.meId);
-    const aktuell = ich?.namensschild ?? null;
-    hilfe.textContent = `Ein animierter Hintergrund hinter deinem Namen in der Mitgliederliste. Freigeschaltet über Aura – du hast ${aura}.`;
+    const aktuell = schildVon(ich)?.key ?? null;
+    hilfe.textContent = `Ein animierter Hintergrund hinter deinem Namen. Schilder gibt es im Shop – du hast ${aura} Aura.`;
+    const optionen = [{ key: null, name: 'Kein Schild', text: 'Schlichte Zeile', tu: async () => { await chat.shopSchildTragen(null); if (ich?.namensschild) await chat.namensschildSetzen(null); } }];
+    for (const a of chat.shop.artikel) {
+      if (!chat.shop.gekauft.has(a.id)) continue;
+      optionen.push({ key: `shop:${a.id}`, name: a.name, text: a.beschreibung || 'Aus dem Shop', pfad: a.pfad, tu: () => chat.shopSchildTragen(a.id) });
+    }
+    if (ich?.namensschild_bild) {
+      optionen.push({ key: `eigen:${ich.namensschild_bild}`, name: EIGEN.name, text: 'Selbst hochgeladen', pfad: ich.namensschild_bild,
+        tu: async () => { if (ich.namensschild_artikel) await chat.shopSchildTragen(null); await chat.namensschildSetzen('eigen'); } });
+    }
     leeren(wahl);
-    const eigenBild = ich?.namensschild_bild ?? null;
-    const liste = [{ key: null, name: 'Kein Schild', text: 'Schlichte Zeile', schwelle: 0 }, ...SCHILDER];
-    if (eigenBild) liste.push(EIGEN); // schon hochgeladen: wählbar wie die anderen
-    for (const s of liste) {
-      const frei = aura >= s.schwelle;
-      const an = aktuell === s.key;
+    for (const o of optionen) {
+      const an = aktuell === o.key;
       wahl.append(el('button', {
-        class: 'schild-wahl__knopf', type: 'button', role: 'radio', 'aria-checked': String(an), 'aria-disabled': frei ? null : 'true',
-        'data-schild': s.key ?? 'keins',
-        'aria-label': `${s.name}${frei ? '' : `, gesperrt, ab ${s.schwelle} Aura`}`,
+        class: 'schild-wahl__knopf', type: 'button', role: 'radio', 'aria-checked': String(an), 'aria-label': o.name,
         onclick: async () => {
           if (beschaeftigt || an) return;
-          if (!frei) { haptik('fehler'); toast(`Dafür brauchst du ${s.schwelle} Aura (du hast ${aura}).`, 'fehler'); return; }
           beschaeftigt = true;
           haptik('tipp');
-          try { await chat.namensschildSetzen(s.key); haptik('erfolg'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+          try { await o.tu(); haptik('erfolg'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
           beschaeftigt = false;
           zeichne();
         },
       }, [
-        schildHintergrund(s.key, eigenBild),
-        el('span', { class: 'schild-wahl__text' }, [el('strong', { text: s.name }), el('small', { text: s.text })]),
-        !frei ? el('span', { class: 'schild-wahl__schloss' }, [icon('schloss'), `${s.schwelle} Aura`])
-          : an && el('span', { class: 'schild-wahl__schloss' }, [icon('haken')]),
-      ]));
+        o.pfad ? schildAusPfad(o.pfad) : null,
+        el('span', { class: 'schild-wahl__text' }, [el('strong', { text: o.name }), el('small', { text: o.text })]),
+        an && el('span', { class: 'schild-wahl__schloss' }, [icon('haken')]),
+      ].filter(Boolean)));
     }
   };
+
+  const zumShop = el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { haptik('tipp'); shopOeffnen(); } }, [icon('laden'), 'Zum Shop']);
+
   // Eigenes Bild hochladen (ab 50 Aura, Migration 0028)
   const datei = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/webm', hidden: true });
   const hochladen = el('button', { class: 'btn btn--voll', type: 'button', onclick: () => {
@@ -239,7 +244,7 @@ export function namensschildAbschnitt() {
     if (!f || beschaeftigt) return;
     beschaeftigt = true;
     hochladen.disabled = true;
-    try { await chat.eigenesSchildHochladen(f); haptik('erfolg'); toast('Namensschild gespeichert.', 'ok'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+    try { await chat.eigenesSchildHochladen(f); if (chat.ich()?.namensschild_artikel) await chat.shopSchildTragen(null); haptik('erfolg'); toast('Namensschild gespeichert.', 'ok'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
     beschaeftigt = false;
     hochladen.disabled = false;
     zeichne();
@@ -252,9 +257,9 @@ export function namensschildAbschnitt() {
       ? 'Breites Bild (z. B. 600 × 120), PNG, JPEG, WebP, animiertes GIF oder WebM-Video (ohne Ton), höchstens 3 MB. Alle Mitglieder sehen es – bitte nichts Unpassendes.'
       : `Ab ${EIGEN.schwelle} Aura kannst du ein eigenes Bild hochladen.`;
   };
-  const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'aura') { zeichne(); zeichneEigen(); } });
+  const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'aura' || art === 'shop') { zeichne(); zeichneEigen(); } });
   zeichne();
   zeichneEigen();
-  const knoten = el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Namensschild' }), hilfe, wahl, hochladen, eigenHilfe, datei]);
+  const knoten = el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Namensschild' }), hilfe, wahl, zumShop, hochladen, eigenHilfe, datei]);
   return { knoten, ende: abo };
 }

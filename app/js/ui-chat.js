@@ -19,6 +19,7 @@ import { badgeSymbole, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { anhangEingabe, anhangKnoten } from './ui-dateien.js';
 import { anhangText } from './dateien.js';
 import { reaktionsLeiste, reaktionsMenue, tippen } from './ui-reaktionen.js';
+import { shopOeffnen } from './ui-shop.js';
 import { tagPille } from './tag.js';
 import { angepinntBlatt, halten, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
 import { sprachOberflaeche } from './ui-sprachraum.js';
@@ -118,11 +119,16 @@ export function chatStarten(wurzel, { beiKonto }) {
     class: 'knopf-rund', type: 'button', 'aria-label': 'Verwaltung', hidden: true,
     onclick: () => { haptik('tipp'); verwaltungOeffnen(); },
   }, [icon('schild')]);
+  const shopKnopf = el('button', {
+    class: 'knopf-rund', type: 'button', 'aria-label': 'Shop', title: 'Shop',
+    onclick: () => { haptik('tipp'); shopOeffnen(); },
+  }, [icon('laden')]);
   const zeichneVerwaltungsknopf = () => { verwaltungKnopf.hidden = !chat.istModeration(); };
   const nutzer = nutzerLeiste({ beiOeffnen: beiKonto });
   const seite = el('aside', { class: 'seite' }, [
     el('header', { class: 'leiste' }, [
       el('h1', { class: 'leiste__titel', text: TITEL }),
+      shopKnopf,
       verwaltungKnopf,
     ]),
     bannerEl,

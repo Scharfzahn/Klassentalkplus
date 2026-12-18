@@ -15,9 +15,10 @@ const PERSON_NEU = `${PERSON_MITTE}, bio`; // Migration 0012: Bio
 const PERSON_SCHILD = `${PERSON_NEU}, namensschild`; // Migration 0026: Namensschild
 const PERSON_TAG = `${PERSON_SCHILD}, tag, tag_symbol, tag_farbe`; // Migration 0027: Tag neben dem Namen
 const PERSON_BILD = `${PERSON_TAG}, namensschild_bild`; // Migration 0028: eigenes Namensschild
+const PERSON_SHOP = `${PERSON_BILD}, namensschild_artikel`; // Migration 0030: Schild aus dem Shop
 // Neueste zuerst: fehlt eine Spalte (Migration noch nicht eingespielt, Fehler 42703), läuft die App mit der nächstälteren Auswahl weiter.
-const PERSON_STUFEN = [PERSON_BILD, PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
-let PERSON = PERSON_BILD;
+const PERSON_STUFEN = [PERSON_SHOP, PERSON_BILD, PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
+let PERSON = PERSON_SHOP;
 export const BIO_MAX = 600;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 export const BOT_NAME = 'Klasse8TBot';
@@ -235,7 +236,7 @@ export async function stummSchalten(id, bis) {
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;
-  await Promise.all([ladePersonen(), ladeKanaele(), ladeKategorien(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins(), ladeAura()]);
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeKategorien(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins(), ladeAura(), ladeShop()]);
   ladeErwaehnungen();
   echtzeitStarten();
 }
@@ -1064,6 +1065,64 @@ export async function eigenesSchildHochladen(datei) {
   if (alt) speicher.remove([alt]).catch(() => {});
   const m = ich();
   if (m) { state.leute.set(m.id, { ...m, namensschild: 'eigen', namensschild_bild: pfad }); melden('leute'); }
+}
+
+// ---- Shop (Migration 0030): Admins stellen Namensschilder ein, Mitglieder kaufen mit Aura
+export const shop = { da: false, artikel: [], gekauft: new Set() };
+export async function ladeShop() {
+  const [a, k] = await Promise.all([
+    sb.from('shop_artikel').select('id, name, beschreibung, preis, pfad, aktiv, created_at').order('created_at', { ascending: false }),
+    sb.from('shop_kaeufe').select('artikel_id').eq('user_id', state.meId),
+  ]);
+  shop.da = !a.error;
+  shop.artikel = a.data ?? [];
+  shop.gekauft = new Set((k.data ?? []).map((x) => x.artikel_id));
+  melden('shop');
+}
+export const shopArtikel = (id) => shop.artikel.find((a) => a.id === id) ?? null;
+
+export async function shopKaufen(id) {
+  const { data, error } = await sb.rpc('shop_kaufen', { artikel: id });
+  if (error) throw new Error(/Aura|gekauft|gibt es nicht/.test(error.message ?? '') ? error.message : 'Kaufen hat nicht geklappt.');
+  shop.gekauft.add(id);
+  if (typeof data === 'number') { state.aura.set(state.meId, data); melden('aura'); }
+  melden('shop');
+}
+
+/** Gekauftes Schild tragen (null = ablegen). Ein Shop-Schild ersetzt das bisherige Schild. */
+export async function shopSchildTragen(id) {
+  const felder = id ? { namensschild_artikel: id, namensschild: null } : { namensschild_artikel: null };
+  const { error } = await sb.from('profiles').update(felder).eq('id', state.meId);
+  if (error) throw new Error(/gekauft/.test(error.message ?? '') ? error.message : 'Speichern hat nicht geklappt.');
+  const m = ich();
+  if (m) { state.leute.set(m.id, { ...m, ...felder }); melden('leute'); }
+}
+
+/** Admin: neues Schild in den Shop stellen (Datei landet in namensschilder/shop/). */
+export async function shopArtikelAnlegen({ name, beschreibung, preis, datei }) {
+  const endung = SCHILD_TYPEN[datei?.type];
+  if (!endung) throw new Error('Bitte ein PNG, JPEG, WebP, GIF oder WebM wählen.');
+  if (datei.size > SCHILD_BILD_MAX) throw new Error('Die Datei ist zu groß (höchstens 3 MB).');
+  if (!name?.trim()) throw new Error('Bitte einen Namen eingeben.');
+  if (!Number.isInteger(preis) || preis < 0 || preis > 100000) throw new Error('Der Preis muss zwischen 0 und 100000 Aura liegen.');
+  const speicher = sb.storage.from('namensschilder');
+  const pfad = `shop/${crypto.randomUUID()}.${endung}`;
+  const { error } = await speicher.upload(pfad, datei, { contentType: datei.type, cacheControl: '31536000', upsert: false });
+  if (error) throw new Error('Die Datei konnte nicht hochgeladen werden.');
+  const { error: e2 } = await sb.from('shop_artikel').insert({ name: name.trim(), beschreibung: beschreibung?.trim() || null, preis, pfad });
+  if (e2) { await speicher.remove([pfad]).catch(() => {}); throw new Error('Speichern hat nicht geklappt.'); }
+  await ladeShop();
+}
+
+/** Admin: Schild aus dem Shop nehmen (wer es trägt, verliert es; Aura gibt es nicht zurück). */
+export async function shopArtikelLoeschen(id) {
+  const a = shopArtikel(id);
+  const { error } = await sb.from('shop_artikel').delete().eq('id', id);
+  if (error) throw new Error('Löschen hat nicht geklappt.');
+  if (a) sb.storage.from('namensschilder').remove([a.pfad]).catch(() => {});
+  for (const p of state.leute.values()) if (p.namensschild_artikel === id) state.leute.set(p.id, { ...p, namensschild_artikel: null });
+  await ladeShop();
+  melden('leute');
 }
 
 /** Eigenen Tag setzen (Migration 0027): { tag, symbol, farbe }; tag = null legt ihn ab. Die Datenbank prüft die Form. */

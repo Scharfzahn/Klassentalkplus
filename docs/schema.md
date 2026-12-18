@@ -184,3 +184,9 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 
 ### Migration 0029 – Namensschild als WebM
 * `namensschild_bild` darf auch auf `.webm` enden; Bucket `namensschilder`: zusätzlich `video/webm`, Grenze 3 MB.
+
+### Migration 0030 – Shop
+* `shop_artikel` (Namensschilder im Shop: Name, Beschreibung, Preis in Aura, Datei `shop/<uuid>.<ext>` im Bucket `namensschilder`). Lesen: Mitglieder; anlegen/ändern/löschen: Admins.
+* `shop_kaeufe` (wer hat was gekauft). Schreiben nur über `shop_kaufen(artikel)`: prüft Aura, zieht den Preis über `aura_korrektur` ab.
+* `profiles.namensschild_artikel`: getragenes Shop-Schild, nur wenn gekauft (Trigger). Admins laden Shop-Dateien in den Ordner `shop/`.
+* Die eingebauten Schilder (usa/stadt/schild) zeigt die App nicht mehr an.

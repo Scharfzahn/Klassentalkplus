@@ -1082,3 +1082,18 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .std-reaktion__knopf:active { transform: scale(.92); }
 .doppel-plopp { position: fixed; z-index: 35; pointer-events: none; font-size: 3.2rem; line-height: 1; translate: -50% -50%; animation: doppel-plopp .7s var(--ease-spring) both; filter: drop-shadow(0 4px 10px rgb(0 0 0 / .3)); }
 @keyframes doppel-plopp { 0% { opacity: 0; scale: .3; } 35% { opacity: 1; scale: 1.15; } 70% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: .9; translate: -50% -110%; } }
+
+/* ---------- Shop (Namensschilder für Aura) ---------- */
+.shop__aura { font-weight: 600; color: var(--text) !important; }
+.shop__liste { display: flex; flex-direction: column; gap: 10px; }
+.shop-karte { position: relative; border-radius: 14px; overflow: hidden; background: var(--flaeche-2); border: 2px solid transparent; animation: aufsteigen .3s var(--ease) both; }
+.shop-karte--an { border-color: var(--primaer); }
+.shop-karte__vorschau { position: relative; height: 64px; display: flex; align-items: center; padding: 0 14px; background: var(--seite); overflow: hidden; }
+.shop-karte__vorschau .nschild { position: absolute; inset: 0; -webkit-mask-image: none; mask-image: none; }
+.shop-karte__name { position: relative; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / .8); }
+.shop-karte__fuss { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.shop-karte__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.shop-karte__text small { color: var(--text-2); }
+.shop-karte__weg { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; }
+.shop__neu { display: flex; flex-direction: column; gap: 8px; }
+.shop__neu h3 { margin: 0; font-size: 1rem; }

@@ -1,17 +1,12 @@
-// Namensschilder (Migration 0026, eigene Bilder/Videos 0028/0029): animierte Hintergründe hinter dem Namen.
-// Die Standard-Schilder sind kurze WebM-Videos (app/img/schilder), stumm und in Schleife. Die Aura-Schwellen entscheidet die Datenbank – die Werte hier sind nur zur Anzeige.
+// Namensschilder: animierte Hintergründe hinter dem Namen (Mitgliederliste, eigene Leiste).
+// Quellen: Schilder aus dem Shop (Migration 0030, Admins laden sie hoch) und ein eigenes Bild/Video ab 50 Aura (0028/0029).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { sb } from './auth.js';
+import * as chat from './chat.js';
 import { el, reduziert } from './util.js';
 
-export const SCHILDER = [
-  { key: 'usa', name: 'Sternenbanner', text: 'Wehende Flagge', schwelle: 10 },
-  { key: 'stadt', name: 'Unter dem Meer', text: 'Wasser, Fische und Blasen', schwelle: 25 },
-  { key: 'schild', name: 'Dunkler Lord', text: 'Schwarz mit rotem Glühen', schwelle: 50 },
-];
 export const EIGEN = { key: 'eigen', name: 'Eigenes Bild', text: 'Bild, GIF oder WebM-Video, bis 3 MB', schwelle: 50 };
-export const schildInfo = (key) => SCHILDER.find((s) => s.key === key) ?? (key === 'eigen' ? EIGEN : null);
-const bildUrl = (pfad) => sb.storage.from('namensschilder').getPublicUrl(pfad).data.publicUrl;
+export const schildUrl = (pfad) => sb.storage.from('namensschilder').getPublicUrl(pfad).data.publicUrl;
 
 // Videos, die das Gerät nicht von selbst starten ließ (z. B. iPhone im Stromsparmodus): beim nächsten Antippen nochmal versuchen
 const wartend = new Set();
@@ -28,18 +23,28 @@ function schildVideo(src) {
   v.tabIndex = -1;
   const los = () => { if (!reduziert()) v.play().catch(() => wartend.add(v)); };
   if (!reduziert()) { v.autoplay = true; v.setAttribute('autoplay', ''); }
-  // Schleife auch dort, wo loop allein nicht greift
-  v.addEventListener('ended', () => { v.currentTime = 0; los(); });
+  v.addEventListener('ended', () => { v.currentTime = 0; los(); }); // Schleife auch dort, wo loop allein nicht greift
   v.addEventListener('loadeddata', los, { once: true });
   v.src = src;
   return v;
 }
 
-/** Hintergrund-Knoten für ein Schild (dekorativ, aria-hidden) oder null. */
-export function schildHintergrund(key, bild = null) {
-  if (!schildInfo(key) || (key === 'eigen' && !bild)) return null;
-  const url = key === 'eigen' ? bildUrl(bild) : `img/schilder/${key}.webm`;
-  const medium = key !== 'eigen' || /\.webm$/.test(bild) ? schildVideo(url)
-    : el('img', { class: 'nschild__bild', src: url, alt: '', decoding: 'async', draggable: 'false' });
-  return el('span', { class: `nschild nschild--${key}`, 'aria-hidden': 'true' }, [medium]);
+/** Hintergrund-Knoten zu einer Datei im Bucket (dekorativ, aria-hidden). */
+export function schildAusPfad(pfad, klasse = 'eigen') {
+  if (!pfad) return null;
+  const url = schildUrl(pfad);
+  const medium = /\.webm$/.test(pfad) ? schildVideo(url) : el('img', { class: 'nschild__bild', src: url, alt: '', decoding: 'async', draggable: 'false' });
+  return el('span', { class: `nschild nschild--${klasse}`, 'aria-hidden': 'true' }, [medium]);
+}
+
+/** Was trägt diese Person? { key, pfad } oder null. Shop-Schild vor eigenem Bild. */
+export function schildVon(p) {
+  const a = p?.namensschild_artikel && chat.shopArtikel(p.namensschild_artikel);
+  if (a) return { key: `shop:${a.id}`, pfad: a.pfad, klasse: 'shop' };
+  if (p?.namensschild === 'eigen' && p.namensschild_bild) return { key: `eigen:${p.namensschild_bild}`, pfad: p.namensschild_bild, klasse: 'eigen' };
+  return null;
+}
+export function schildFuer(p) {
+  const s = schildVon(p);
+  return s ? schildAusPfad(s.pfad, s.klasse) : null;
 }
