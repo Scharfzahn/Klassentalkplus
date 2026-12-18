@@ -729,10 +729,12 @@ begin
 
   perform t.login(berta::uuid);
   perform t.eq('Empfängerin sieht ihre Geschenke', (select count(*) from public.aura_gifts), 2::bigint);
-  perform t.eq('Summen für alle abfragbar', (select n from public.aura_totals() where profile_id = berta::uuid), 2::bigint);
+  perform t.eq('Summen für alle abfragbar', (select n from public.aura_totals() where profile_id = berta::uuid)
+    - coalesce((select sum(menge) from public.aura_belohnungen where profile_id = berta::uuid), 0), 2::bigint); -- ohne Belohnungen (0033)
   perform t.login(mod::uuid);
   perform t.eq('Unbeteiligte sehen keine Geschenke', (select count(*) from public.aura_gifts), 0::bigint);
-  perform t.eq('… aber die Summe', (select n from public.aura_totals() where profile_id = berta::uuid), 2::bigint);
+  perform t.eq('… aber die Summe', (select n from public.aura_totals() where profile_id = berta::uuid)
+    - coalesce((select sum(menge) from public.aura_belohnungen where profile_id = berta::uuid), 0), 2::bigint); -- Moderation sieht die Belohnungen
 
   -- Tageslimit: höchstens 5 je Geber in 24 h
   perform t.root();
@@ -1064,6 +1066,29 @@ begin
   perform public.tag_entfernen(C);
   perform t.eq('Moderation entfernt den Tag', (select tag from public.profiles where id = C), null::text);
   perform t.eq('Symbol bleibt', (select tag_symbol from public.profiles where id = C), 'stern');
+  perform t.root();
+end $$;
+
+\echo == Aura-Belohnungen (Migration 0033)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+  vorher integer; r jsonb;
+begin
+  perform t.login(C);
+  vorher := private.aura_summe(C);
+  r := public.aura_taeglich();
+  perform t.eq('Täglicher Bonus +1', (r ->> 'menge')::integer, 1);
+  r := public.aura_taeglich();
+  perform t.eq('Am selben Tag nicht nochmal', (r ->> 'menge')::integer, 0);
+  perform t.eq('Summe +1', private.aura_summe(C), vorher + 1);
+  perform t.fails('Direkt eintragen verboten', format('insert into public.aura_belohnungen (profile_id, art, bezug, menge) values (%L, ''admin'', ''x'', 500)', C), 'permission denied');
+  perform t.fails('Mitglied schenkt keine Aura', format('select public.aura_schenken(%L, 5, ''Danke'')', C), 'Nur Admins');
+  perform t.login(A);
+  perform t.fails('Begründung nötig', format('select public.aura_schenken(%L, 5, '''')', C), 'Begründung');
+  perform t.eq('Admin schenkt 5', public.aura_schenken(C, 5, 'Klassensprecher'), vorher + 6);
+  perform public.aura_setzen(C, 3);
+  perform t.eq('Einstellen gilt trotz Belohnungen genau', private.aura_summe(C), 3);
   perform t.root();
 end $$;
 

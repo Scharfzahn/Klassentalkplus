@@ -833,6 +833,7 @@ export function chatStarten(wurzel, { beiKonto }) {
 
   // ---- Ereignisse aus der Datenschicht
   const ab = chat.beobachten(robust((art, d) => {
+    if (art === 'belohnung') { haptik('erfolg'); toast(`+${d.n} Aura · ${d.text}`, 'ok'); }
     if (art === 'leute') zeichneVerwaltungsknopf();
     if (art === 'leute') punkteAktualisieren(huelle);
     if (art === 'ungelesen' || art === 'leute') zeichneListe();

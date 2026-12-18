@@ -1160,3 +1160,5 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .shop2__banner-vorschau .nschild { z-index: 0; -webkit-mask-image: none; mask-image: none; }
 .shop2__banner-vorschau .nschild__bild { object-position: center; }
 .shop2__haken { display: flex; align-items: center; gap: 8px; }
+
+.verw-schenken { display: flex; flex-direction: column; gap: 8px; }

@@ -238,6 +238,7 @@ export async function start(meId) {
   state.meId = meId;
   await Promise.all([ladePersonen(), ladeKanaele(), ladeKategorien(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins(), ladeAura(), ladeShop()]);
   ladeErwaehnungen();
+  belohnungenAbholen().catch(() => {});
   echtzeitStarten();
 }
 
@@ -306,6 +307,40 @@ export async function auraSetzen(personId, wert) {
   }
   state.aura.set(personId, n);
   melden('aura');
+  ladeBadges().catch(() => {});
+}
+
+// ---- Aura-Belohnungen (Migration 0033): täglicher Bonus, Umfragen, Wer macht was, Geschenke von Admins.
+// Die Oberfläche zeigt sie als Hinweis (Ereignis 'belohnung' mit { n, text }).
+function belohnung(n, text) { if (n > 0) melden('belohnung', { n, text }); }
+async function auraNeu() { const vorher = auraVon(state.meId); await ladeAura(); ladeBadges().catch(() => {}); return auraVon(state.meId) - vorher; }
+
+/** Beim Start: täglichen Bonus abholen und neue Geschenke von Admins melden. Fehlt 0033, passiert nichts. */
+export async function belohnungenAbholen() {
+  const { data, error } = await sb.rpc('aura_taeglich');
+  if (!error && data && (data.menge > 0 || data.serie > 0)) {
+    await auraNeu();
+    belohnung(data.menge, 'Täglicher Bonus');
+    belohnung(data.serie, '7 Tage am Stück – Serien-Bonus');
+  }
+  const SCHLUESSEL = `kf_geschenke_${state.meId}`;
+  let seit = null;
+  try { seit = localStorage.getItem(SCHLUESSEL); } catch { /* egal */ }
+  const { data: neu, error: e2 } = await sb.from('aura_belohnungen').select('menge, grund, created_at').eq('profile_id', state.meId).eq('art', 'admin')
+    .gt('created_at', seit ?? new Date(Date.now() - 7 * 864e5).toISOString()).order('created_at');
+  if (e2) return;
+  try { localStorage.setItem(SCHLUESSEL, new Date().toISOString()); } catch { /* egal */ }
+  if (neu?.length) { await auraNeu(); for (const g of neu) belohnung(g.menge, `Geschenk: ${g.grund}`); }
+}
+
+/** Admins: Aura mit Begründung schenken (zählt zusätzlich, anders als „einstellen“). */
+export async function auraSchenken(personId, menge, grund) {
+  const n = Number(menge);
+  if (!Number.isInteger(n) || n < 1 || n > 1000) throw new Error('Zwischen 1 und 1000 Aura.');
+  if (!grund || grund.trim().length < 3) throw new Error('Bitte eine Begründung (mindestens 3 Zeichen).');
+  const { data, error } = await sb.rpc('aura_schenken', { ziel: personId, menge: n, grund: grund.trim().slice(0, 120) });
+  if (error) throw new Error(error.code === 'PGRST202' ? 'Aura schenken geht erst mit Migration 0033.' : /Admins|Begründung|Aura|Person/.test(error.message ?? '') ? error.message : 'Schenken hat nicht geklappt.');
+  if (typeof data === 'number') { state.aura.set(personId, data); melden('aura'); }
   ladeBadges().catch(() => {});
 }
 /** Trägt diese Nachricht einen Aura-Hinweis (Dankes-Nachricht oder per „Danke sagen“ gelobte Nachricht)? → { giver, receiver } oder null (nur für Beteiligte sichtbar). */
@@ -764,12 +799,14 @@ export async function aufgabeUmschalten(msg, option) {
   const r = await eventAufrufen({ aktion: 'set', id: msg.id, option, join: !jetzt });
   for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
   melden('stimmen');
+  if (r.aura > 0) { await auraNeu(); belohnung(r.aura, 'Fürs Eintragen bei „Wer macht was“'); }
 }
 /** Eintragliste (/event ohne Aufgaben): etwas eintragen bzw. den eigenen Eintrag wieder löschen. */
 export async function eintragHinzufuegen(msg, text) {
   const r = await eventAufrufen({ aktion: 'add', id: msg.id, text });
   for (const [id, st] of Object.entries(r.stand ?? {})) termine.set(id, st);
   melden('stimmen');
+  if (r.aura > 0) { await auraNeu(); belohnung(r.aura, 'Fürs Eintragen bei „Wer macht was“'); }
 }
 export async function eintragEntfernen(msg, eintragId) {
   const r = await eventAufrufen({ aktion: 'remove', id: msg.id, eintrag: eintragId });
@@ -860,6 +897,8 @@ export async function abstimmen(msg, option) {
   if (error) throw new Error('Abstimmen hat nicht geklappt.');
   if (neu === null) stimmen.delete(msg.id); else stimmen.set(msg.id, neu);
   melden('stimmen');
+  // Erste Stimme in einer Umfrage: +1 Aura (die Datenbank vergibt sie nur einmal je Umfrage)
+  if (neu !== null) auraNeu().then((n) => belohnung(n, 'Fürs Abstimmen')).catch(() => {});
 }
 
 // ---------------------------------------------------------------- Sticker

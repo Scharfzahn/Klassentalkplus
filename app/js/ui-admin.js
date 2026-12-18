@@ -162,6 +162,25 @@ export function verwaltungOeffnen({ person = null } = {}) {
         } }, [feld, speichern]),
         el('p', { class: 'verw-hilfe', text: 'Stellt die Summe direkt ein (z. B. als Startwert oder Korrektur). Ab 10 gibt es „Hilfsbereit“, ab 50 „Aura-Meister“.' }),
       ]));
+      // Belohnung: kommt zur Aura dazu, die Person sieht die Begründung beim nächsten Öffnen (Migration 0033)
+      const menge = el('input', { class: 'feld verw-aura__feld', type: 'number', inputmode: 'numeric', 'aria-label': 'Wie viel Aura schenken', min: 1, max: 1000, step: 1, value: '5' });
+      const grund = el('input', { class: 'feld', type: 'text', maxlength: '120', 'aria-label': 'Begründung', placeholder: 'Begründung (z. B. Klassensprecher, Wettbewerb gewonnen)' });
+      const schenken = el('button', { class: 'btn btn--primaer', type: 'submit', text: 'Schenken' });
+      teile.push(el('section', { class: 'verw-abschnitt' }, [
+        el('h4', { text: 'Aura schenken' }),
+        el('form', { class: 'verw-schenken', novalidate: true, onsubmit: async (e) => {
+          e.preventDefault();
+          schenken.disabled = true;
+          try {
+            await chat.auraSchenken(p.id, Number(menge.value), grund.value);
+            haptik('erfolg'); toast(`${p.display_name} bekommt ${menge.value} Aura.`, 'ok');
+            grund.value = '';
+            zeichne();
+          } catch (err) { haptik('fehler'); toast(err.message, 'fehler'); }
+          finally { schenken.disabled = false; }
+        } }, [el('div', { class: 'verw-aura' }, [menge, schenken]), grund]),
+        el('p', { class: 'verw-hilfe', text: 'Kommt zur Aura dazu. Die Person sieht beim nächsten Öffnen der App, wofür.' }),
+      ]));
     }
 
     if (teile.length === 2) teile.push(el('p', { class: 'leer-hinweis', text: 'Für diese Person gibt es keine Aktionen, die du ausführen darfst.' }));

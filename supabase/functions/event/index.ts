@@ -41,12 +41,20 @@ Deno.serve(async (req) => {
     if (!termine.length) return json(req, 404, { fehler: 'Termin nicht gefunden.' });
 
     const c = wmwConfig();
+    // +3 Aura fürs Eintragen (Migration 0033), je Person und Termin nur einmal; fehlt die Tabelle, passiert nichts
+    let aura = 0;
+    const belohnen = async (mid: string) => {
+      const { data, error } = await admin.from('aura_belohnungen')
+        .upsert({ profile_id: ich.id, art: 'event', bezug: mid, menge: 3 }, { onConflict: 'profile_id,art,bezug', ignoreDuplicates: true }).select('id');
+      if (!error && data?.length) aura = 3;
+    };
     if (body.aktion === 'set') {
       const m: any = termine[0];
       const opt = Number(body.option);
       const item = Number.isInteger(opt) ? m.payload.wmw.items?.[opt] : null;
       if (!item || m.deleted_at) return json(req, 400, { fehler: 'Aufgabe nicht gefunden.' });
       await wmwRpc(c, 'bridge_event_set', { p_item: item, p_sub: ich.sp_id, p_name: ich.display_name, p_join: body.join === true });
+      if (body.join === true) await belohnen(m.id);
     } else if (body.aktion === 'add' || body.aktion === 'remove') {
       const m: any = termine[0];
       if (!m.payload.liste || m.deleted_at) return json(req, 400, { fehler: 'Das ist keine Eintragliste.' });
@@ -55,6 +63,7 @@ Deno.serve(async (req) => {
         if (!text) return json(req, 400, { fehler: 'Bitte schreib etwas auf.' });
         if (text.length > 100) return json(req, 400, { fehler: 'Der Eintrag ist zu lang (höchstens 100 Zeichen).' });
         await wmwRpc(c, 'bridge_list_add', { p_list: m.payload.wmw.list_id, p_sub: ich.sp_id, p_name: ich.display_name, p_what: text });
+        await belohnen(m.id);
       } else {
         if (!UUID.test(String(body.eintrag))) return json(req, 400, { fehler: 'Ungültige Anfrage.' });
         await wmwRpc(c, 'bridge_list_remove', { p_item: String(body.eintrag), p_sub: ich.sp_id });
@@ -84,7 +93,7 @@ Deno.serve(async (req) => {
       for (const i of l.items) items[i.id] = i.signups.map((s: any) => ({ name: s.name, verified: !!s.verified, ich: s.uid === meine }));
       stand[m.id] = { geloescht: !!l.deleted, items };
     }
-    return json(req, 200, { stand });
+    return json(req, 200, { stand, aura });
   } catch (e) {
     if (e instanceof WmwFehler) return json(req, e.status, { fehler: e.message });
     console.error('event:', (e as Error)?.message ?? e);
