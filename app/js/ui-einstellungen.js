@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { bedienungAbschnitt } from './ui-reaktionen.js';
 import { lesenSchalter } from './ui-lesen.js';
 import { aktivitaetAbschnitt } from './ui-profil.js';
+import { shopPingSchalter } from './ui-einfuehrung.js';
 import { aussehenAbschnitt } from './ui-theme.js';
 import { el, haptik, toast } from './util.js';
 
@@ -45,6 +46,7 @@ export function einstellungenOeffnen({ beiAbmelden, beiLoeschen }) {
         aussehenAbschnitt(),
         bedienungAbschnitt(),
         lesenSchalter(),
+        el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Benachrichtigungen' }), shopPingSchalter('einst-shop')]),
         spiel.knoten,
         el('section', { class: 'verw-abschnitt' }, [
           el('h4', { text: 'Konto' }),

@@ -27,7 +27,7 @@ const server = createServer(async (req, res) => {
 const ORIGIN = `http://localhost:${server.address().port}`;
 
 import { installieren, neuesBackend } from './fake-supabase.mjs';
-const ICH = { id: '11111111-2222-3333-4444-555555555555', display_name: 'Noah', role: 'admin', status_manual: null, muted_until: null };
+const ICH = { id: '11111111-2222-3333-4444-555555555555', display_name: 'Noah', role: 'admin', status_manual: null, muted_until: null, shop_ping: false, einfuehrung: 1 };
 const KANAL = (name, extra = {}) => ({ id: `c-${name}`, name, topic: null, is_announcement: false, min_read_role: 'member', min_write_role: 'member', position: 1, ...extra });
 const neuesBackendFuerLogin = (loginFehler = null) => neuesBackend({ ich: ICH, leute: [ICH], kanaele: [KANAL('allgemein')], loginFehler });
 

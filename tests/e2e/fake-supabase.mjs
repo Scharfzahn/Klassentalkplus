@@ -376,7 +376,7 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
       if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
       // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
-      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'namensschild_artikel', 'tag', 'tag_symbol', 'tag_farbe'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'namensschild_artikel', 'tag', 'tag_symbol', 'tag_farbe', 'shop_ping', 'einfuehrung'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
       // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
       if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
       if (typeof aenderung.bio === 'string' && aenderung.bio.length > 600) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });

@@ -207,3 +207,9 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 * `shop_artikel.sichtbar_bis` (timestamptz, NULL = unbegrenzt). Von Hand ausblenden: `aktiv = false`. Beides ändern nur Admins (bestehende Update-Regel).
 * `shop_kaufen()` verkauft nur Schilder mit `aktiv` und (`sichtbar_bis` leer oder in der Zukunft). Die Zeile bleibt für alle Mitglieder lesbar,
   weil getragene Schilder anderer Personen daraus angezeigt werden; die Oberfläche blendet für Nicht-Admins aus. Gekaufte Schilder bleiben im Besitz und tragbar.
+
+### Migration 0035 – @shop und Einführung
+* `profiles.shop_ping` (boolean, Standard false): wer `@shop` eingeschaltet hat. `profiles.einfuehrung` (smallint 0–100, Standard 0): zuletzt gesehene Version der Einführung.
+  Beide stellt jede Person nur bei sich selbst ein (`grant update`, wie `share_read_receipts`).
+* `@shop` ist eine Gruppen-Erwähnung wie `@alle` (`GRUPPEN` in `chat.js`): nur Admins dürfen sie nutzen, gemeint sind alle mit `shop_ping`. Ausgewertet wird sie in der App (`erwaehntMich`), es gibt keine Push-Nachricht.
+* Chat-Nachrichten (außer Bot und lokale Antworten) werden als Markdown dargestellt (`markdown.js`: `#`–`###`, fett, kursiv, Listen, Zitate, Code, Links); @Erwähnungen bleiben hervorgehoben.

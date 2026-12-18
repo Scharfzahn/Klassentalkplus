@@ -65,10 +65,6 @@ test('Blöcke: Absatz, Liste, Zitat, Code', () => {
   assert.deepEqual(parse(null), []);
 });
 
-test('Überschriften werden nicht gebaut (bleiben Text)', () => {
-  assert.deepEqual(parse('# Titel')[0], { art: 'absatz', kinder: ['# Titel'] });
-});
-
 test('Geschachtelte Betonung hat eine Tiefengrenze', () => {
   const tief = '*'.repeat(1) + 'x' + '*';
   assert.ok(inline(`**${tief}**`).length > 0);
@@ -84,4 +80,14 @@ test('Leere Zeilen bleiben als freie Zeilen erhalten', () => {
   assert.deepEqual(parse('\n\na').map((x) => x.art), ['absatz'], 'am Anfang nichts');
   assert.deepEqual(parse('a\n\n\n').map((x) => x.art), ['absatz'], 'am Ende nichts');
   assert.deepEqual(parse('a\nb')[0].kinder, ['a\nb'], 'einfaches Enter bleibt im Absatz (wird ein Zeilenumbruch)');
+});
+
+test('Überschriften: # bis ### (mit Leerzeichen), mehr # und ohne Leerzeichen bleiben Text', () => {
+  assert.deepEqual(parse('# Groß')[0], { art: 'ueberschrift', stufe: 1, kinder: ['Groß'] });
+  assert.equal(parse('## Mitte')[0].stufe, 2);
+  assert.equal(parse('### Klein ###')[0].kinder[0], 'Klein', 'schließende # fallen weg');
+  assert.equal(parse('#### zu tief')[0].art, 'absatz');
+  assert.equal(parse('#kein Leerzeichen')[0].art, 'absatz');
+  assert.deepEqual(parse('Text\n## Titel\nmehr').map((x) => x.art), ['absatz', 'ueberschrift', 'absatz'], 'Überschrift beendet den Absatz');
+  assert.deepEqual(parse('## **fett** Titel')[0].kinder[0], { art: 'fett', kinder: ['fett'] });
 });

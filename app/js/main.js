@@ -11,6 +11,7 @@ import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
 import { namensschildAbschnitt, profilKopf } from './ui-profil.js';
 import { einstellungenOeffnen } from './ui-einstellungen.js';
+import { einfuehrungZeigen } from './ui-einfuehrung.js';
 import { tagAbschnitt } from './tag.js';
 import { bioEditor } from './ui-profil-ansicht.js';
 import { statusAbschnitt } from './ui-status.js';
@@ -138,6 +139,7 @@ async function hauptAnsichtBauen(userId) {
   lesen.starten();
   sprachraum.starten();
   chatUi = chatStarten(huelle, { beiKonto: () => kontoBlatt(), beiEinstellungen: () => einstellungenBlatt() });
+  einfuehrungZeigen(); // nur beim ersten Start (Migration 0035)
 }
 
 async function start() {

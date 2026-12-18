@@ -794,6 +794,11 @@ select.feld { appearance: auto; }
 .markdown pre { padding: 8px 10px; border-radius: var(--radius); background: var(--flaeche-2); overflow-x: auto; }
 .markdown pre code { padding: 0; background: none; }
 .markdown a { color: var(--link); }
+.blase__text .markdown { white-space: normal; } /* Umbrüche und freie Zeilen setzt das Markdown selbst */
+.markdown__ueberschrift { font-weight: 700; line-height: 1.25; margin: 2px 0; }
+.markdown__ueberschrift--1 { font-size: 1.35em; }
+.markdown__ueberschrift--2 { font-size: 1.2em; }
+.markdown__ueberschrift--3 { font-size: 1.07em; }
 
 .code-kopieren { cursor: copy; }
 .code-kopieren:hover { background: color-mix(in srgb, var(--primaer) 16%, var(--flaeche-2)); }
@@ -1177,3 +1182,5 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .einst__titel { flex: 1; margin: 0 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 1.2rem; }
 .einst__inhalt { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px calc(24px + var(--sicher-unten)); }
 .einst__spalte { display: flex; flex-direction: column; gap: 18px; max-width: 640px; margin: 0 auto; }
+
+.einfuehrung__liste { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }

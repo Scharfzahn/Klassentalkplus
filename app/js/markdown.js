@@ -1,4 +1,5 @@
-// Kleiner, sicherer Markdown-Teil für die Bio: fett, kursiv, unterstrichen (__Text__ wie in Discord), durchgestrichen, Code, Links, Listen, Zitate.
+// Kleiner, sicherer Markdown-Teil für Bio und Chat-Nachrichten: Überschriften (# bis ###), fett, kursiv, unterstrichen (__Text__ wie in Discord),
+// durchgestrichen, Code, Links, Listen, Zitate.
 // Es entsteht nie HTML-Text: erst ein Baum (parse), daraus echte DOM-Knoten (rendern). Rohes HTML bleibt Text,
 // Bilder gibt es nicht, Links nur mit http/https.
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -72,6 +73,10 @@ export function parse(text) {
       while (i < zeilen.length && !/^```/.test(zeilen[i])) code.push(zeilen[i++]);
       i++; // schließende Zeile (oder Textende)
       bloecke.push({ art: 'code', text: code.join('\n') });
+    } else if (/^#{1,3}\s+\S/.test(z)) {
+      const stufe = /^#+/.exec(z)[0].length;
+      bloecke.push({ art: 'ueberschrift', stufe, kinder: inline(z.replace(/^#{1,3}\s+/, '').replace(/\s+#+\s*$/, '')) });
+      i++;
     } else if (/^>\s?/.test(z)) {
       const q = [];
       while (i < zeilen.length && /^>\s?/.test(zeilen[i])) q.push(zeilen[i++].replace(/^>\s?/, ''));
@@ -85,7 +90,7 @@ export function parse(text) {
       bloecke.push({ art: 'liste', geordnet, punkte });
     } else {
       const a = [];
-      while (i < zeilen.length && zeilen[i].trim() && !/^```|^>\s?|^\s{0,3}([-*+]|\d+[.)])\s+\S/.test(zeilen[i])) a.push(zeilen[i++]);
+      while (i < zeilen.length && zeilen[i].trim() && !/^```|^>\s?|^#{1,3}\s+\S|^\s{0,3}([-*+]|\d+[.)])\s+\S/.test(zeilen[i])) a.push(zeilen[i++]);
       bloecke.push({ art: 'absatz', kinder: inline(a.join('\n')) });
     }
   }
@@ -114,33 +119,37 @@ function codeKnoten(text, tag = 'code') {
   });
 }
 
-function knoten(k) {
+function knoten(k, opt) {
   if (typeof k === 'string') {
-    // Zeilenumbruch im Absatz bleibt ein Umbruch
-    const teile = k.split('\n');
-    return teile.flatMap((t, n) => (n ? [el('br'), t] : [t]));
+    // Zeilenumbruch im Absatz bleibt ein Umbruch; opt.text darf Textstücke weiter aufteilen (z. B. @Erwähnungen)
+    return k.split('\n').flatMap((t, n) => { const x = opt.text ? opt.text(t) : [t]; return n ? [el('br'), ...x] : x; });
   }
-  const kinder = k.kinder ? k.kinder.flatMap(knoten) : [];
+  const kinder = k.kinder ? k.kinder.flatMap((c) => knoten(c, opt)) : [];
   switch (k.art) {
     case 'code': return codeKnoten(k.text);
     case 'fett': return el('strong', {}, kinder);
     case 'kursiv': return el('em', {}, kinder);
     case 'unter': return el('u', {}, kinder);
     case 'durch': return el('s', {}, kinder);
-    case 'link': return el('a', { href: k.href, target: '_blank', rel: 'noopener noreferrer nofollow' }, kinder);
+    case 'link': return el('a', { ...opt.link, href: k.href, target: '_blank', rel: 'noopener noreferrer nofollow' }, kinder);
     default: return kinder;
   }
 }
 
-/** Markdown → DocumentFragment-ähnlicher Container (div.markdown). */
-export function rendern(text) {
+/**
+ * Markdown → Container (div.markdown). Optionen: text(string) → Knoten-Liste für Textstücke (Erwähnungen),
+ * link = zusätzliche Attribute für Links (z. B. Klasse, onclick).
+ */
+export function rendern(text, opt = {}) {
   const wurzel = el('div', { class: 'markdown' });
   for (const b of parse(text)) {
+    const kinder = () => b.kinder.flatMap((k) => knoten(k, opt));
     if (b.art === 'leer') wurzel.append(el('div', { class: 'markdown__leer', 'aria-hidden': 'true', style: { '--n': String(b.n) } }));
-    else if (b.art === 'absatz') wurzel.append(el('p', {}, b.kinder.flatMap(knoten)));
-    else if (b.art === 'zitat') wurzel.append(el('blockquote', {}, b.kinder.flatMap(knoten)));
+    else if (b.art === 'absatz') wurzel.append(el('p', {}, kinder()));
+    else if (b.art === 'ueberschrift') wurzel.append(el('div', { class: `markdown__ueberschrift markdown__ueberschrift--${b.stufe}`, role: 'heading', 'aria-level': String(b.stufe + 2) }, kinder()));
+    else if (b.art === 'zitat') wurzel.append(el('blockquote', {}, kinder()));
     else if (b.art === 'code') wurzel.append(el('pre', {}, [codeKnoten(b.text)]));
-    else wurzel.append(el(b.geordnet ? 'ol' : 'ul', {}, b.punkte.map((p) => el('li', {}, p.flatMap(knoten)))));
+    else wurzel.append(el(b.geordnet ? 'ol' : 'ul', {}, b.punkte.map((p) => el('li', {}, p.flatMap((k) => knoten(k, opt))))));
   }
   return wurzel;
 }

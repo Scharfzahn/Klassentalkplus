@@ -1119,5 +1119,20 @@ begin
   perform t.root();
 end $$;
 
+\echo == @shop und Einführung (Migration 0035)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+begin
+  perform t.login(C);
+  perform t.eq('Standard: kein @shop, Einführung offen', (select shop_ping::text || einfuehrung::text from public.profiles where id = C), 'false0');
+  update public.profiles set shop_ping = true, einfuehrung = 1 where id = C;
+  perform t.eq('Ich schalte @shop ein und sehe die Einführung als gesehen', (select shop_ping::text || einfuehrung::text from public.profiles where id = C), 'true1');
+  update public.profiles set shop_ping = true where id = A; -- RLS: fremde Zeile, ändert nichts
+  perform t.eq('Bei anderen kann ich nichts umschalten', (select shop_ping from public.profiles where id = A), false);
+  perform t.fails('Einführung: Wert begrenzt', format('update public.profiles set einfuehrung = 500 where id = %L', C), 'check');
+  perform t.root();
+end $$;
+
 \echo
 \echo ALLE TESTS BESTANDEN

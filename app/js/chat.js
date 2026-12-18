@@ -44,6 +44,7 @@ export const state = {
   auraDanke: new Map(),     // Dankes-Nachricht-ID → { giver, receiver } (nur Geschenke, an denen ich beteiligt bin)
   pins: new Map(),          // Kanal-ID → [{ message_id, pinned_at }] angepinnte Nachrichten (Tabelle pins, Migration 0015)
   reaktionen: new Map(),    // Nachrichten-ID → [{ user_id, emoji }] (Tabelle message_reactions, Migration 0001)
+  meine: { da: false, shop_ping: false, einfuehrung: 1 }, // nur meine Werte aus Migration 0035 (@shop, gesehene Einführung); ohne Migration: aus
 };
 
 const lauscher = new Set();
@@ -236,10 +237,27 @@ export async function stummSchalten(id, bis) {
 // ---------------------------------------------------------------- Laden
 export async function start(meId) {
   state.meId = meId;
-  await Promise.all([ladePersonen(), ladeKanaele(), ladeKategorien(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins(), ladeAura(), ladeShop()]);
+  await Promise.all([ladePersonen(), ladeKanaele(), ladeKategorien(), ladeUngelesen(), ladeSticker(), ladeEinstellungen(), ladeBots(), ladeBadges(), ladePins(), ladeAura(), ladeShop(), ladeMeine()]);
   ladeErwaehnungen();
   belohnungenAbholen().catch(() => {});
   echtzeitStarten();
+}
+
+// ---- @shop und Einführung (Migration 0035). Nur meine eigenen Werte; fehlt die Migration, gibt es weder Einführung noch @shop.
+/** Version der Einführung. Erhöhen, wenn alle sie noch einmal sehen sollen. */
+export const EINFUEHRUNG_VERSION = 1;
+async function ladeMeine() {
+  const { data, error } = await sb.from('profiles').select('shop_ping, einfuehrung').eq('id', state.meId);
+  const z = data?.[0];
+  state.meine = error || !z ? { da: false, shop_ping: false, einfuehrung: EINFUEHRUNG_VERSION }
+    : { da: true, shop_ping: z.shop_ping === true, einfuehrung: z.einfuehrung ?? 0 };
+}
+/** shop_ping und/oder einfuehrung bei mir speichern. */
+export async function meineSetzen(felder) {
+  const { error } = await sb.from('profiles').update(felder).eq('id', state.meId);
+  if (error) throw new Error(error.code === '42703' || error.code === 'PGRST204' ? 'Das geht erst mit Migration 0035.' : 'Speichern hat nicht geklappt.');
+  Object.assign(state.meine, felder);
+  melden('leute'); // Erwähnungen neu bewerten
 }
 
 async function ladePersonen() {
@@ -702,9 +720,10 @@ export const GRUPPEN = [
   { wort: 'alle', titel: 'alle', text: 'Alle in der Klasse (nur Moderation und Admins)', nur: 'moderator' },
   { wort: 'moderation', titel: 'Moderation', text: 'Moderation und Admins', nur: null },
   { wort: 'admins', titel: 'Admins', text: 'Alle Admins', nur: null },
+  { wort: 'shop', titel: 'shop', text: 'Alle mit Shop-News (nur Admins)', nur: 'admin' }, // Migration 0035: wer @shop eingeschaltet hat
 ];
-/** Gehört eine Rolle zur Gruppe? alle = jede Person, moderation = Moderation + Admins, admins = Admins. */
-const inGruppe = (wort, rolle) => (wort === 'alle' ? !!rolle : wort === 'moderation' ? (RANG[rolle] ?? 0) >= RANG.moderator : wort === 'admins' ? rolle === 'admin' : false);
+/** Gehöre ich (mit dieser Rolle) zur Gruppe? alle = jede Person, moderation = Moderation + Admins, admins = Admins, shop = wer @shop eingeschaltet hat. */
+const inGruppe = (wort, rolle) => (wort === 'shop' ? state.meine.shop_ping === true : wort === 'alle' ? !!rolle : wort === 'moderation' ? (RANG[rolle] ?? 0) >= RANG.moderator : wort === 'admins' ? rolle === 'admin' : false);
 
 /** @Name im Text (Namen mit Leerzeichen gehen auch): [{ start, ende, person, gruppe }]. Nur bekannte Namen, längste zuerst; Gruppenwörter, wenn niemand so heißt. */
 export function erwaehnungenIn(text) {
@@ -720,16 +739,17 @@ export function erwaehnungenIn(text) {
     return { start, ende: start + 1 + m[2].length, person, gruppe };
   });
 }
-/** Erwähnt die Nachricht mich (und stammt nicht von mir)? Gruppen zählen nur, wenn ich dazugehöre; @alle nur von Moderation/Admins. */
+/** Erwähnt die Nachricht mich (und stammt nicht von mir)? Gruppen zählen nur, wenn ich dazugehöre und die schreibende Person die Gruppe nutzen darf (@alle: Moderation, @shop: Admins). */
 export const erwaehntMich = (msg) => {
   if (!msg || msg.kind !== 'text' || msg.author_id === state.meId || msg.deleted_at) return false;
   const rolle = ich()?.role;
   const autor = RANG[person(msg.author_id)?.role] ?? 0;
   return erwaehnungenIn(msg.body).some((e) => e.person?.id === state.meId
-    || (e.gruppe && inGruppe(e.gruppe, rolle) && (e.gruppe !== 'alle' || autor >= RANG.moderator)));
+    || (e.gruppe && inGruppe(e.gruppe, rolle) && autor >= (RANG[GRUPPEN.find((g) => g.wort === e.gruppe)?.nur] ?? 0)));
 };
-/** Gehört die Gruppe (aus einer Erwähnung) zu mir? Für die Hervorhebung im Text. */
-export const gruppeMeintMich = (wort) => inGruppe(wort, ich()?.role);
+/** Gehört die Gruppe (aus einer Erwähnung) zu mir – und darf die schreibende Person sie nutzen? Für die Hervorhebung im Text. */
+export const gruppeMeintMich = (wort, autorId) => inGruppe(wort, ich()?.role)
+  && (RANG[person(autorId)?.role] ?? 0) >= (RANG[GRUPPEN.find((g) => g.wort === wort)?.nur] ?? 0);
 /**
  * Vorschläge beim Tippen von „@“ (vor der Schreibmarke): Personen, deren Name so anfängt. Eintrag wie bei botVorschlaege,
  * zusätzlich `cursor` = wohin die Schreibmarke nach dem Einfügen kommt.

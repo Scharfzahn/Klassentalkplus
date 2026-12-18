@@ -3,6 +3,7 @@
 // Alles wird als DOM gebaut (nie als HTML-Text) – Nachrichten können kein Skript einschleusen.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
+import { rendern } from './markdown.js';
 import { aktionsBlatt, bestaetigen } from './ui.js';
 import { verwaltungOeffnen } from './ui-admin.js';
 import * as status from './status.js';
@@ -63,19 +64,26 @@ function textKnoten(text) {
   return teile.flatMap((t) => (typeof t === 'string' ? mitErwaehnungen(t) : [t]));
 }
 /** „@Lena“ im Text hervorheben (bin ich gemeint, stärker). */
-function mitErwaehnungen(text) {
+function mitErwaehnungen(text, autorId = null) {
   const treffer = chat.erwaehnungenIn(text);
   if (!treffer.length) return [text];
   const teile = [];
   let ende = 0;
   for (const t of treffer) {
     teile.push(text.slice(ende, t.start));
-    const ich = t.person?.id === chat.state.meId || (t.gruppe && chat.gruppeMeintMich(t.gruppe));
+    const ich = t.person?.id === chat.state.meId || (t.gruppe && chat.gruppeMeintMich(t.gruppe, autorId));
     teile.push(el('span', { class: `erwaehnung${ich ? ' erwaehnung--ich' : ''}${t.person ? ` ${chat.rollenKlasse(t.person.id)}` : ''}${t.gruppe ? ' erwaehnung--gruppe' : ''}`.trim(), text: text.slice(t.start, t.ende) }));
     ende = t.ende;
   }
   teile.push(text.slice(ende));
   return teile;
+}
+
+/** Text einer Nachricht: Markdown (Überschriften, fett, Listen, …) mit hervorgehobenen @Erwähnungen; Bots und lokale Antworten bleiben reiner Text. */
+function nachrichtText(msg) {
+  const text = msg.body ?? '';
+  if (msg.bot_slug || msg.lokal) return textKnoten(text);
+  return [rendern(text, { text: (t) => mitErwaehnungen(t, msg.author_id), link: { class: 'link', onclick: (e) => e.stopPropagation() } })];
 }
 
 // Alle Bot-Nachrichten kommen von einem einzigen Bot.
@@ -476,10 +484,10 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
     inhalt.push(geloescht
       ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
       : msg.kind === 'voice' ? sprachPlayer(msg)
-        : msg.kind === 'image' || msg.kind === 'file' ? el('div', { class: 'anhang-blase' }, [anhangKnoten(msg), msg.body && el('div', { class: 'blase__text' }, textKnoten(msg.body))])
+        : msg.kind === 'image' || msg.kind === 'file' ? el('div', { class: 'anhang-blase' }, [anhangKnoten(msg), msg.body && el('div', { class: 'blase__text' }, nachrichtText(msg))])
         : msg.kind === 'sticker' ? stickerKnoten(msg)
         : msg.kind === 'poll' ? (msg.payload?.event ? eventKnoten(msg) : umfrageKnoten(msg))
-        : el('div', { class: 'blase__text' }, textKnoten(msg.body ?? '')));
+        : el('div', { class: 'blase__text' }, nachrichtText(msg)));
     if (msg.kind === 'text' && !msg.lokal && !geloescht && !msg.bot_slug && msg.body) inhalt.push(vorschauKarte(msg.body));
     const dank = !msg.lokal && !geloescht ? chat.auraAn(msg.id) : null;
     if (dank) {
@@ -567,7 +575,7 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
           m.edited_at && !geloescht && el('span', { class: 'blase__zeit', text: 'bearbeitet' }),
         ]),
         geloescht ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
-          : el('div', { class: 'blase__text' }, textKnoten(m.body ?? '')),
+          : el('div', { class: 'blase__text' }, nachrichtText(m)),
         !geloescht && reaktionsLeiste(m),
       ]),
     ]);
