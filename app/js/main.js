@@ -1,5 +1,6 @@
 // KlassenTalk+ – Start: Anmelde-Rücksprung auswerten, Sitzung prüfen, passende Ansicht zeigen.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { bedienungAbschnitt } from './ui-reaktionen.js';
 import { cfg } from './config.js';
 import { abmelden, anmelden, anmeldungStarten, datenExportieren, kontoLoeschen, rueckkehrLesen, sb } from './auth.js';
 import { append, el, haptik, leeren, toast } from './util.js';
@@ -96,6 +97,7 @@ function kontoBlatt() {
     tag.knoten,
     schild.knoten,
     spiel.knoten,
+    bedienungAbschnitt(),
     lesenSchalter(),
     el('button', { class: 'btn btn--voll', type: 'button', onclick: async (e) => {
       e.currentTarget.disabled = true;

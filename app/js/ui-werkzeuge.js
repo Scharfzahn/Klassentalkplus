@@ -16,7 +16,7 @@ const WEG_PX = 10;       // mehr Bewegung = Scrollen/Wischen, kein Halten
  */
 function klickSchlucken() {
   const weg = () => { document.removeEventListener('click', fang, true); clearTimeout(t); };
-  const fang = (e) => { e.stopImmediatePropagation(); e.preventDefault(); weg(); };
+  const fang = (e) => { if (e.target.closest?.('[data-haptik]')) return; e.stopImmediatePropagation(); e.preventDefault(); weg(); };
   const t = setTimeout(weg, 1000);
   document.addEventListener('click', fang, true);
 }
@@ -31,9 +31,9 @@ export function halten(knoten, fn) {
   let ausgeloest = false;
   const stopp = () => { clearTimeout(timer); timer = 0; start = null; };
   knoten.addEventListener('pointerdown', (e) => {
+    ausgeloest = false; // jedes neue Drücken (auch auf einen Knopf in der Blase) gibt den Klick wieder frei
     if (e.pointerType === 'mouse' || !e.isPrimary) return;
     if (e.target.closest?.('a, button, input, textarea, video, [role="slider"], .faden, .umfrage')) return;
-    ausgeloest = false;
     start = { x: e.clientX, y: e.clientY, id: e.pointerId };
     clearTimeout(timer);
     timer = setTimeout(() => { timer = 0; ausgeloest = true; haptik('tipp'); klickSchlucken(); fn(); }, HALTEN_MS);
@@ -55,8 +55,10 @@ export function halten(knoten, fn) {
 let letzteArt = { typ: '', zeit: 0 };
 addEventListener('touchstart', () => { letzteArt = { typ: 'touch', zeit: Date.now() }; }, { capture: true, passive: true });
 addEventListener('pointerdown', (e) => { letzteArt = { typ: e.pointerType || letzteArt.typ, zeit: Date.now() }; }, { capture: true, passive: true });
-export const klickIstTouch = (e) => (e.pointerType ? e.pointerType === 'touch' || e.pointerType === 'pen'
-  : !!e.sourceCapabilities?.firesTouchEvents || ((letzteArt.typ === 'touch' || letzteArt.typ === 'pen') && Date.now() - letzteArt.zeit < 1500));
+// Zuerst zählt, womit zuletzt wirklich gedrückt wurde: Safari auf dem iPhone meldet beim Klick nach einem Fingertipp
+// oft pointerType „mouse“ – sonst würde einmal Tippen wie ein Mausklick das Menü öffnen.
+export const klickIstTouch = (e) => ((letzteArt.typ === 'touch' || letzteArt.typ === 'pen') && Date.now() - letzteArt.zeit < 1500)
+  || e.pointerType === 'touch' || e.pointerType === 'pen' || !!e.sourceCapabilities?.firesTouchEvents;
 
 const kurz = (t, n = 120) => { const s = String(t ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const absender = (m) => (m.bot_slug ? 'Klasse8TBot' : (chat.person(m.author_id)?.display_name ?? 'Unbekannt'));

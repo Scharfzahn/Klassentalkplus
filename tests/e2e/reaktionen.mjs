@@ -77,12 +77,66 @@ try {
     await chip('😂').waitFor({ state: 'detached' });
     ok('Reaktionen anderer kommen und gehen live');
 
-    // mehr Emojis über „+“
+    // alle Emojis über „+“: Blatt mit Suche und Kategorien
     await halten();
-    await menue.getByRole('button', { name: 'Weitere Emojis' }).click();
-    await menue.getByRole('group', { name: 'Weitere Emojis' }).getByRole('button', { name: 'Mit 🔥 reagieren' }).click();
+    await menue.getByRole('button', { name: 'Alle Emojis' }).click();
+    await menue.waitFor({ state: 'detached' });
+    const wahl = page.locator('.blatt--emoji');
+    await wahl.getByRole('tablist', { name: 'Kategorien' }).waitFor();
+    await wahl.locator('.emoji-wahl__emoji').nth(500).waitFor();
+    assert.ok(await wahl.locator('.emoji-wahl__emoji').count() > 1500, 'alle Emojis da');
+    await page.waitForTimeout(300);
+    await foto(page, 'reaktionen-alle-emojis');
+    await wahl.getByRole('searchbox', { name: 'Emoji suchen' }).fill('feuer');
+    await wahl.getByRole('button', { name: /^🔥 / }).click();
+    await wahl.waitFor({ state: 'detached' });
     await chip('🔥').waitFor();
-    ok('„+“ zeigt weitere Emojis');
+    await warteBis(() => b.reaktionen.some((r) => r.user_id === NOAH.id && r.emoji === '🔥'), '🔥 gespeichert');
+    ok('„+“ öffnet alle Emojis mit Suche; Wahl reagiert');
+    await halten();
+    await menue.getByRole('button', { name: 'Alle Emojis' }).click();
+    await wahl.getByRole('region', { name: 'Zuletzt benutzt' }).getByRole('button', { name: /^🔥/ }).waitFor();
+    ok('„Zuletzt benutzt“ merkt sich das Emoji');
+    await page.keyboard.press('Escape');
+    await wahl.waitFor({ state: 'detached' });
+    await chip('🔥').click(); // zurücknehmen
+    await chip('🔥').waitFor({ state: 'detached' });
+
+    // einmal tippen (Finger, Safari meldet den Klick als „mouse“) öffnet nichts; doppelt tippen = Standardreaktion ❤️
+    const t = blase.locator('.blase__text');
+    const tipp = async () => {
+      await t.dispatchEvent('pointerdown', punkt);
+      await t.dispatchEvent('pointerup', punkt);
+      await t.dispatchEvent('click', { bubbles: true, pointerType: 'mouse' });
+    };
+    await tipp();
+    await page.waitForTimeout(500);
+    assert.equal(await menue.count(), 0, 'einmal tippen öffnet kein Menü');
+    ok('Einmal tippen öffnet auf dem Handy nichts');
+    await tipp(); await page.waitForTimeout(120); await tipp();
+    await warteBis(async () => (await chip('❤️').textContent()) === '❤️2', 'Doppeltippen ❤️');
+    assert.equal(await chip('❤️').getAttribute('aria-pressed'), 'true');
+    await page.waitForTimeout(500);
+    assert.equal(await menue.count(), 0, 'Doppeltippen öffnet kein Menü');
+    await tipp(); await page.waitForTimeout(120); await tipp();
+    await warteBis(async () => (await chip('❤️').textContent()) === '❤️1', 'Doppeltippen nimmt zurück');
+    ok('Doppeltippen reagiert mit der Standardreaktion, nochmal nimmt sie zurück');
+
+    // Konto → Bedienung: Standardreaktion 😂, Feedback aus
+    await page.evaluate(() => { location.hash = '#/'; });
+    await page.getByRole('button', { name: 'Mein Konto' }).click();
+    const konto = page.locator('.blatt');
+    await konto.getByRole('radiogroup', { name: 'Standardreaktion' }).getByRole('radio', { name: '😂' }).click();
+    const schalter = konto.getByRole('switch', { name: /Spürbares Feedback/ });
+    assert.equal(await schalter.isChecked(), true);
+    await schalter.click();
+    assert.equal(await page.evaluate(() => [localStorage.getItem('kf_standard_reaktion'), localStorage.getItem('kf_haptik')].join()), '😂,aus');
+    await page.keyboard.press('Escape');
+    await konto.waitFor({ state: 'detached' });
+    await page.getByRole('link', { name: /allgemein/ }).click();
+    await tipp(); await page.waitForTimeout(120); await tipp();
+    await chip('😂').waitFor();
+    ok('Konto: Standardreaktion wählbar, Feedback abschaltbar');
     assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
     await ctx.close();
   }
@@ -106,6 +160,11 @@ try {
     await page.keyboard.press('Enter'); // erstes Emoji (👍)
     await blase.locator('.reaktion', { hasText: '👍' }).waitFor();
     ok('Maus/Tastatur: Klick oder Enter öffnet, Escape schließt, Enter reagiert');
+    await blase.locator('.blase__text').dblclick();
+    await blase.locator('.reaktion', { hasText: '❤️' }).waitFor();
+    await page.waitForTimeout(450);
+    assert.equal(await menue.count(), 0, 'Doppelklick öffnet kein Menü');
+    ok('Maus: Doppelklick = Standardreaktion, ohne Menü');
     assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
     await ctx.close();
   }

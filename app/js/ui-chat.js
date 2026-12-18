@@ -18,9 +18,9 @@ import { eventKnoten, umfrageKnoten, vorschlagsliste } from './ui-bots.js';
 import { badgeSymbole, nameFarbe, profilOeffnen } from './ui-profil-ansicht.js';
 import { anhangEingabe, anhangKnoten } from './ui-dateien.js';
 import { anhangText } from './dateien.js';
-import { reaktionsLeiste, reaktionsMenue } from './ui-reaktionen.js';
+import { reaktionsLeiste, reaktionsMenue, tippen } from './ui-reaktionen.js';
 import { tagPille } from './tag.js';
-import { angepinntBlatt, halten, klickIstTouch, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
+import { angepinntBlatt, halten, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
 import { sprachOberflaeche } from './ui-sprachraum.js';
 import { append, el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
@@ -509,10 +509,13 @@ export function chatStarten(wurzel, { beiKonto }) {
       class: `blase${aktionen ? ' blase--aktiv' : ''}`, tabindex: aktionen ? '0' : null, role: aktionen ? 'button' : null,
       'aria-label': aktionen ? `Nachricht von ${name}, Aktionen öffnen` : null,
       // Maus und Tastatur: Klick/Enter öffnet das Blatt; Touch und Stift: Gedrückthalten (siehe halten())
-      onclick: aktionen ? (e) => { if (!klickIstTouch(e) && !e.target.closest('.faden, .umfrage, .reaktionen')) oeffneAktionen(msg, blase); } : null,
       onkeydown: aktionen ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === blase) { e.preventDefault(); oeffneAktionen(msg, blase); } } : null,
     }, inhalt.filter(Boolean));
-    if (aktionen) halten(blase, () => oeffneAktionen(msg, blase));
+    if (aktionen) {
+      halten(blase, () => oeffneAktionen(msg, blase));
+      // Maus: Klick öffnet das Menü · Doppeltippen/Doppelklick: Standardreaktion (ui-reaktionen.js)
+      tippen(blase, msg, { oeffnen: () => oeffneAktionen(msg, blase), darfReagieren: () => kannReagieren(msg), ignorieren: '.faden, .umfrage, .reaktionen' });
+    }
     const zeile = el('article', {
       class: `nachricht${eigen ? ' nachricht--eigen' : ''}${gruppiert ? ' nachricht--gleich' : ''}${neu ? ' nachricht--neu' : ''}${msg.bot_slug ? ' nachricht--bot' : ''}${msg.lokal ? ' nachricht--lokal' : ''}${chat.erwaehntMich(msg) ? ' nachricht--erwaehnt' : ''}`,
       'data-id': msg.id,
@@ -546,7 +549,6 @@ export function chatStarten(wurzel, { beiKonto }) {
     const knoten = el('div', {
       class: `antwort${aktionen ? ' antwort--aktiv' : ''}`, 'data-id': m.id, tabindex: aktionen ? '0' : null, role: aktionen ? 'button' : null,
       'aria-label': aktionen ? `Antwort von ${name}, Aktionen öffnen` : null,
-      onclick: aktionen ? (e) => { if (!klickIstTouch(e) && !e.target.closest('.reaktionen')) oeffneAktionen(m, knoten); } : null,
       onkeydown: aktionen ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === knoten) { e.preventDefault(); oeffneAktionen(m, knoten); } } : null,
     }, [
       avatar(m.author_id, name, 'avatar--faden'),
@@ -563,7 +565,10 @@ export function chatStarten(wurzel, { beiKonto }) {
         !geloescht && reaktionsLeiste(m),
       ]),
     ]);
-    if (aktionen) halten(knoten, () => oeffneAktionen(m, knoten));
+    if (aktionen) {
+      halten(knoten, () => oeffneAktionen(m, knoten));
+      tippen(knoten, m, { oeffnen: () => oeffneAktionen(m, knoten), darfReagieren: () => kannReagieren(m) });
+    }
     return knoten;
   }
 

@@ -48,9 +48,32 @@ export function toast(text, art = 'info') {
   }, art === 'fehler' ? 6000 : 3000);
 }
 
-/** Kleine Vibration bei echten Aktionen (nur wo unterstützt). */
+const HAPTIK_AUS = 'kf_haptik';
+export const haptikAn = () => { try { return localStorage.getItem(HAPTIK_AUS) !== 'aus'; } catch { return true; } };
+export function haptikSetzen(an) { try { if (an) localStorage.removeItem(HAPTIK_AUS); else localStorage.setItem(HAPTIK_AUS, 'aus'); } catch { /* egal */ } }
+
+// iPhone/iPad kennen kein navigator.vibrate. Seit iOS 18 gibt aber ein Schalter (<input type="checkbox" switch>)
+// beim Umlegen ein spürbares Klicken – darum ein unsichtbarer Schalter, der bei jeder Aktion kurz umgelegt wird.
+let schalter = null;
+function unsichtbarerSchalter() {
+  if (schalter?.isConnected) return schalter;
+  const box = el('input', { type: 'checkbox', switch: true, tabindex: '-1' });
+  schalter = el('label', { class: 'haptik-schalter', 'aria-hidden': 'true', 'data-haptik': '' }, [box]);
+  // Der Klick gehört niemandem sonst (Menüs schließen, Klick-Schlucker …)
+  schalter.addEventListener('click', (e) => e.stopPropagation());
+  document.body.append(schalter);
+  return schalter;
+}
+
+/** Kurzes Feedback bei echten Aktionen: Vibration (Android) bzw. unsichtbarer Schalter (iOS). Abschaltbar im Konto. */
 export function haptik(art = 'tipp') {
-  try { navigator.vibrate?.(art === 'fehler' ? [30, 40, 30] : art === 'erfolg' ? 18 : 8); } catch { /* egal */ }
+  if (!haptikAn()) return;
+  try {
+    if (typeof navigator.vibrate === 'function') { navigator.vibrate(art === 'fehler' ? [30, 40, 30] : art === 'erfolg' ? 18 : 8); return; }
+    const s = unsichtbarerSchalter();
+    s.click();
+    if (art === 'fehler' || art === 'erfolg') setTimeout(() => s.click(), art === 'fehler' ? 90 : 60);
+  } catch { /* egal */ }
 }
 
 export function initiale(name) {

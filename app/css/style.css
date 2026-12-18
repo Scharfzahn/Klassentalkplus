@@ -1014,8 +1014,6 @@ select.feld { appearance: auto; }
 .rmenue__emoji:active { transform: scale(.9); }
 .rmenue__emoji--an { background: color-mix(in srgb, var(--primaer) 22%, transparent); }
 .rmenue__plus { font-size: 1.25rem; color: var(--text-2); background: var(--flaeche-2); width: 36px; height: 36px; margin-inline-start: 2px; }
-.rmenue__mehr { display: grid; grid-template-columns: repeat(6, 42px); gap: 2px; padding: 6px; border-radius: 18px; background: var(--flaeche); box-shadow: 0 6px 22px rgb(0 0 0 / .3); animation: poppen .2s var(--ease-spring) both; }
-.rmenue__mehr[hidden] { display: none; }
 .rmenue__karte { position: fixed; min-width: 220px; max-width: calc(100vw - 16px); padding: 6px; border-radius: 14px; background: var(--flaeche); box-shadow: 0 10px 30px rgb(0 0 0 / .35); transform-origin: top center; animation: rmenue-auf .22s var(--ease-spring) both; }
 .rmenue__aktion { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .rmenue__aktion:hover, .rmenue__aktion:focus-visible { background: var(--hover); }
@@ -1048,3 +1046,36 @@ select.feld { appearance: auto; }
 .tag-wahl__knopf[aria-checked="true"] { border-color: var(--primaer); }
 .tag-wahl__farbe { width: 20px; height: 20px; border-radius: 50%; background: var(--tf); }
 .tag-wahl__knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- Alle Emojis (Blatt mit Suche und Kategorien) ---------- */
+.blatt--emoji { height: min(82dvh, 640px); overflow: hidden; gap: 10px; }
+.emoji-wahl__reiter { flex: none; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 2px; border-radius: 12px; background: var(--flaeche-2); }
+.emoji-wahl__reiter::-webkit-scrollbar { display: none; }
+.emoji-wahl__reiter-knopf { flex: 1 0 36px; height: 36px; border: 0; border-radius: 9px; background: none; font: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer; filter: grayscale(.85); opacity: .7; transition: background .15s, filter .15s, opacity .15s; }
+.emoji-wahl__reiter-knopf[aria-selected="true"] { background: var(--bg); filter: none; opacity: 1; box-shadow: 0 1px 2px rgb(0 0 0 / .18); }
+.emoji-wahl__reiter-knopf:hover { filter: none; opacity: 1; }
+.emoji-wahl__suche { flex: none; }
+.emoji-wahl__liste { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 0 8px 8px; }
+.emoji-wahl__gruppe { padding-bottom: 6px; }
+.emoji-wahl__titel { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 2px 6px; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); background: var(--flaeche); }
+.emoji-wahl__gitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 2px; }
+.emoji-wahl__emoji { aspect-ratio: 1; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 1.7rem; line-height: 1; cursor: pointer; transition: transform .15s var(--ease-spring), background .12s; }
+.emoji-wahl__emoji:hover, .emoji-wahl__emoji:focus-visible { background: var(--hover); transform: scale(1.15); }
+.emoji-wahl__emoji:active { transform: scale(.9); }
+.emoji-wahl__emoji--an { background: color-mix(in srgb, var(--primaer) 22%, transparent); }
+@media (prefers-reduced-motion: reduce) { .emoji-wahl__emoji, .emoji-wahl__emoji:hover { transition: none; transform: none; } }
+
+/* Unsichtbarer Schalter für das spürbare Feedback auf iPhones (siehe haptik() in util.js) */
+.haptik-schalter { position: fixed; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; clip-path: inset(50%); }
+
+/* Doppeltippen auf eine Nachricht = Standardreaktion: kein Zoomen beim Doppeltippen */
+.blase--aktiv:not(.blase--wischbar), .antwort--aktiv { touch-action: manipulation; }
+.reaktion--neu { animation: poppen .3s var(--ease-spring) both; }
+
+/* Konto → Bedienung: Standardreaktion wählen */
+.std-reaktion { display: flex; flex-wrap: wrap; gap: 4px; }
+.std-reaktion__knopf { width: 44px; height: 44px; display: grid; place-items: center; border: 2px solid transparent; border-radius: 12px; background: var(--flaeche-2); font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; transition: border-color .15s, transform .15s var(--ease-spring); }
+.std-reaktion__knopf[aria-checked="true"] { border-color: var(--primaer); background: color-mix(in srgb, var(--primaer) 18%, var(--flaeche-2)); }
+.std-reaktion__knopf:active { transform: scale(.92); }
+.doppel-plopp { position: fixed; z-index: 35; pointer-events: none; font-size: 3.2rem; line-height: 1; translate: -50% -50%; animation: doppel-plopp .7s var(--ease-spring) both; filter: drop-shadow(0 4px 10px rgb(0 0 0 / .3)); }
+@keyframes doppel-plopp { 0% { opacity: 0; scale: .3; } 35% { opacity: 1; scale: 1.15; } 70% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: .9; translate: -50% -110%; } }

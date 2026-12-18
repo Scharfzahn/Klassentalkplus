@@ -777,7 +777,6 @@ export async function eintragEntfernen(msg, eintragId) {
 // ---------------------------------------------------------------- Reaktionen (wie bei WhatsApp: eine je Person und Nachricht)
 // Tabelle message_reactions gibt es seit Migration 0001 (RLS: lesen wer die Nachricht lesen darf, eigene setzen/entfernen).
 export const REAKTIONEN = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-export const MEHR_REAKTIONEN = ['🔥', '🎉', '👏', '😍', '🤣', '😅', '🤔', '😎', '🥳', '😡', '💀', '👀', '💯', '✅', '❌', '🙈', '😴', '🤯', '🥲', '🫡', '💪', '🍕', '⚽', '📚'];
 
 async function ladeReaktionen(msgs) {
   const ids = msgs.filter((m) => m && !m.lokal && !m.deleted_at).map((m) => m.id);

@@ -5,11 +5,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
 import { icon } from './icons.js';
-import { el, haptik, toast } from './util.js';
+import { emojiWaehler, merken } from './ui-emoji.js';
+import { el, haptik, haptikAn, haptikSetzen, reduziert, toast } from './util.js';
+import { klickIstTouch } from './ui-werkzeuge.js';
 
 const namen = (ids) => ids.map((id) => (id === chat.state.meId ? 'du' : chat.person(id)?.display_name ?? 'jemand')).join(', ');
 
 async function reagieren(msgId, emoji) {
+  merken(emoji);
   try { await chat.reagieren(msgId, emoji); haptik('erfolg'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
 }
 
@@ -23,6 +26,86 @@ export function reaktionsLeiste(msg) {
     title: namen(g.leute),
     onclick: (e) => { e.stopPropagation(); haptik('tipp'); reagieren(msg.id, g.emoji); },
   }, [el('span', { class: 'reaktion__emoji', 'aria-hidden': 'true', text: g.emoji }), el('span', { class: 'reaktion__zahl', 'aria-hidden': 'true', text: String(g.n) })])));
+}
+
+// ---- Standardreaktion: Doppeltippen (Maus: Doppelklick) auf eine Nachricht reagiert damit (nochmal = zurücknehmen)
+const STANDARD_KEY = 'kf_standard_reaktion';
+export function standardReaktion() {
+  try { const e = localStorage.getItem(STANDARD_KEY); return e && e.length <= 16 ? e : '❤️'; } catch { return '❤️'; }
+}
+function standardSetzen(emoji) { try { localStorage.setItem(STANDARD_KEY, emoji); } catch { /* egal */ } }
+/** Die Schnellauswahl im Menü: die Standardreaktion steht immer mit drin. */
+const schnellEmojis = () => { const s = standardReaktion(); return chat.REAKTIONEN.includes(s) ? chat.REAKTIONEN : [s, ...chat.REAKTIONEN.slice(0, 5)]; };
+
+/** Kurz ein großes Emoji über der Nachricht aufploppen lassen. */
+function ploppen(knoten, emoji) {
+  if (reduziert() || !knoten.isConnected) return;
+  const r = knoten.getBoundingClientRect();
+  const p = el('span', { class: 'doppel-plopp', 'aria-hidden': 'true', text: emoji });
+  Object.assign(p.style, { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2}px` });
+  document.body.append(p);
+  setTimeout(() => p.remove(), 750);
+}
+
+/**
+ * Antippen/Klicken einer Nachricht: Maus öffnet nach kurzem Warten das Menü (außer es wird doppelt geklickt),
+ * Touch/Stift: einmal Tippen tut nichts (Menü = Gedrückthalten), zweimal schnell Tippen = Standardreaktion.
+ */
+export function tippen(knoten, msg, { oeffnen, darfReagieren, ignorieren = '.reaktionen' }) {
+  let letzter = 0;
+  let timer = 0;
+  knoten.addEventListener('click', (e) => {
+    if (e.target.closest(ignorieren)) return;
+    const jetzt = Date.now();
+    if (darfReagieren() && jetzt - letzter < 350) {
+      letzter = 0; clearTimeout(timer); timer = 0;
+      const emoji = standardReaktion();
+      if (chat.meineReaktion(msg.id) !== emoji) ploppen(knoten, emoji);
+      reagieren(msg.id, emoji);
+      return;
+    }
+    letzter = jetzt;
+    if (klickIstTouch(e)) return;
+    clearTimeout(timer);
+    timer = darfReagieren() ? setTimeout(() => { timer = 0; oeffnen(); }, 260) : (oeffnen(), 0);
+  });
+}
+
+/** Konto → „Bedienung“: Standardreaktion und spürbares Feedback (beides nur auf diesem Gerät). */
+export function bedienungAbschnitt() {
+  const auswahl = [...new Set([standardReaktion(), ...chat.REAKTIONEN, '🔥', '👏', '😍', '💯'])];
+  const knoepfe = auswahl.map((emoji) => el('button', {
+    class: 'std-reaktion__knopf', type: 'button', role: 'radio', 'aria-label': emoji, 'data-wert': emoji,
+    onclick: (e) => waehlen(e.currentTarget),
+  }, [el('span', { 'aria-hidden': 'true', text: emoji })]));
+  const gruppe = el('div', { class: 'std-reaktion', role: 'radiogroup', 'aria-label': 'Standardreaktion' }, knoepfe);
+  const zeichne = () => knoepfe.forEach((k) => { const an = k.dataset.wert === standardReaktion(); k.setAttribute('aria-checked', String(an)); k.tabIndex = an ? 0 : -1; });
+  const waehlen = (k) => { if (k.dataset.wert === standardReaktion()) return; standardSetzen(k.dataset.wert); haptik('tipp'); zeichne(); };
+  gruppe.addEventListener('keydown', (e) => {
+    const r = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!r) return;
+    e.preventDefault();
+    const n = knoepfe[(knoepfe.indexOf(document.activeElement) + r + knoepfe.length) % knoepfe.length];
+    n.focus(); waehlen(n);
+  });
+  zeichne();
+
+  const box = el('input', { class: 'schalter', type: 'checkbox', role: 'switch', id: 'konto-haptik' });
+  box.checked = haptikAn();
+  box.addEventListener('change', () => { haptikSetzen(box.checked); haptik('erfolg'); });
+
+  return el('section', { class: 'verw-abschnitt' }, [
+    el('h4', { text: 'Bedienung' }),
+    el('p', { class: 'verw-hilfe', text: 'Standardreaktion: Doppelt auf eine Nachricht tippen (am Computer: doppelt klicken) reagiert damit – nochmal nimmt sie zurück.' }),
+    gruppe,
+    el('label', { class: 'schalter-zeile', for: 'konto-haptik' }, [
+      el('span', { class: 'verw-zeile__text' }, [
+        el('strong', { text: 'Spürbares Feedback' }),
+        el('small', { text: 'Kurzes Vibrieren bzw. Klicken beim Tippen, Senden und Reagieren (auf dem iPhone ab iOS 18).' }),
+      ]),
+      box,
+    ]),
+  ]);
 }
 
 let offen = null;
@@ -49,22 +132,19 @@ export function reaktionsMenue(blase, msg, aktionen, darfReagieren = true) {
     onclick: () => { zu(); reagieren(msg.id, emoji); },
   }, [el('span', { 'aria-hidden': 'true', text: emoji })]);
 
-  const mehrGitter = el('div', { class: 'rmenue__mehr', hidden: true, role: 'group', 'aria-label': 'Weitere Emojis' }, chat.MEHR_REAKTIONEN.map((e) => emojiKnopf(e)));
+  // „+“: alle Emojis (Blatt mit Suche, ui-emoji.js)
   const leiste = darfReagieren && el('div', { class: 'rmenue__leiste', role: 'group', 'aria-label': 'Reagieren' }, [
-    ...chat.REAKTIONEN.map((e) => emojiKnopf(e)),
+    ...schnellEmojis().map((e) => emojiKnopf(e)),
     el('button', {
-      class: 'rmenue__emoji rmenue__plus', type: 'button', 'aria-label': 'Weitere Emojis', 'aria-expanded': 'false',
-      onclick: (e) => {
+      class: 'rmenue__emoji rmenue__plus', type: 'button', 'aria-label': 'Alle Emojis',
+      onclick: () => {
         haptik('tipp');
-        const auf = mehrGitter.hidden;
-        mehrGitter.hidden = !auf;
-        e.currentTarget.setAttribute('aria-expanded', String(auf));
-        platzieren();
-        if (auf) mehrGitter.querySelector('button')?.focus();
+        zu();
+        emojiWaehler({ aktuell: meine, beiWahl: (emoji) => reagieren(msg.id, emoji) });
       },
     }, [icon('plus')]),
   ]);
-  const oben = darfReagieren && el('div', { class: 'rmenue__oben' }, [leiste, mehrGitter]);
+  const oben = darfReagieren && el('div', { class: 'rmenue__oben' }, [leiste]);
 
   const karte = aktionen.length > 0 && el('div', { class: 'rmenue__karte', role: 'group', 'aria-label': 'Aktionen' }, aktionen.map((a) => el('button', {
     class: `rmenue__aktion${a.gefahr ? ' rmenue__aktion--gefahr' : ''}`, type: 'button',
