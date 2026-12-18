@@ -11,7 +11,7 @@ try {
   const b = daten();
   b.auraKorrektur[NOAH.id] = 30;
   b.shop.push(
-    { id: A1, name: 'Meer', beschreibung: 'Fische und Blasen', preis: 20, pfad: `shop/${A1}.png`, aktiv: true, created_at: new Date().toISOString() },
+    { id: A1, name: 'Meer', beschreibung: 'Fische und Blasen', preis: 20, kategorie: 'Filme', pfad: `shop/${A1}.png`, aktiv: true, created_at: new Date().toISOString() },
     { id: A2, name: 'Teuer', beschreibung: null, preis: 50, pfad: `shop/${A2}.png`, aktiv: true, created_at: new Date().toISOString() },
   );
   b.kaeufe.push({ user_id: EMANUEL.id, artikel_id: A2, preis: 50 });
@@ -21,19 +21,24 @@ try {
   ok('Mitgliederliste zeigt das Shop-Schild einer anderen Person');
 
   await page.getByRole('button', { name: 'Shop' }).click();
-  const shop = page.locator('.blatt--shop');
-  await shop.getByText('Du hast 30 Aura.').waitFor();
-  await shop.getByRole('button', { name: '50 Aura' }).click({ force: true });
+  const shop = page.getByRole('dialog', { name: 'Shop' });
+  await shop.getByText('30 Aura', { exact: true }).waitFor();
+  await shop.getByRole('tab', { name: /Filme/ }).click();
+  await shop.getByRole('button', { name: 'Für 20 Aura kaufen' }).waitFor();
+  assert.equal(await shop.getByRole('button', { name: 'Für 50 Aura kaufen' }).count(), 0, 'Kategorie filtert');
+  await shop.getByRole('tab', { name: /Alles/ }).click();
+  await shop.getByRole('button', { name: 'Für 50 Aura kaufen' }).click();
   await page.getByText('Dafür brauchst du 50 Aura').waitFor();
-  await shop.getByRole('button', { name: '20 Aura' }).click();
+  await shop.getByRole('button', { name: 'Für 20 Aura kaufen' }).click();
   await page.getByRole('button', { name: 'Kaufen', exact: true }).click();
-  await shop.getByText('Du hast 10 Aura.').waitFor();
+  await shop.getByText('10 Aura', { exact: true }).waitFor();
   await shop.getByRole('button', { name: 'Trägst du' }).waitFor();
   assert.deepEqual(b.kaeufe.filter((k) => k.user_id === NOAH.id).map((k) => k.artikel_id), [A1]);
   assert.deepEqual(b.aufrufe.profil.at(-1).daten, { namensschild_artikel: A1, namensschild: null });
   await foto(page, 'shop');
   ok('Kaufen zieht Aura ab und legt das Schild an; zu teuer → Hinweis');
   await page.keyboard.press('Escape');
+  await shop.waitFor({ state: 'detached' });
   await page.locator(`.nutzer.nutzer--schild img[src*="shop/${A1}.png"]`).waitFor();
   ok('Gekauftes Schild auch unten in der Nutzer-Leiste');
   assert.equal(await page.getByRole('button', { name: /aus dem Shop nehmen/ }).count(), 0, 'Mitglieder sehen kein Entfernen');

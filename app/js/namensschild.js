@@ -13,6 +13,19 @@ const wartend = new Set();
 const nochmal = () => { for (const v of wartend) if (v.isConnected) v.play().catch(() => {}); wartend.clear(); };
 addEventListener('pointerdown', nochmal, { capture: true, passive: true });
 
+// Wächter: iOS pausiert Videos (Ansicht gewechselt, App im Hintergrund, Ende ohne Schleife) und startet sie nicht wieder.
+// Darum regelmäßig alle sichtbaren Schild-Videos prüfen und stehengebliebene wieder anwerfen.
+function anwerfen() {
+  if (document.hidden || reduziert()) return;
+  for (const v of document.querySelectorAll('video.nschild__bild')) {
+    if (v.ended || (v.duration && v.currentTime >= v.duration - 0.05)) v.currentTime = 0;
+    if (v.paused && v.readyState >= 2) v.play().catch(() => wartend.add(v));
+  }
+}
+setInterval(anwerfen, 1200);
+for (const art of ['visibilitychange', 'pageshow', 'hashchange', 'focus']) addEventListener(art, () => setTimeout(anwerfen, 50));
+document.addEventListener('visibilitychange', () => setTimeout(anwerfen, 50));
+
 /** Stummes Video in Schleife. iOS startet nur, wenn muted/playsinline schon VOR der Quelle gesetzt sind. */
 function schildVideo(src) {
   const v = document.createElement('video');

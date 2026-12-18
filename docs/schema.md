@@ -190,3 +190,6 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 * `shop_kaeufe` (wer hat was gekauft). Schreiben nur über `shop_kaufen(artikel)`: prüft Aura, zieht den Preis über `aura_korrektur` ab.
 * `profiles.namensschild_artikel`: getragenes Shop-Schild, nur wenn gekauft (Trigger). Admins laden Shop-Dateien in den Ordner `shop/`.
 * Die eingebauten Schilder (usa/stadt/schild) zeigt die App nicht mehr an.
+
+### Migration 0031 – Shop-Kategorien
+* `shop_artikel.kategorie` (Text, 1–30 Zeichen, Standard „Allgemein“). Der Shop ist eine eigene Seite mit Kategorien.

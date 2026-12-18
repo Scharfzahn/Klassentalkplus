@@ -1071,7 +1071,7 @@ export async function eigenesSchildHochladen(datei) {
 export const shop = { da: false, artikel: [], gekauft: new Set() };
 export async function ladeShop() {
   const [a, k] = await Promise.all([
-    sb.from('shop_artikel').select('id, name, beschreibung, preis, pfad, aktiv, created_at').order('created_at', { ascending: false }),
+    sb.from('shop_artikel').select('*').order('created_at', { ascending: false }),
     sb.from('shop_kaeufe').select('artikel_id').eq('user_id', state.meId),
   ]);
   shop.da = !a.error;
@@ -1099,7 +1099,7 @@ export async function shopSchildTragen(id) {
 }
 
 /** Admin: neues Schild in den Shop stellen (Datei landet in namensschilder/shop/). */
-export async function shopArtikelAnlegen({ name, beschreibung, preis, datei }) {
+export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kategorie }) {
   const endung = SCHILD_TYPEN[datei?.type];
   if (!endung) throw new Error('Bitte ein PNG, JPEG, WebP, GIF oder WebM wählen.');
   if (datei.size > SCHILD_BILD_MAX) throw new Error('Die Datei ist zu groß (höchstens 3 MB).');
@@ -1109,7 +1109,10 @@ export async function shopArtikelAnlegen({ name, beschreibung, preis, datei }) {
   const pfad = `shop/${crypto.randomUUID()}.${endung}`;
   const { error } = await speicher.upload(pfad, datei, { contentType: datei.type, cacheControl: '31536000', upsert: false });
   if (error) throw new Error('Die Datei konnte nicht hochgeladen werden.');
-  const { error: e2 } = await sb.from('shop_artikel').insert({ name: name.trim(), beschreibung: beschreibung?.trim() || null, preis, pfad });
+  const satz = { name: name.trim(), beschreibung: beschreibung?.trim() || null, preis, pfad };
+  if (kategorie?.trim()) satz.kategorie = kategorie.trim().slice(0, 30);
+  let { error: e2 } = await sb.from('shop_artikel').insert(satz);
+  if (e2 && satz.kategorie && (e2.code === 'PGRST204' || e2.code === '42703')) { delete satz.kategorie; ({ error: e2 } = await sb.from('shop_artikel').insert(satz)); } // 0031 fehlt
   if (e2) { await speicher.remove([pfad]).catch(() => {}); throw new Error('Speichern hat nicht geklappt.'); }
   await ladeShop();
 }

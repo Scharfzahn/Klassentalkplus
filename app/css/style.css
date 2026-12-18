@@ -1097,3 +1097,54 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .shop-karte__weg { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; }
 .shop__neu { display: flex; flex-direction: column; gap: 8px; }
 .shop__neu h3 { margin: 0; font-size: 1rem; }
+
+/* ---------- Shop als eigene Seite (wie bei Discord) ---------- */
+.shopseite { position: fixed; inset: 0; z-index: 19; display: flex; flex-direction: column; background: var(--bg); animation: aufsteigen .28s var(--ease) both; }
+.shopseite--zu { animation: absinken .2s var(--ease) both; pointer-events: none; }
+.shopseite__kopf { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; border-bottom: 1px solid var(--rand, rgb(127 127 127 / .2)); }
+.shopseite__name { flex: 1; margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1.15rem; }
+.shopseite__aura { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-weight: 700; color: #3b2a00; background: linear-gradient(135deg, #ffe08a, #f5b62b); box-shadow: 0 2px 10px rgb(245 182 43 / .35); }
+.shopseite__koerper { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.shopseite__seite { flex: none; }
+.shopseite__kats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 10px 12px; }
+.shopseite__kats::-webkit-scrollbar { display: none; }
+.shopseite__kat { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--flaeche-2); color: var(--text-2); font: inherit; font-weight: 600; cursor: pointer; transition: background .15s, color .15s, transform .15s var(--ease-spring); }
+.shopseite__kat small { font-weight: 700; font-size: .75rem; opacity: .7; }
+.shopseite__kat:active { transform: scale(.95); }
+.shopseite__kat[aria-selected="true"] { background: var(--primaer); color: var(--primaer-text); }
+.shopseite__haupt { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px calc(20px + var(--sicher-unten)); }
+.shopseite__banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 18px; margin-bottom: 14px; border-radius: 18px; color: #fff;
+  background: radial-gradient(120% 140% at 0% 0%, #7c5cff 0%, #4b2bd6 45%, #1d1250 100%); box-shadow: 0 8px 28px rgb(60 30 180 / .35); }
+.shopseite__titel { margin: 0; font-size: 1.5rem; }
+.shopseite__unter { margin: 4px 0 0; opacity: .85; }
+.shopseite__banner .btn--primaer { background: #fff; color: #2a1780; flex: none; }
+.shopseite__gitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+.shopseite .shop-karte { position: relative; border-radius: 16px; overflow: hidden; background: var(--flaeche); border: 2px solid transparent; box-shadow: 0 2px 10px rgb(0 0 0 / .12);
+  animation: aufsteigen .35s var(--ease) both; animation-delay: calc(var(--i, 0) * 35ms); transition: transform .2s var(--ease), box-shadow .2s; }
+.shopseite .shop-karte:hover { transform: translateY(-3px); box-shadow: 0 10px 26px rgb(0 0 0 / .22); }
+.shopseite .shop-karte--an { border-color: var(--primaer); }
+.shopseite .shop-karte__vorschau { position: relative; aspect-ratio: 448 / 120; display: flex; align-items: center; padding: 0 16px; background: #111; overflow: hidden; }
+.shopseite .shop-karte__vorschau .nschild { position: absolute; inset: 0; z-index: 0; -webkit-mask-image: none; mask-image: none; }
+.shop-karte__probe { position: relative; display: flex; align-items: center; gap: 10px; }
+.shopseite .shop-karte__name { font-weight: 700; font-size: 1.05rem; color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .85); }
+.shop-karte__marke { position: absolute; left: 10px; top: 8px; padding: 2px 8px; border-radius: 999px; font-size: .72rem; font-weight: 700; background: rgb(0 0 0 / .6); color: #fff; }
+.shopseite .shop-karte__fuss { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.shopseite .shop-karte__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.shopseite .shop-karte__text strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shopseite .shop-karte__text small { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-karte__knopf { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border: 0; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; background: var(--flaeche-2); color: var(--text); transition: transform .15s var(--ease-spring), filter .15s; }
+.shop-karte__knopf:active { transform: scale(.94); }
+.shop-karte__knopf--kaufen { color: #3b2a00; background: linear-gradient(135deg, #ffe08a, #f5b62b); }
+.shop-karte__knopf--zu-teuer { filter: grayscale(.7); opacity: .7; }
+.shop-karte__knopf--an { background: color-mix(in srgb, var(--primaer) 22%, var(--flaeche-2)); color: var(--primaer); }
+.shopseite .shop-karte__weg { position: absolute; top: 8px; right: 8px; z-index: 1; width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
+@media (min-width: 760px) {
+  .shopseite__koerper { flex-direction: row; }
+  .shopseite__seite { width: 230px; border-right: 1px solid var(--rand, rgb(127 127 127 / .2)); overflow-y: auto; }
+  .shopseite__kats { flex-direction: column; overflow: visible; padding: 14px 10px; }
+  .shopseite__kat { justify-content: space-between; border-radius: 10px; background: transparent; }
+  .shopseite__kat:hover { background: var(--hover); color: var(--text); }
+  .shopseite__haupt { padding: 16px 24px 24px; }
+  .shopseite__banner { padding: 30px 28px; }
+}
+@media (prefers-reduced-motion: reduce) { .shopseite, .shopseite .shop-karte { animation: none; } .shopseite .shop-karte:hover { transform: none; } }
