@@ -1160,9 +1160,34 @@ export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kat
 }
 
 export const shopKategorieVon = (a) => a.kategorie || 'Allgemein';
+
+// ---- Ausblenden (Migration 0034): von Hand (aktiv = false) oder nach Zeit (sichtbar_bis). Admins sehen alles.
+/** Ist das Schild gerade im Shop sichtbar (nicht von Hand ausgeblendet, nicht abgelaufen)? */
+export const shopSichtbar = (a) => a.aktiv !== false && (!a.sichtbar_bis || new Date(a.sichtbar_bis) > new Date());
+/** Schilder, die ich im Shop sehe: Admins alle (auch ausgeblendete), alle anderen nur die sichtbaren. */
+export const shopImShop = () => (istAdmin() ? shop.artikel : shop.artikel.filter(shopSichtbar));
+/** Schilder, die ich besitze (auch ausgeblendete: tragen geht weiter, nur neu kaufen nicht). */
+export const shopMeine = () => shop.artikel.filter((a) => shop.gekauft.has(a.id));
+const fehlt0034 = (e) => e && (e.code === '42703' || e.code === 'PGRST204');
+
+/** Admin: Schild von Hand aus- (aus = true) oder wieder einblenden. Einblenden hebt auch ein abgelaufenes Datum auf. */
+export async function shopArtikelAusblenden(id, aus) {
+  const satz = aus ? { aktiv: false } : { aktiv: true, sichtbar_bis: null };
+  let { error } = await sb.from('shop_artikel').update(satz).eq('id', id);
+  if (error && !aus && fehlt0034(error)) ({ error } = await sb.from('shop_artikel').update({ aktiv: true }).eq('id', id)); // 0034 fehlt
+  if (error) throw new Error('Speichern hat nicht geklappt.');
+  await ladeShop();
+}
+
+/** Admin: Schild nach diesem Zeitpunkt (ISO-Text) ausblenden; null = unbegrenzt. */
+export async function shopArtikelSichtbarBis(id, bis) {
+  const { error } = await sb.from('shop_artikel').update({ sichtbar_bis: bis }).eq('id', id);
+  if (error) throw new Error(fehlt0034(error) ? 'Ausblenden nach Zeit geht erst mit Migration 0034.' : 'Speichern hat nicht geklappt.');
+  await ladeShop();
+}
 /** Kategorien in der festgelegten Reihenfolge (ohne Einstellung: alphabetisch dahinter). */
 export function shopKategorien() {
-  const namen = [...new Set(shop.artikel.map(shopKategorieVon))];
+  const namen = [...new Set(shopImShop().map(shopKategorieVon))];
   const pos = (n) => shop.kategorien.get(n)?.position ?? 100000;
   return namen.sort((x, y) => pos(x) - pos(y) || x.localeCompare(y, 'de'));
 }

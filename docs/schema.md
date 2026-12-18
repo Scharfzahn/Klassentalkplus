@@ -202,3 +202,8 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 * `aura_belohnungen` (profile_id, art taeglich/serie/umfrage/event/admin, bezug, menge, grund, von); (profile_id, art, bezug) eindeutig.
 * `aura_taeglich()` (+1 je Tag, +5 nach 7 Tagen am Stück), `vote()` gibt +1 für die erste Stimme je Umfrage, Edge Function `event` +3 fürs Eintragen, `aura_schenken(ziel, menge, grund)` für Admins.
 * `aura_summe` = Geschenke + Belohnungen + Korrektur; `aura_setzen` rechnet die Belohnungen mit ein.
+
+### Migration 0034 – Shop-Schilder ausblenden
+* `shop_artikel.sichtbar_bis` (timestamptz, NULL = unbegrenzt). Von Hand ausblenden: `aktiv = false`. Beides ändern nur Admins (bestehende Update-Regel).
+* `shop_kaufen()` verkauft nur Schilder mit `aktiv` und (`sichtbar_bis` leer oder in der Zukunft). Die Zeile bleibt für alle Mitglieder lesbar,
+  weil getragene Schilder anderer Personen daraus angezeigt werden; die Oberfläche blendet für Nicht-Admins aus. Gekaufte Schilder bleiben im Besitz und tragbar.

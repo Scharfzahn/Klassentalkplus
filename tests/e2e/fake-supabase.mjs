@@ -583,10 +583,17 @@ export async function installieren(ctx, sbHost, b) {
     }
     // Shop (Migration 0030)
     if (u.pathname === '/rest/v1/shop_artikel' && req.method() === 'GET') return antwort(b.shop.map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/shop_artikel' && req.method() === 'PATCH') {
+      const aenderung = req.postDataJSON();
+      const ziele = filtern(b.shop, u.searchParams);
+      for (const z of ziele) Object.assign(z, aenderung);
+      b.aufrufe.shopPatch = [...(b.aufrufe.shopPatch ?? []), aenderung];
+      return antwort(ziele.map((z) => spalten(z, auswahl)));
+    }
     if (u.pathname === '/rest/v1/shop_kaeufe' && req.method() === 'GET') return antwort(filtern(b.kaeufe, u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/rpc/shop_kaufen') {
       const { artikel } = req.postDataJSON();
-      const a = b.shop.find((x) => x.id === artikel && x.aktiv);
+      const a = b.shop.find((x) => x.id === artikel && x.aktiv && (!x.sichtbar_bis || new Date(x.sichtbar_bis) > new Date()));
       if (!a) return json(404, { code: 'P0002', message: 'Dieses Schild gibt es nicht (mehr).' });
       if (b.kaeufe.some((k) => k.user_id === b.ich.id && k.artikel_id === artikel)) return json(409, { code: '23505', message: 'Hast du schon gekauft.' });
       const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));

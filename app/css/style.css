@@ -1136,6 +1136,12 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .shop2-karte__preis { display: flex; align-items: center; gap: 5px; padding: 0 12px; font-weight: 600; color: var(--text-2); }
 .shop2-karte__preis .ico { color: #f0b232; }
 .shop2-karte__marke { padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: color-mix(in srgb, var(--primaer) 20%, transparent); color: var(--primaer); }
+.shop2-karte__marke--aus { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
+.shop2-karte--aus { outline: 2px dashed color-mix(in srgb, var(--text) 45%, transparent); outline-offset: -2px; }
+.shop2__zeit { display: grid; gap: 8px; width: 100%; }
+.shop2__zeit-text { margin: 0; font-size: .9rem; }
+.shop2__zeit-zeile { display: flex; gap: 8px; align-items: center; }
+.shop2__zeit-zeile .feld { flex: 1; min-width: 0; }
 /* Zeile wie in der Mitgliederliste (gleiche Klassen, nur nicht klickbar) */
 .shop-zeile { width: 100%; pointer-events: none; }
 .shop-zeile .mitglied__knopf { cursor: default; }

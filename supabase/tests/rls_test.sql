@@ -1092,5 +1092,32 @@ begin
   perform t.root();
 end $$;
 
+\echo == Shop ausblenden (Migration 0034)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+  s1 uuid := '51000000-0000-4000-8000-000000000001'; s2 uuid := '51000000-0000-4000-8000-000000000002';
+  s3 uuid := '51000000-0000-4000-8000-000000000003';
+begin
+  perform t.login(A);
+  insert into public.shop_artikel (id, name, preis, pfad) values
+    (s1, 'Sichtbar', 0, 'shop/51000000-0000-4000-8000-000000000001.png'),
+    (s2, 'Von Hand aus', 0, 'shop/51000000-0000-4000-8000-000000000002.png'),
+    (s3, 'Abgelaufen', 0, 'shop/51000000-0000-4000-8000-000000000003.png');
+  update public.shop_artikel set aktiv = false where id = s2;
+  update public.shop_artikel set sichtbar_bis = now() - interval '1 minute' where id = s3;
+  perform t.login(C);
+  update public.shop_artikel set aktiv = false where id = s1; -- RLS: ändert 0 Zeilen, kein Fehler
+  perform t.eq('Mitglied blendet nicht aus', (select aktiv from public.shop_artikel where id = s1), true);
+  perform t.eq('Sichtbares Schild lässt sich kaufen', public.shop_kaufen(s1) >= 0, true);
+  perform t.fails('Von Hand ausgeblendet: nicht kaufbar', format('select public.shop_kaufen(%L)', s2), 'gibt es nicht');
+  perform t.fails('Abgelaufen: nicht kaufbar', format('select public.shop_kaufen(%L)', s3), 'gibt es nicht');
+  perform t.login(A);
+  update public.shop_artikel set aktiv = true, sichtbar_bis = null where id = s3;
+  perform t.login(C);
+  perform t.eq('Wieder eingeblendet: kaufbar', public.shop_kaufen(s3) >= 0, true);
+  perform t.root();
+end $$;
+
 \echo
 \echo ALLE TESTS BESTANDEN

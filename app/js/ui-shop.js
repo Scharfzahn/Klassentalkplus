@@ -71,6 +71,28 @@ export function shopOeffnen() {
   };
   const zustand = (a) => (chat.ich()?.namensschild_artikel === a.id ? 'an' : chat.shop.gekauft.has(a.id) ? 'gekauft' : 'neu');
 
+  // Admins: von Hand aus-/einblenden und „sichtbar bis“ (Migration 0034). Die Datenbank sperrt das Kaufen selbst.
+  const datumText = (iso) => new Date(iso).toLocaleDateString('de-DE');
+  function ausblenden(a, schliessen) {
+    const aus = a.aktiv === false, abgelaufen = !!a.sichtbar_bis && new Date(a.sichtbar_bis) <= new Date();
+    const bis = el('input', { class: 'feld', type: 'date', 'aria-label': 'Sichtbar bis (Datum; leer = unbegrenzt)', value: a.sichtbar_bis ? new Date(a.sichtbar_bis).toLocaleDateString('sv') : '' });
+    const hinweis = aus ? 'Ausgeblendet: nur Admins sehen dieses Schild.'
+      : abgelaufen ? `Seit ${datumText(a.sichtbar_bis)} ausgeblendet: nur Admins sehen dieses Schild.`
+        : a.sichtbar_bis ? `Sichtbar bis einschließlich ${datumText(a.sichtbar_bis)}.` : 'Für alle sichtbar.';
+    return el('div', { class: 'shop2__zeit' }, [
+      el('p', { class: 'shop2__zeit-text', text: hinweis }),
+      el('button', { class: 'btn btn--voll', type: 'button', onclick: async () => { if (await tu(() => chat.shopArtikelAusblenden(a.id, !(aus || abgelaufen)), aus || abgelaufen ? 'Eingeblendet.' : 'Ausgeblendet.')) schliessen(); } },
+        [aus || abgelaufen ? 'Wieder einblenden' : 'Ausblenden']),
+      el('div', { class: 'shop2__zeit-zeile' }, [
+        bis,
+        el('button', { class: 'btn', type: 'button', onclick: async () => {
+          const iso = bis.value ? new Date(`${bis.value}T23:59:59`).toISOString() : null; // bis zum Ende dieses Tages
+          if (await tu(() => chat.shopArtikelSichtbarBis(a.id, iso), iso ? 'Datum gespeichert.' : 'Unbegrenzt sichtbar.')) schliessen();
+        } }, ['Datum speichern']),
+      ]),
+    ]);
+  }
+
   // ---- Details (Blatt): große Vorschau, Kaufen / Tragen / Ablegen, Admin: herausnehmen
   function details(a) {
     haptik('tipp');
@@ -96,6 +118,7 @@ export function shopOeffnen() {
       el('p', { text: a.beschreibung || katVon(a) }),
       el('p', { class: 'shop2__preis' }, z === 'neu' ? [icon('funke'), `${a.preis} Aura`] : [icon('haken'), z === 'an' ? 'Trägst du gerade' : 'Gekauft']),
       knopf,
+      chat.istAdmin() ? ausblenden(a, () => zu?.()) : null,
       chat.istAdmin() ? el('div', { class: 'shop2__reihenfolge', role: 'group', 'aria-label': 'Reihenfolge in der Kategorie' }, [
         el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopArtikelVerschieben(a.id, -1)) }, [icon('zurueck'), 'Nach vorne']),
         el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopArtikelVerschieben(a.id, 1)) }, ['Nach hinten', icon('weiter')]),
@@ -109,15 +132,18 @@ export function shopOeffnen() {
 
   const karte = (a) => {
     const z = zustand(a);
+    const aus = !chat.shopSichtbar(a);
     return el('button', {
-      class: `shop2-karte${z === 'an' ? ' shop2-karte--an' : ''}`, type: 'button', role: 'listitem',
-      'aria-label': `${a.name}, ${z === 'an' ? 'trägst du' : z === 'gekauft' ? 'gekauft' : `${a.preis} Aura`}`,
+      class: `shop2-karte${z === 'an' ? ' shop2-karte--an' : ''}${aus ? ' shop2-karte--aus' : ''}`, type: 'button', role: 'listitem',
+      'aria-label': `${a.name}, ${z === 'an' ? 'trägst du' : z === 'gekauft' ? 'gekauft' : `${a.preis} Aura`}${aus ? ', ausgeblendet' : ''}`,
       onclick: () => details(a),
     }, [
       el('span', { class: 'shop2-karte__bild' }, [mitgliedVorschau(a.pfad)]),
       el('span', { class: 'shop2-karte__name', text: a.name }),
-      el('span', { class: 'shop2-karte__preis' }, z === 'neu' ? [icon('funke'), String(a.preis)]
-        : [el('span', { class: 'shop2-karte__marke', text: z === 'an' ? 'Trägst du' : 'Gekauft' })]),
+      el('span', { class: 'shop2-karte__preis' }, [
+        ...(z === 'neu' ? [icon('funke'), String(a.preis)] : [el('span', { class: 'shop2-karte__marke', text: z === 'an' ? 'Trägst du' : 'Gekauft' })]),
+        ...(aus ? [el('span', { class: 'shop2-karte__marke shop2-karte__marke--aus', text: 'Ausgeblendet' })] : []),
+      ]),
     ]);
   };
 
@@ -173,9 +199,9 @@ export function shopOeffnen() {
 
   function zeichne() {
     auraChip.replaceChildren(icon('funke'), String(chat.auraVon(chat.state.meId)));
-    const alle = chat.shop.artikel;
+    const alle = chat.shopImShop(); // Mitglieder: ohne ausgeblendete; Admins: alle
     const kats = chat.shopKategorien();
-    const meine = alle.filter((a) => chat.shop.gekauft.has(a.id));
+    const meine = chat.shopMeine(); // Besitz bleibt immer sichtbar
     if (![ALLE, MEINE, ...kats].includes(ansicht) || (ansicht === MEINE && !meine.length)) ansicht = ALLE;
     leeren(reiter);
     for (const [wert, text] of [[ALLE, 'Startseite'], ...kats.map((k) => [k, k]), ...(meine.length ? [[MEINE, 'Meine Schilder']] : [])]) {
@@ -186,7 +212,7 @@ export function shopOeffnen() {
     }
     leeren(inhalt);
     if (!chat.shop.da) { inhalt.append(el('p', { class: 'leer-hinweis', text: 'Der Shop ist noch nicht freigeschaltet (Migration 0030 fehlt).' })); return; }
-    if (!alle.length) { inhalt.append(el('p', { class: 'leer-hinweis', text: chat.istAdmin() ? 'Noch leer – oben auf „+“ tippen.' : 'Noch leer – bald gibt es hier Namensschilder.' })); return; }
+    if (!alle.length && !meine.length) { inhalt.append(el('p', { class: 'leer-hinweis', text: chat.istAdmin() ? 'Noch leer – oben auf „+“ tippen.' : 'Noch leer – bald gibt es hier Namensschilder.' })); return; }
     if (ansicht === ALLE) {
       for (const k of kats) {
         const liste = sortiert(alle.filter((a) => katVon(a) === k));
