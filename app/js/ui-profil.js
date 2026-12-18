@@ -18,11 +18,16 @@ const ROLLEN = { member: 'Mitglied', moderator: 'Moderator', admin: 'Admin' };
 /** Kleine Leiste mit meinem Bild, Namen und Status/Spiel; antippen öffnet das Profil. Gibt { knoten, ende } zurück. */
 export function nutzerLeiste({ beiOeffnen }) {
   const knopf = el('button', { class: 'nutzer', type: 'button', 'aria-label': 'Mein Konto', onclick: () => { haptik('tipp'); beiOeffnen(); } });
+  let letztesSchild = null;
+  let schildKnoten = null;
   const zeichne = () => {
     const ich = chat.ich();
     if (!ich) return;
     const sub = statusUntertitel(ich.id);
-    const schild = schildHintergrund(ich.namensschild, ich.namensschild_bild); // wie bei Discord: mein Namensschild auch unten in meiner Leiste
+    // wie bei Discord: mein Namensschild auch unten in meiner Leiste. Gleiches Schild → den laufenden Knoten behalten (Video startet nicht neu)
+    const schluessel = `${ich.namensschild}|${ich.namensschild_bild}`;
+    if (schluessel !== letztesSchild) { letztesSchild = schluessel; schildKnoten = schildHintergrund(ich.namensschild, ich.namensschild_bild); }
+    const schild = schildKnoten;
     knopf.classList.toggle('nutzer--schild', !!schild);
     append(leeren(knopf), [ // append aus util.js überspringt null (das native append würde „null“ als Text einfügen)
       schild,

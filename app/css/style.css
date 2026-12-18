@@ -974,6 +974,8 @@ select.feld { appearance: auto; }
   mask-image: linear-gradient(90deg, transparent 0, transparent 30%, rgba(0,0,0,.12) 42%, rgba(0,0,0,.45) 58%, rgba(0,0,0,.85) 76%, #000 90%); }
 .nschild__bild { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right center; }
 video.nschild__bild { pointer-events: none; }
+/* iOS: nie einen Play-Knopf über dem Namensschild zeigen */
+video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-controls-start-playback-button, video.nschild__bild::-webkit-media-controls-overlay-play-button { display: none !important; -webkit-appearance: none; opacity: 0; }
 
 /* Mein Namensschild unten in meiner Leiste (Nutzer-Leiste): Zahnrad auf dunklem Kreis, damit es auf dem Motiv lesbar bleibt */
 .nutzer--schild { position: relative; isolation: isolate; overflow: hidden; }
