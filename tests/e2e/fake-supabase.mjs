@@ -755,7 +755,12 @@ export async function installieren(ctx, sbHost, b) {
       const { aktion } = req.postDataJSON();
       (b.aufrufe.pushFunktion ??= []).push(aktion);
       if (aktion === 'schluessel') return json(200, { publicKey: ECDH_PUB });
-      if (aktion === 'test' || aktion === 'schulplaner') {
+      if (aktion === 'schulplaner') { // der Schulplaner schickt selbst: Geräte laut Schulplaner (b.spGeraete), unabhängig von KlassenTalk+-Abos
+        if (b.spFehler) return json(502, { fehler: b.spFehler });
+        const n = b.spGeraete ?? 1;
+        return json(200, { geraete: n, gesendet: n, abgelaufen: 0 });
+      }
+      if (aktion === 'test') {
         const meine = b.pushAbos.filter((a) => a.user_id === b.ich.id);
         return json(200, { geraete: meine.length, gesendet: b.pushTestFehlt ? 0 : meine.length, abgelaufen: 0 });
       }

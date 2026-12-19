@@ -130,7 +130,7 @@ export function bedienungAbschnitt() {
     el('label', { class: 'schalter-zeile', for: 'konto-schulplaner-knopf' }, [
       el('span', { class: 'verw-zeile__text' }, [
         el('strong', { text: 'Schulplaner-Knopf' }),
-        el('small', { text: 'Glocken-Knopf unter der Kanalliste: schickt dir eine Mitteilung, ein Tipp darauf öffnet den Schulplaner (nur auf diesem Gerät).' }),
+        el('small', { text: 'Glocken-Knopf unter der Kanalliste: der Schulplaner schickt dir eine Mitteilung, ein Tipp darauf öffnet ihn (Mitteilungen im Schulplaner müssen an sein; nur auf diesem Gerät).' }),
       ]),
       knopfBox,
     ]),

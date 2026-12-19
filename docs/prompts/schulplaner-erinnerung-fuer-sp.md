@@ -1,4 +1,4 @@
-# Auftrag für den Schulplaner: „Erinnerung“ von KlassenTalk+ als Schulplaner-Mitteilung
+# (ERLEDIGT, Endpunkt im Schulplaner gebaut; KlassenTalk+ ruft ihn auf) Auftrag für den Schulplaner: „Erinnerung“ von KlassenTalk+ als Schulplaner-Mitteilung
 
 **Für wen:** eine Sitzung im Repo `Scharfzahn/Schulplaner-` (dort `CLAUDE.md` zuerst lesen). In KlassenTalk+ wird nichts verändert, bevor dieser Endpunkt live ist.
 

@@ -4,7 +4,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AusweisError, ausweisPruefen, platzhalterMail } from './ausweis.ts';
+import { AusweisError, ausweisPruefen, erinnerungsAusweis, platzhalterMail } from './ausweis.ts';
 
 const SCHLUESSEL = randomBytes(32).toString('hex'); // wie partnerSetzen(): randomBytes(32).toString('hex')
 const NONCE = randomBytes(24).toString('base64url');
@@ -89,4 +89,20 @@ test('Platzhalter-Adresse ist stabil, verschieden und enthält die Kennung nicht
   assert.equal(a, await platzhalterMail('42'));
   assert.notEqual(a, await platzhalterMail('43'));
   assert.match(a, /^[0-9a-f]{32}@klassentalk\.invalid$/);
+});
+
+test('Ausweis mit „typ“ (Erinnerung) taugt nicht zum Anmelden', async () => {
+  assert.equal(await code(ausweisPruefen(bauen({ typ: 'erinnerung' }), NONCE, SCHLUESSEL, JETZT + 5)), 'ziel');
+});
+
+test('erinnerungsAusweis: Format wie im Schulplaner erwartet (typ, aud, sub, 60 s, Einmal-Kennung, Unterschrift)', async () => {
+  const a = await erinnerungsAusweis('42', SCHLUESSEL, JETZT);
+  const [payload, sig] = a.split('.');
+  assert.equal(sig, createHmac('sha256', Buffer.from(SCHLUESSEL, 'hex')).update(payload).digest('base64url'));
+  const d = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  const { nonce: _n, ...ohneNonce } = d;
+  assert.deepEqual(ohneNonce, { v: 1, typ: 'erinnerung', aud: 'klassentalk', sub: '42', iat: JETZT, exp: JETZT + 60 });
+  assert.match(d.nonce, /^[A-Za-z0-9_-]{16,80}$/);
+  assert.notEqual(JSON.parse(Buffer.from((await erinnerungsAusweis('42', SCHLUESSEL, JETZT)).split('.')[0], 'base64url').toString()).nonce, d.nonce);
+  await assert.rejects(() => erinnerungsAusweis('42', 'kein-hex'));
 });

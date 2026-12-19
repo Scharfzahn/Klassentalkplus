@@ -96,7 +96,7 @@ export async function abgleichen() {
 
 /** Test-Mitteilung an meine Geräte → { geraete, gesendet, abgelaufen }. */
 export const testSenden = () => pushAufrufen({ aktion: 'test' });
-/** Schulplaner-Erinnerung an meine Geräte (Tipp auf die Mitteilung öffnet den Schulplaner) → { geraete, gesendet, abgelaufen }. */
+/** Lässt den Schulplaner mir eine Mitteilung schicken (aus seiner eigenen App) → { geraete, gesendet, abgelaufen } (Geräte laut Schulplaner). */
 export const schulplanerSenden = () => pushAufrufen({ aktion: 'schulplaner' });
 
 /**

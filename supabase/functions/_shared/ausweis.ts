@@ -77,6 +77,8 @@ export async function ausweisPruefen(
   if (typeof p !== 'object' || p === null) throw new AusweisError('format', 'Ungültiger Ausweis.');
 
   if (p.v !== 1 || p.aud !== AUDIENCE) throw new AusweisError('ziel', 'Der Ausweis gehört zu einer anderen Seite.');
+  // Ausweise mit „typ“ (z. B. die Erinnerung an den Schulplaner) sind nie zum Anmelden gedacht
+  if ('typ' in p) throw new AusweisError('ziel', 'Der Ausweis ist nicht zum Anmelden gedacht.');
   const { sub, name, iat, exp, nonce } = p;
   if (typeof sub !== 'string' || sub.length < 1 || sub.length > 100
     || typeof iat !== 'number' || typeof exp !== 'number'
@@ -98,4 +100,19 @@ export async function ausweisPruefen(
 export async function platzhalterMail(sub: string): Promise<string> {
   const hash = await crypto.subtle.digest('SHA-256', enc.encode(`klassentalk|${sub}`));
   return `${bytesZuHex(hash).slice(0, 32)}@klassentalk.invalid`;
+}
+
+const zuBase64url = (b: Uint8Array): string => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/**
+ * Unterschriebene Anfrage „Erinnerung“ an den Schulplaner (POST /api/partner/klassentalk/erinnerung, siehe server/routes-partner.js dort).
+ * Gleiches Format und gleicher Schlüssel wie der Anmelde-Ausweis, aber mit typ 'erinnerung', Einmal-Kennung und nur 60 s Laufzeit.
+ */
+export async function erinnerungsAusweis(sub: string, schluesselHex: string, jetzt: number = Math.floor(Date.now() / 1000)): Promise<string> {
+  const payload = zuBase64url(enc.encode(JSON.stringify({
+    v: 1, typ: 'erinnerung', aud: AUDIENCE, sub, iat: jetzt, exp: jetzt + 60, nonce: zuBase64url(crypto.getRandomValues(new Uint8Array(24))),
+  })));
+  const key = await crypto.subtle.importKey('raw', hexZuBytes(schluesselHex), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(payload)));
+  return `${payload}.${zuBase64url(sig)}`;
 }

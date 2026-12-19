@@ -37,7 +37,7 @@ export function einfuehrungZeigen() {
     el('ul', { class: 'einfuehrung__liste' }, [
       el('li', {}, [el('strong', { text: 'Aura sammeln: ' }), 'Sag „danke“, mach bei Umfragen mit und schau täglich vorbei.']),
       el('li', {}, [el('strong', { text: 'Shop: ' }), 'Kauf dir mit Aura Namensschilder (Taschen-Symbol oben).']),
-      el('li', {}, [el('strong', { text: 'Schulplaner: ' }), 'Der Glocken-Knopf unter der Kanalliste schickt dir eine Mitteilung; ein Tipp darauf öffnet den Schulplaner. Ausblendbar in den Einstellungen.']),
+      el('li', {}, [el('strong', { text: 'Schulplaner: ' }), 'Der Glocken-Knopf unter der Kanalliste lässt den Schulplaner dir eine Mitteilung schicken; ein Tipp darauf öffnet ihn (Mitteilungen im Schulplaner müssen an sein). Ausblendbar in den Einstellungen.']),
       el('li', {}, [el('strong', { text: 'Einstellungen: ' }), 'Das Zahnrad unten links: Aussehen, Bedienung, Privatsphäre.']),
     ]),
     shopPingSchalter('einfuehrung-shop'),

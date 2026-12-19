@@ -1,13 +1,15 @@
 // Edge Function "push": Web-Push an die Geräte. Läuft mit verify_jwt = false und prüft selbst (siehe unten).
 //   { aktion: 'schluessel' }  (Nutzer-JWT)         → { publicKey }  – erzeugt beim allerersten Aufruf das VAPID-Schlüsselpaar und speichert es in push_konfig
 //   { aktion: 'test' }        (Nutzer-JWT)         → { geraete, gesendet, abgelaufen }  – Test-Mitteilung an die eigenen Geräte
-//   { aktion: 'schulplaner' } (Nutzer-JWT)         → { geraete, gesendet, abgelaufen }  – Erinnerung „Schulplaner öffnen“ an die eigenen Geräte (Tipp öffnet https://schulplaner.cyou)
+//   { aktion: 'schulplaner' } (Nutzer-JWT)         → { geraete, gesendet, abgelaufen }  – lässt den SCHULPLANER eine Mitteilung an dich schicken (signierte Anfrage an
+//        POST <Schulplaner>/api/partner/klassentalk/erinnerung mit SCHULPLANER_KEY). Sie kommt aus dessen eigenem Service Worker, ein Tipp öffnet also die Schulplaner-App.
 //   { aktion: 'nachricht', id: <Nachricht-ID> }    → { empfaenger, gesendet, abgelaufen, fehler }
 //        Aufrufer ist der Datenbank-Trigger (Migration 0037, pg_net) mit dem Kopf x-push-geheimnis (Wert aus push_konfig.geheimnis).
 //        Wer die Mitteilung bekommt, entscheidet _shared/push-ziele.ts; verschickt wird mit _shared/webpush.ts.
 // Abos, auf die der Push-Dienst mit 404/410 antwortet, werden gelöscht. Der Nachrichtentext steht nie in der Mitteilung.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { erinnerungsAusweis } from '../_shared/ausweis.ts';
 import { corsHeaders, herkunftOk, json, kleinesJson } from '../_shared/http.ts';
 import { pushZiele, type Abo, type Kanal, type Nachricht, type Person } from '../_shared/push-ziele.ts';
 import { senden, vapidErzeugen, type VapidSchluessel } from '../_shared/webpush.ts';
@@ -18,7 +20,7 @@ const GLEICHZEITIG = 10;      // so viele Geräte gleichzeitig ansprechen
 const MAX_ALTER_MS = 15 * 60_000; // ältere Nachrichten lösen keine Mitteilung mehr aus (z. B. nach einem erneuten Aufruf)
 const TEMPO_MAX = 5;          // Test-Mitteilungen je Person …
 const TEMPO_MS = 60_000;      // … pro Minute (je laufender Instanz)
-const SCHULPLANER_URL = 'https://schulplaner.cyou'; // fest eingetragen: die Adresse kommt nie vom Client
+const SCHULPLANER_URL = (Deno.env.get('SCHULPLANER_URL') ?? 'https://schulplaner.cyou').replace(/\/+$/, ''); // die Adresse kommt nie vom Client
 const tempo = new Map<string, number[]>();
 
 /** Vergleich ohne Zeitunterschied (Geheimnis). */
@@ -116,14 +118,31 @@ Deno.serve(async (req) => {
       const letzte = (tempo.get(ich.id) ?? []).filter((t) => jetzt - t < TEMPO_MS);
       if (letzte.length >= TEMPO_MAX) return json(req, 429, { fehler: 'Zu viele Anfragen. Warte kurz.' });
       tempo.set(ich.id, [...letzte, jetzt]);
+
+      if (body.aktion === 'schulplaner') {
+        const schluesselHex = Deno.env.get('SCHULPLANER_KEY');
+        if (!schluesselHex) return json(req, 503, { fehler: 'Die Verbindung zum Schulplaner ist noch nicht eingerichtet.' });
+        const { data: konto } = await admin.from('profiles').select('sp_id').eq('id', ich.id).maybeSingle();
+        if (!konto?.sp_id) return json(req, 403, { fehler: 'Nicht erlaubt.' });
+        let antwort: Response;
+        try {
+          antwort = await fetch(`${SCHULPLANER_URL}/api/partner/klassentalk/erinnerung`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
+            body: JSON.stringify({ ausweis: await erinnerungsAusweis(String(konto.sp_id), schluesselHex) }),
+          });
+        } catch { return json(req, 502, { fehler: 'Der Schulplaner ist gerade nicht erreichbar.' }); }
+        if (antwort.status === 404) return json(req, 502, { fehler: 'Dein Schulplaner-Konto wurde nicht gefunden.' });
+        if (antwort.status === 429) return json(req, 429, { fehler: 'Zu viele Anfragen. Warte kurz.' });
+        if (!antwort.ok) return json(req, 502, { fehler: 'Der Schulplaner hat die Anfrage nicht angenommen.' });
+        const d = await antwort.json().catch(() => ({})) as { geraete?: unknown; geschickt?: unknown };
+        return json(req, 200, { geraete: Number(d.geraete) || 0, gesendet: Number(d.geschickt) || 0, abgelaufen: 0 });
+      }
+
       const s = await schluessel();
       if (!s) return json(req, 503, { fehler: 'Push ist noch nicht eingerichtet.' });
       const { data: abos } = await admin.from('push_abos').select('user_id, endpoint, p256dh, auth').eq('user_id', ich.id);
       const meine = (abos ?? []) as Abo[];
-      const nachricht = body.aktion === 'schulplaner'
-        ? { titel: 'Schulplaner', text: 'Tippe, um den Schulplaner zu öffnen', url: SCHULPLANER_URL, tag: 'schulplaner' }
-        : { titel: 'KlassenTalk+', text: 'Mitteilungen funktionieren.', url: './', tag: 'test' };
-      const r = await verschicken([{ abos: meine, nachricht }], s.schluessel);
+      const r = await verschicken([{ abos: meine, nachricht: { titel: 'KlassenTalk+', text: 'Mitteilungen funktionieren.', url: './', tag: 'test' } }], s.schluessel);
       return json(req, 200, { geraete: meine.length, gesendet: r.gesendet, abgelaufen: r.abgelaufen });
     }
     return json(req, 400, { fehler: 'Ungültige Anfrage.' });

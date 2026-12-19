@@ -23,20 +23,25 @@ export function schulplanerKnopfSetzen(an) {
   document.dispatchEvent(new CustomEvent('kf-schulplaner-knopf'));
 }
 
-/** Erinnerung schicken; sind Mitteilungen noch aus, werden sie zuerst eingeschaltet (die Berechtigungsfrage braucht den Tipp). */
+/**
+ * Erinnerung schicken: Die Edge Function lässt den SCHULPLANER selbst eine Mitteilung schicken (sie kommt aus seiner eigenen App,
+ * ein Tipp darauf öffnet also die Schulplaner-App und nicht Safari). Dafür braucht dieses Gerät hier keine Mitteilungen;
+ * sie müssen nur im Schulplaner eingeschaltet sein.
+ */
 export async function schulplanerErinnern() {
-  const u = push.unterstuetzung();
-  if (!u.ok) throw new Error(hinweisFuer(u));
-  // Ohne Erlaubnis sofort fragen (kein await davor, sonst zählt der Tipp nicht mehr); mit Erlaubnis nur anmelden, wenn das Gerät noch kein Abo hat
-  if (push.berechtigung() !== 'granted' || !(await push.abo())) await push.einschalten();
-  const r = await push.schulplanerSenden();
-  if (!r.gesendet) throw new Error(r.geraete ? 'Die Mitteilung konnte nicht zugestellt werden. Schalte die Mitteilungen aus und wieder ein.' : 'Dieses Gerät ist nicht angemeldet. Versuche es nochmal.');
+  let r;
+  try { r = await push.schulplanerSenden(); } catch (e) {
+    // Gibt es die Edge Function `push` noch nicht, antwortet Supabase ohne eigene Fehlermeldung
+    throw e.vomServer || e.message.startsWith('Keine Verbindung') ? e : new Error('Push ist noch nicht eingerichtet.');
+  }
+  if (!r.geraete) throw new Error('Im Schulplaner sind noch keine Mitteilungen eingeschaltet. Schalte sie dort in den Einstellungen ein.');
+  if (!r.gesendet) throw new Error('Die Mitteilung konnte nicht zugestellt werden. Prüfe im Schulplaner die Mitteilungen.');
 }
 
 /** Kleiner Knopf unter der Kanalliste. */
 export function schulplanerKnopf() {
   const text = el('span', { class: 'schulplaner-knopf__text', text: 'Schulplaner-Erinnerung schicken' });
-  const knopf = el('button', { class: 'schulplaner-knopf', type: 'button', title: 'Schickt dir eine Mitteilung. Ein Tipp darauf öffnet den Schulplaner.', hidden: !schulplanerKnopfAn() }, [icon('glocke'), text]);
+  const knopf = el('button', { class: 'schulplaner-knopf', type: 'button', title: 'Der Schulplaner schickt dir eine Mitteilung. Ein Tipp darauf öffnet ihn.', hidden: !schulplanerKnopfAn() }, [icon('glocke'), text]);
   document.addEventListener('kf-schulplaner-knopf', () => { knopf.hidden = !schulplanerKnopfAn(); });
   knopf.addEventListener('click', async () => {
     haptik('tipp');

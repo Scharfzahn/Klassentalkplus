@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { createHmac } from 'node:crypto';
+import { ausweisPruefen } from './ausweis.ts';
 import { base64url, vapidErzeugen } from './webpush.ts';
 
 // --- Attrappen -------------------------------------------------------------------------------------------------------------
@@ -45,15 +47,23 @@ registerHooks({
   },
 });
 let handler: (req: Request) => Promise<Response>;
+let spSchluessel: string | null = null; // Secret SCHULPLANER_KEY (hex)
 (globalThis as any).Deno = {
-  env: { get: (k: string) => ({ SUPABASE_URL: 'https://x.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'service' } as Record<string, string>)[k] },
+  env: { get: (k: string) => ({ SUPABASE_URL: 'https://x.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'service', ...(spSchluessel ? { SCHULPLANER_KEY: spSchluessel } : {}) } as Record<string, string | undefined>)[k] },
   serve: (h: typeof handler) => { handler = h; },
 };
 await import('../push/index.ts');
 
 const gesendet: { endpoint: string; kopf: Record<string, string> }[] = [];
 const antworten = new Map<string, number>(); // Endpunkt → Status (Standard 201)
+// Der Schulplaner (Partner-Endpunkt): was KlassenTalk+ ihm schickt und was er antwortet
+const spAufrufe: { url: string; ausweis: string }[] = [];
+let spAntwort: () => Response | Promise<Response> = () => Response.json({ geraete: 1, geschickt: 1 });
 globalThis.fetch = (async (url: string, opt: RequestInit) => {
+  if (String(url).startsWith('https://schulplaner.cyou/')) {
+    spAufrufe.push({ url: String(url), ausweis: JSON.parse(String(opt.body)).ausweis });
+    return spAntwort();
+  }
   gesendet.push({ endpoint: String(url), kopf: opt.headers as Record<string, string> });
   return new Response(null, { status: antworten.get(String(url)) ?? 201 });
 }) as typeof fetch;
@@ -75,7 +85,8 @@ async function aufbau(mitSchluessel: boolean) {
   benutzer.set('tok-ben', 'ben');
   const v = mitSchluessel ? await vapidErzeugen() : null;
   tabellen.push_konfig = [{ id: true, vapid_public: v?.publicKey ?? null, vapid_private: v ? JSON.stringify(v.privateJwk) : null, geheimnis: 'geheim' }];
-  tabellen.profiles = [profil('lena', 'Lena'), profil('ben', 'Ben'), profil('noah', 'Noah', 'admin')];
+  benutzer.set('tok-lena', 'lena'); benutzer.set('tok-noah', 'noah');
+  tabellen.profiles = [profil('lena', 'Lena', 'member', { sp_id: 'sp-lena' }), profil('ben', 'Ben', 'member', { sp_id: 'sp-ben' }), profil('noah', 'Noah', 'admin', { sp_id: 'sp-noah' })];
   tabellen.channels = [{ id: 'k1', name: 'allgemein', is_announcement: false, min_read_role: 'member' }];
   tabellen.messages = [{ id: MID, channel_id: 'k1', author_id: 'lena', kind: 'text', body: 'Hallo @Ben, das ist geheim', reply_to: null, deleted_at: null, created_at: new Date().toISOString() }];
   tabellen.push_abos = [await gerät('ben', 'ben1'), await gerät('ben', 'ben2'), await gerät('noah', 'noah1'), await gerät('lena', 'lena1')];
@@ -147,14 +158,55 @@ test('ohne Konfiguration (Migration fehlt) oder ohne Schlüssel meldet die Funkt
   assert.equal((await vomTrigger({ aktion: 'nachricht', id: MID })).status, 401);
 });
 
-test('schulplaner: Erinnerung nur an die eigenen Geräte, feste Schulplaner-Adresse (nie vom Client), gleiche Absicherung wie test', async () => {
+test('schulplaner: signierte Anfrage an den Schulplaner (typ erinnerung, 60 s, Einmal-Kennung), kein eigener Push, Antwort wird übernommen', async () => {
   await aufbau(true);
-  const r = await alsNutzer({ aktion: 'schulplaner', url: 'https://boese.example' });
+  spSchluessel = 'ab'.repeat(32); spAufrufe.length = 0; spAntwort = () => Response.json({ geraete: 2, geschickt: 2 });
+  const r = await alsNutzer({ aktion: 'schulplaner', url: 'https://boese.example' }, 'tok-lena');
   assert.deepEqual(await r.json(), { geraete: 2, gesendet: 2, abgelaufen: 0 });
-  assert.deepEqual(gesendet.map((g) => g.endpoint).sort(), ['https://push.example/ben1', 'https://push.example/ben2']);
-  assert.equal((await aufruf({ aktion: 'schulplaner' }, { origin: 'https://boese.example', authorization: 'Bearer tok-ben' })).status, 403);
-  benutzer.set('tok-fremd', 'unbekannt');
-  assert.equal((await alsNutzer({ aktion: 'schulplaner' }, 'tok-fremd')).status, 403);
+  assert.equal(spAufrufe.length, 1);
+  assert.equal(spAufrufe[0].url, 'https://schulplaner.cyou/api/partner/klassentalk/erinnerung', 'feste Adresse, nie vom Client');
+  assert.equal(gesendet.length, 0, 'kein eigener Push von KlassenTalk+');
+  const [payload, sig] = spAufrufe[0].ausweis.split('.');
+  const daten = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  assert.deepEqual({ v: daten.v, typ: daten.typ, aud: daten.aud, sub: daten.sub, laufzeit: daten.exp - daten.iat }, { v: 1, typ: 'erinnerung', aud: 'klassentalk', sub: 'sp-lena', laufzeit: 60 });
+  assert.match(daten.nonce, /^[A-Za-z0-9_-]{16,80}$/);
+  const erwartet = createHmac('sha256', Buffer.from(spSchluessel, 'hex')).update(payload).digest('base64url');
+  assert.equal(sig, erwartet, 'Unterschrift mit dem Partner-Schlüssel');
+  await alsNutzer({ aktion: 'schulplaner' }, 'tok-lena');
+  assert.notEqual(JSON.parse(Buffer.from(spAufrufe[1].ausweis.split('.')[0], 'base64url').toString()).nonce, daten.nonce, 'jede Anfrage hat eine neue Kennung');
+  // Der Erinnerungs-Ausweis taugt nie zum Anmelden
+  const nonce = daten.nonce;
+  await assert.rejects(() => ausweisPruefen(spAufrufe[0].ausweis, nonce, spSchluessel!, daten.iat + 1));
+  // ohne Gerät im Schulplaner: kein Fehler, aber gesendet = 0
+  spAntwort = () => Response.json({ geraete: 0, geschickt: 0 });
+  assert.deepEqual(await (await alsNutzer({ aktion: 'schulplaner' }, 'tok-lena')).json(), { geraete: 0, gesendet: 0, abgelaufen: 0 });
+  assert.equal((await aufruf({ aktion: 'schulplaner' }, { origin: 'https://boese.example', authorization: 'Bearer tok-lena' })).status, 403);
+});
+
+test('schulplaner: Fehler des Schulplaners werden verständlich weitergegeben; ohne Schlüssel oder ohne Konto-Kennung nichts gesendet', async () => {
+  await aufbau(true);
+  spSchluessel = 'ab'.repeat(32);
+  const fehler = async (antwort: () => Response | Promise<Response>) => {
+    spAntwort = antwort; spAufrufe.length = 0;
+    const r = await alsNutzer({ aktion: 'schulplaner' }, 'tok-noah');
+    return [r.status, (await r.json()).fehler];
+  };
+  assert.deepEqual(await fehler(() => Response.json({ error: 'Konto nicht gefunden.' }, { status: 404 })), [502, 'Dein Schulplaner-Konto wurde nicht gefunden.']);
+  assert.deepEqual(await fehler(() => Response.json({ error: 'Nicht erlaubt.' }, { status: 401 })), [502, 'Der Schulplaner hat die Anfrage nicht angenommen.']);
+  assert.deepEqual(await fehler(() => Response.json({}, { status: 500 })), [502, 'Der Schulplaner hat die Anfrage nicht angenommen.']);
+  assert.deepEqual(await fehler(() => Response.json({}, { status: 429 })), [429, 'Zu viele Anfragen. Warte kurz.']);
+  assert.deepEqual(await fehler(() => { throw new Error('offline'); }), [502, 'Der Schulplaner ist gerade nicht erreichbar.']);
+  // ohne Schlüssel (Secret fehlt)
+  spSchluessel = null; spAufrufe.length = 0;
+  const ohne = await alsNutzer({ aktion: 'schulplaner' }, 'tok-lena');
+  assert.equal(ohne.status, 503);
+  assert.equal(spAufrufe.length, 0);
+  // Konto ohne Schulplaner-Kennung
+  spSchluessel = 'ab'.repeat(32);
+  benutzer.set('tok-otto', 'otto');
+  (tabellen.profiles as Zeile[]).push({ ...profil('otto', 'Otto'), sp_id: null });
+  assert.equal((await alsNutzer({ aktion: 'schulplaner' }, 'tok-otto')).status, 403);
+  assert.equal(spAufrufe.length, 0);
 });
 
 test('test: Test-Mitteilung nur an die eigenen Geräte; Nutzer ohne Profil und fremde Herkunft abgewiesen; Tempo begrenzt', async () => {

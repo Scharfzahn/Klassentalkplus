@@ -1,5 +1,5 @@
-// Ende-zu-Ende-Test: „Schulplaner-Erinnerung schicken“ unter der Kanalliste und „Mitteilungen auf diesem Gerät“ in der Einführung.
-// PushManager und Notification sind gestubbt, die Edge Function `push` stammt aus fake-supabase.mjs.
+// Ende-zu-Ende-Test: „Schulplaner-Erinnerung schicken“ unter der Kanalliste (der Schulplaner schickt die Mitteilung selbst) und
+// „Mitteilungen auf diesem Gerät“ in der Einführung. PushManager und Notification sind gestubbt, die Edge Function `push` stammt aus fake-supabase.mjs.
 // Start: node tests/e2e/schulplaner.mjs   (Bildschirmfotos nach $KF_SHOTS, wenn gesetzt)
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
@@ -35,7 +35,7 @@ const KNOPF = { name: 'Schulplaner-Erinnerung schicken' };
 
 let fehler = 0;
 try {
-  // ---- 1) Knopf unter der Chatliste: erster Tipp schaltet ein (Frage, Abo) und sendet; zweiter sendet sofort
+  // ---- 1) Knopf unter der Chatliste: ein Tipp lässt den Schulplaner die Mitteilung schicken (ohne eigene Anmeldung für Mitteilungen)
   for (const [name, opt] of [['mobil', {}], ['breit', { breit: true }]]) {
     const b = daten();
     const { ctx, page, probleme } = await oeffnen(b, { ...opt, vorStart: stub('default') });
@@ -48,39 +48,38 @@ try {
     await foto(page, `schulplaner-knopf-${name}`);
     await knopf.click();
     await page.getByText(/Erinnerung gesendet/).waitFor();
-    assert.deepEqual(await page.evaluate(() => [window.__push.frage, window.__push.subscribe]), [1, 1], 'erster Tipp: gefragt und abonniert');
-    assert.deepEqual(b.aufrufe.pushFunktion, ['schluessel', 'schulplaner']);
-    assert.equal(b.pushAbos.length, 1);
-    await knopf.click();
-    await warte(() => b.aufrufe.pushFunktion.length === 3);
-    assert.deepEqual(b.aufrufe.pushFunktion, ['schluessel', 'schulplaner', 'schulplaner'], 'zweiter Tipp sendet sofort');
-    assert.deepEqual(await page.evaluate(() => [window.__push.frage, window.__push.subscribe]), [1, 1]);
+    assert.deepEqual(b.aufrufe.pushFunktion, ['schulplaner'], 'nur die Schulplaner-Aktion, kein Schlüssel, keine Anmeldung');
+    assert.deepEqual(await page.evaluate(() => [window.__push.frage, window.__push.subscribe]), [0, 0], 'keine Berechtigungsfrage, kein Abo hier');
+    assert.equal(b.pushAbos.length, 0);
     assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
-    ok(`Schulplaner-Knopf (${name}): unter der Liste, erster Tipp schaltet ein und sendet, danach sofort`);
+    ok(`Schulplaner-Knopf (${name}): unter der Liste, ein Tipp ruft nur die Schulplaner-Aktion auf`);
     await ctx.close();
   }
-  // ---- 2) Erlaubnis verweigert, keine Unterstützung, iPhone im Safari, fehlende Migration
+  // ---- 2) Auch ohne Push-Unterstützung (iPhone im Safari) geht der Knopf; Hinweise bei Fehlern
   {
     const b = daten();
-    const { ctx, page } = await oeffnen(b, { vorStart: stub('denied') });
+    const { ctx, page } = await oeffnen(b, { vorStart: stub('denied', { ohnePush: true, ios: true }) });
     await page.getByRole('button', KNOPF).click();
-    await page.getByText(/blockiert/).waitFor();
-    assert.equal(b.aufrufe.pushFunktion, undefined, 'ohne Erlaubnis kein Serveraufruf');
-    ok('Schulplaner-Knopf: Erlaubnis verweigert → Hinweis, nichts gesendet');
+    await page.getByText(/Erinnerung gesendet/).waitFor();
+    ok('Schulplaner-Knopf: geht auch auf Geräten ohne Push (der Schulplaner schickt)');
     await ctx.close();
   }
   {
-    const { ctx, page } = await oeffnen(daten(), { vorStart: stub('default', { ohnePush: true }) });
+    const b = daten();
+    b.spGeraete = 0;
+    const { ctx, page } = await oeffnen(b, { vorStart: stub('default') });
     await page.getByRole('button', KNOPF).click();
-    await page.getByText('Dieses Gerät kann keine Mitteilungen empfangen.').waitFor();
-    ok('Schulplaner-Knopf: Gerät ohne Push → kurzer Hinweis');
+    await page.getByText(/Im Schulplaner sind noch keine Mitteilungen eingeschaltet/).waitFor();
+    ok('Schulplaner-Knopf: ohne Gerät im Schulplaner → Hinweis, dort Mitteilungen einzuschalten');
     await ctx.close();
   }
   {
-    const { ctx, page } = await oeffnen(daten(), { vorStart: stub('default', { ohnePush: true, ios: true }) });
+    const b = daten();
+    b.spFehler = 'Der Schulplaner ist gerade nicht erreichbar.';
+    const { ctx, page } = await oeffnen(b, { vorStart: stub('default') });
     await page.getByRole('button', KNOPF).click();
-    await page.getByText(/Home-Bildschirm hinzufügst \(iOS ab 16\.4\)/).waitFor();
-    ok('Schulplaner-Knopf: iPhone im Safari → Hinweis „nur als Home-Bildschirm-App, iOS ab 16.4“');
+    await page.getByText('Der Schulplaner ist gerade nicht erreichbar.').waitFor();
+    ok('Schulplaner-Knopf: Fehler des Schulplaners werden angezeigt');
     await ctx.close();
   }
   {
@@ -90,7 +89,7 @@ try {
     await page.getByRole('button', KNOPF).click();
     await page.getByText('Push ist noch nicht eingerichtet.').waitFor();
     assert.equal(await page.getByRole('navigation', { name: 'Kanäle' }).count(), 1, 'Rest der App unberührt');
-    ok('Schulplaner-Knopf: ohne Migration/Edge Function → Hinweis, App heil');
+    ok('Schulplaner-Knopf: ohne Edge Function → Hinweis, App heil');
     await ctx.close();
   }
   // ---- 3) Einführung: Schalter „Mitteilungen auf diesem Gerät“
