@@ -1093,6 +1093,9 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 /* In scrollenden Listen hält der Schalter sonst den Finger fest: dort geht der Klick direkt an den Knopf. */
 .treffer > .haptik-ueber, .std-reaktion__knopf > .haptik-ueber { pointer-events: none; }
+/* Langes Drücken auf Kanäle/Knöpfe: kein iOS-Link-Menü (Vorschau + Adresse) und keine Textauswahl */
+.kanal, .zurueck, .kanalliste__kategorie, button, .haptik-ueber { -webkit-touch-callout: none; }
+.kanal, .zurueck, .haptik-ueber { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 
 /* Doppeltippen auf eine Nachricht = Standardreaktion: kein Zoomen beim Doppeltippen */
 .blase--aktiv:not(.blase--wischbar), .antwort--aktiv { touch-action: manipulation; }

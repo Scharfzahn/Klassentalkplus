@@ -852,7 +852,14 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
   function oeffneAktionen(msg, knoten = null) {
     haptik('tipp');
     const a = aktionenFuer(msg);
-    if (knoten?.isConnected) reaktionsMenue(knoten, msg, a, kannReagieren(msg));
+    // Wurde die Nachricht während des Haltens neu gezeichnet (neue Nachricht, Lesebestätigung …), ist `knoten` nicht mehr im Dokument:
+    // dann die frische Blase derselben Nachricht nehmen, statt auf das alte Blatt auszuweichen.
+    let ziel = knoten;
+    if (knoten && !knoten.isConnected) {
+      const zeile = ansicht?.verlauf.querySelector(`[data-id="${CSS.escape(msg.id)}"]`);
+      ziel = zeile?.matches('.antwort') ? zeile : zeile?.querySelector('.blase') ?? null;
+    }
+    if (ziel?.isConnected) reaktionsMenue(ziel, msg, a, kannReagieren(msg));
     else if (a.length) aktionsBlatt(null, a);
   }
 

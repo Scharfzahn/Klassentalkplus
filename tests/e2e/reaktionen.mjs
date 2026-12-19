@@ -168,6 +168,22 @@ try {
     assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
     await ctx.close();
   }
+  // Wird die Nachricht während des Haltens neu gezeichnet (neue Nachricht, Lesebestätigung …), kommt trotzdem das neue Menü, nicht das alte Blatt
+  {
+    const { ctx, page } = await oeffnen(daten(), { dunkel: true });
+    await page.getByRole('link', { name: /allgemein/ }).click();
+    const blase = verlauf(page).locator('.nachricht[data-id="m-6"] .blase');
+    await blase.waitFor();
+    const box = await blase.locator('.blase__text').boundingBox();
+    const punkt = { pointerType: 'touch', isPrimary: true, pointerId: 9, clientX: box.x + 20, clientY: box.y + 5, bubbles: true };
+    await blase.locator('.blase__text').dispatchEvent('pointerdown', punkt);
+    await page.evaluate(() => { const z = document.querySelector('.nachricht[data-id="m-6"]'); z.replaceWith(z.cloneNode(true)); }); // alte Blase weg, wie bei einem Neuzeichnen
+    await page.waitForTimeout(650);
+    await page.getByRole('dialog', { name: 'Reagieren und Aktionen' }).waitFor();
+    assert.equal(await page.locator('.blatt').count(), 0, 'kein altes Blatt, wenn die Nachricht neu gezeichnet wurde');
+    ok('Gedrückt halten + Nachricht wird währenddessen neu gezeichnet: neues Menü statt altem Blatt');
+    await ctx.close();
+  }
   console.log('\nALLE REAKTIONS-TESTS BESTANDEN');
 } catch (e) {
   fehler++;
