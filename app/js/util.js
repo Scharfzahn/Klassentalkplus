@@ -62,11 +62,16 @@ export function haptikSetzen(an) {
 export const IOS = typeof navigator !== 'undefined'
   && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 
-/** Legt (nur auf iPhone/iPad) einen unsichtbaren Schalter über den Knopf. Nicht für Submit-Knöpfe oder Links (der Schalter würde den Klick schlucken). */
+/**
+ * Legt (nur auf iPhone/iPad) einen unsichtbaren Schalter über den Knopf oder Link. Nicht für Submit-Knöpfe (der Schalter würde den Klick schlucken).
+ * Bei Links nimmt der Schalter die Navigation nicht mit: sein Klick wird abgefangen und löst den Link selbst aus (node.click()).
+ */
 export function haptikFlaeche(node) {
   if (!IOS || !node || node.querySelector(':scope > .haptik-ueber')) return node;
   const schalter = el('input', { type: 'checkbox', switch: true, class: 'haptik-ueber', 'aria-hidden': 'true', tabindex: '-1' });
-  node.classList.add('hat-haptik');
+  if (node.tagName === 'A') schalter.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); node.click(); });
+  // nur „static“ braucht position: relative (absolut/fix positionierte Knöpfe bleiben, wo sie sind)
+  if (getComputedStyle(node).position === 'static') node.classList.add('hat-haptik');
   node.append(schalter);
   return node;
 }

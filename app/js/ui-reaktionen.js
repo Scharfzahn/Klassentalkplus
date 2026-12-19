@@ -6,6 +6,7 @@
 import * as chat from './chat.js';
 import { icon } from './icons.js';
 import { emojiWaehler, merken } from './ui-emoji.js';
+import { schulplanerKnopfAn, schulplanerKnopfSetzen } from './ui-schulplaner.js';
 import { el, haptik, haptikAn, haptikArt, haptikSetzen, reduziert, toast } from './util.js';
 import { klickIstTouch } from './ui-werkzeuge.js';
 
@@ -94,6 +95,10 @@ export function bedienungAbschnitt() {
   box.checked = haptikAn();
   box.addEventListener('change', () => { haptikSetzen(box.checked); haptik('erfolg'); });
 
+  const knopfBox = el('input', { class: 'schalter', type: 'checkbox', role: 'switch', id: 'konto-schulplaner-knopf' });
+  knopfBox.checked = schulplanerKnopfAn();
+  knopfBox.addEventListener('change', () => { schulplanerKnopfSetzen(knopfBox.checked); haptik('tipp'); });
+
   // „Testen“: spürbares Feedback auslösen und sagen, was dieses Gerät kann und was man bei „spüre nichts“ prüft
   const ergebnis = el('p', { class: 'verw-hilfe', 'aria-live': 'polite', hidden: true });
   const HILFE = {
@@ -122,6 +127,13 @@ export function bedienungAbschnitt() {
     ]),
     testen,
     ergebnis,
+    el('label', { class: 'schalter-zeile', for: 'konto-schulplaner-knopf' }, [
+      el('span', { class: 'verw-zeile__text' }, [
+        el('strong', { text: 'Schulplaner-Knopf' }),
+        el('small', { text: 'Glocken-Knopf unter der Kanalliste: schickt dir eine Mitteilung, ein Tipp darauf öffnet den Schulplaner (nur auf diesem Gerät).' }),
+      ]),
+      knopfBox,
+    ]),
   ]);
 }
 

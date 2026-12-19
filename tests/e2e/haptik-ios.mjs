@@ -14,6 +14,17 @@ try {
       window.__vib = 0;
     }, IPHONE),
   });
+  // Kanalliste (Links) und Chat-Knöpfe: Überlagerung da, Tipp öffnet trotzdem den Kanal
+  await page.waitForFunction(() => document.querySelector('a.kanal > .haptik-ueber'));
+  const kanal = page.getByRole('link', { name: /hausaufgaben/ }).first();
+  await page.waitForFunction(() => [...document.querySelectorAll('a.kanal')].every((a) => a.querySelector(':scope > .haptik-ueber')), null, { timeout: 3000 });
+  await kanal.click();
+  await page.waitForFunction(() => location.hash.startsWith('#/k/hausaufgaben'));
+  await page.waitForFunction(() => document.querySelector('button.sende > .haptik-ueber'));
+  assert.equal(await page.locator('button.sende > .haptik-ueber').count() >= 1, true, 'Senden-Knopf im Chat hat die Überlagerung');
+  assert.equal(await page.locator('a.kanal > .haptik-ueber').count() >= 1, true);
+  ok('Haptik iOS: Kanalliste (Links) und Chat-Knöpfe haben die Überlagerung, Tipp öffnet den Kanal');
+  await page.goBack(); // am Handy liegt der Chat über der Kanalliste
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
   const einst = page.getByRole('dialog', { name: 'Einstellungen' });
   const testen = einst.getByRole('button', { name: 'Feedback testen' });

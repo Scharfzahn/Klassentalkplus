@@ -15,6 +15,14 @@ async function geraetAn() {
   return push.berechtigung() === 'granted' && !!(await push.abo());
 }
 
+// Der Knopf lässt sich pro Gerät ausblenden (Einstellungen → Bedienung). Standard: sichtbar.
+const KNOPF_AUS = 'kf_schulplaner_knopf';
+export const schulplanerKnopfAn = () => { try { return localStorage.getItem(KNOPF_AUS) !== 'aus'; } catch { return true; } };
+export function schulplanerKnopfSetzen(an) {
+  try { if (an) localStorage.removeItem(KNOPF_AUS); else localStorage.setItem(KNOPF_AUS, 'aus'); } catch { /* egal */ }
+  document.dispatchEvent(new CustomEvent('kf-schulplaner-knopf'));
+}
+
 /** Erinnerung schicken; sind Mitteilungen noch aus, werden sie zuerst eingeschaltet (die Berechtigungsfrage braucht den Tipp). */
 export async function schulplanerErinnern() {
   const u = push.unterstuetzung();
@@ -28,7 +36,8 @@ export async function schulplanerErinnern() {
 /** Kleiner Knopf unter der Kanalliste. */
 export function schulplanerKnopf() {
   const text = el('span', { class: 'schulplaner-knopf__text', text: 'Schulplaner-Erinnerung schicken' });
-  const knopf = el('button', { class: 'schulplaner-knopf', type: 'button', title: 'Schickt dir eine Mitteilung. Ein Tipp darauf öffnet den Schulplaner.' }, [icon('glocke'), text]);
+  const knopf = el('button', { class: 'schulplaner-knopf', type: 'button', title: 'Schickt dir eine Mitteilung. Ein Tipp darauf öffnet den Schulplaner.', hidden: !schulplanerKnopfAn() }, [icon('glocke'), text]);
+  document.addEventListener('kf-schulplaner-knopf', () => { knopf.hidden = !schulplanerKnopfAn(); });
   knopf.addEventListener('click', async () => {
     haptik('tipp');
     knopf.disabled = true;

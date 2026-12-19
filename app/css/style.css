@@ -278,6 +278,7 @@ body {
 
 /* Nutzer-Leiste unten in der Kanalliste */
 .seite__fuss { flex: none; background: var(--tief); padding: 8px 8px calc(8px + var(--sicher-unten)); --rand: var(--tief); }
+.schulplaner-knopf[hidden] { display: none; }
 .schulplaner-knopf { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-bottom: 4px; padding: 6px 10px; border: 1px dashed color-mix(in srgb, var(--text-2) 45%, transparent); border-radius: var(--radius); background: transparent; color: var(--text-2); font: inherit; font-size: .84rem; cursor: pointer; transition: background .12s, color .12s, transform .12s var(--ease); }
 .schulplaner-knopf:hover { background: var(--hover); color: var(--text); }
 .schulplaner-knopf:active { transform: scale(.98); }

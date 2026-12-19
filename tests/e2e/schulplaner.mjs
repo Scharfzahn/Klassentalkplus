@@ -117,6 +117,28 @@ try {
     ok('Einführung: Schalter „Mitteilungen auf diesem Gerät“ an und aus');
     await ctx.close();
   }
+  // ---- 4) Einstellung „Schulplaner-Knopf“ blendet den Knopf aus und wieder ein; die Tour erwähnt ihn
+  {
+    const b = daten();
+    b.ich.einfuehrung = 0;
+    const { ctx, page } = await oeffnen(b, { breit: true, vorStart: stub('default') });
+    const dlg = page.getByRole('dialog').filter({ hasText: 'Willkommen bei KlassenTalk+' });
+    await dlg.getByText(/Der Glocken-Knopf unter der Kanalliste/).waitFor();
+    await page.getByRole('button', { name: 'Los geht’s' }).click();
+    await dlg.waitFor({ state: 'detached' });
+    await page.getByRole('button', KNOPF).waitFor();
+    await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+    const einst = page.getByRole('dialog', { name: 'Einstellungen' });
+    const sw = einst.getByRole('switch', { name: /Schulplaner-Knopf/ });
+    assert.equal(await sw.isChecked(), true);
+    await sw.click();
+    await page.getByRole('button', KNOPF).waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => localStorage.getItem('kf_schulplaner_knopf')), 'aus');
+    await sw.click();
+    await page.getByRole('button', KNOPF).waitFor({ state: 'visible' });
+    ok('Schulplaner-Knopf: in der Tour erwähnt, in den Einstellungen aus- und einblendbar');
+    await ctx.close();
+  }
   console.log('\nALLE SCHULPLANER-TESTS BESTANDEN');
 } catch (e) {
   fehler++; console.error('FEHLER:', e);

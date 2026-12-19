@@ -3,11 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { IOS, haptikAn, haptikFlaeche } from './util.js';
 
-const KNOEPFE = [
-  'button.btn', 'button.knopf-rund', 'button.knopf-klein', 'button.sende', 'button.segment__knopf', 'button.voice-leiste__knopf',
-  'button.raumkarte__knopf', 'button.event__knopf', 'button.aufnahme__btn', 'button.gross__knopf', 'button.faden__senden',
-  'button.neu-pille', 'button.schulplaner-knopf', 'button.std-reaktion__knopf', 'button.verw-zurueck',
-].map((s) => `${s}:not([type="submit"])`).join(',');
+// Alle Knöpfe (außer Submit) und die Links, die wie Knöpfe wirken (Kanalliste, Zurück). Neue Klassen ggf. hier ergänzen.
+const KNOEPFE = 'button:not([type="submit"]):not(.name-knopf), a.kanal, a.zurueck';
 
 function pruefen(n) {
   if (n.nodeType !== 1) return;
