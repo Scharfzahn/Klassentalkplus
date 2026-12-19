@@ -75,6 +75,34 @@ try {
     assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
     await ctx.close();
   }
+  // ---- Admin bearbeitet ein Schild (Preis rauf/runter, Name, Kategorie)
+  {
+    const b = daten(EMANUEL);
+    b.shop.push(...schilder());
+    const { ctx, page, probleme } = await oeffnen(b, { breit: true });
+    await page.getByRole('button', { name: 'Shop' }).click();
+    const shop = page.getByRole('dialog', { name: 'Shop' });
+    await shop.getByRole('tab', { name: 'Filme' }).click();
+    await shop.getByRole('listitem', { name: /^Meer, 5 Aura$/ }).click();
+    await page.getByRole('button', { name: /Bearbeiten/ }).click();
+    await page.getByLabel('Preis in Aura').fill('12');
+    await page.getByLabel('Name', { exact: true }).fill('Ozean');
+    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await shop.getByRole('listitem', { name: /^Ozean, 12 Aura$/ }).waitFor();
+    const z = b.shop.find((x) => x.id === A1);
+    assert.equal(z.preis, 12);
+    assert.equal(z.name, 'Ozean');
+    // ungültiger Preis wird abgefangen, nichts gespeichert
+    await shop.getByRole('listitem', { name: /^Ozean/ }).click();
+    await page.getByRole('button', { name: /Bearbeiten/ }).click();
+    await page.getByLabel('Preis in Aura').fill('-3');
+    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await page.getByText('Der Preis muss zwischen 0 und 100000 Aura liegen.').waitFor();
+    assert.equal(b.shop.find((x) => x.id === A1).preis, 12);
+    ok('Admin: Preis und Name ändern, ungültiger Preis wird abgelehnt');
+    assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
+    await ctx.close();
+  }
   console.log('\nALLE SHOP-AUSBLENDEN-TESTS BESTANDEN');
 } catch (e) {
   fehler++;

@@ -47,6 +47,25 @@ try {
     ok(`Einstellungen (${name}): eigener Screen, Konto-Blatt ohne Einstellungen`);
     await ctx.close();
   }
+  // ---- Haptik: Testen löst eine spürbare Vibration aus (Android-Weg), Dauer ist lang genug
+  {
+    const { ctx, page } = await oeffnen(daten(), { breit: true, vorStart: ({ page: p }) => p.addInitScript(() => { window.__vib = []; navigator.vibrate = (m) => { window.__vib.push(m); return true; }; }) });
+    await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+    const einst = page.getByRole('dialog', { name: 'Einstellungen' });
+    await page.evaluate(() => { window.__vib.length = 0; });
+    await einst.getByRole('button', { name: 'Feedback testen' }).click();
+    await einst.getByText(/Gesendet\./).waitFor();
+    const v = await page.evaluate(() => window.__vib);
+    assert.ok(v.length >= 1 && v.every((x) => (Array.isArray(x) ? Math.max(...x) : x) >= 15), `Vibration ausgelöst und spürbar lang: ${JSON.stringify(v)}`);
+    // ausgeschaltet: kein Aufruf, klarer Hinweis
+    await einst.getByRole('switch', { name: /Spürbares Feedback/ }).click();
+    await page.evaluate(() => { window.__vib.length = 0; });
+    await einst.getByRole('button', { name: 'Feedback testen' }).click();
+    await einst.getByText(/ausgeschaltet/).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.__vib), [], 'aus = keine Vibration');
+    ok('Haptik: Testen vibriert (≥ 15 ms), aus = still mit Hinweis');
+    await ctx.close();
+  }
   console.log('\nALLE EINSTELLUNGEN-TESTS BESTANDEN');
 } catch (e) {
   fehler++;

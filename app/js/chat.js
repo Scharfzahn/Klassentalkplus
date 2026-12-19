@@ -1051,6 +1051,16 @@ export async function loeschen(id) {
   }
 }
 
+/** Darf ich den Platzhalter „Diese Nachricht wurde gelöscht.“ für alle entfernen? Autorin/Autor selbst oder Moderation (Migration 0036). */
+export const darfEntfernen = (msg) => !!msg?.deleted_at && !msg.lokal && (msg.author_id === state.meId || istModeration());
+/** Gelöschte Nachricht ganz aus dem Kanal nehmen – für alle. */
+export async function entfernen(id) {
+  const { error } = await sb.rpc('nachricht_entfernen', { mid: id });
+  if (error) throw new Error(error.code === 'PGRST202' ? 'Das geht erst mit Migration 0036.' : fehlerText(error, 'Entfernen hat nicht geklappt.'));
+  const m = state.index.get(id);
+  if (m) lokalEntfernen(m);
+}
+
 let markierTimer = null;
 let ausstehend = null; // { kanalId, ende } – noch nicht gemeldet
 const markierenSenden = () => {
@@ -1176,6 +1186,20 @@ export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kat
   let { error: e2 } = await sb.from('shop_artikel').insert(satz);
   if (e2 && satz.kategorie && (e2.code === 'PGRST204' || e2.code === '42703')) { delete satz.kategorie; ({ error: e2 } = await sb.from('shop_artikel').insert(satz)); } // 0031 fehlt
   if (e2) { await speicher.remove([pfad]).catch(() => {}); throw new Error('Speichern hat nicht geklappt.'); }
+  await ladeShop();
+}
+
+/** Admin: Name, Beschreibung, Kategorie und Preis eines Schilds ändern. Wer es schon gekauft hat, behält es; der Preis gilt nur für neue Käufe. */
+export async function shopArtikelAendern(id, { name, beschreibung, preis, kategorie }) {
+  const n = String(name ?? '').trim();
+  if (!n) throw new Error('Bitte einen Namen eingeben.');
+  if (n.length > 40) throw new Error('Der Name darf höchstens 40 Zeichen haben.');
+  if (!Number.isInteger(preis) || preis < 0 || preis > 100000) throw new Error('Der Preis muss zwischen 0 und 100000 Aura liegen.');
+  const satz = { name: n, beschreibung: beschreibung?.trim() || null, preis };
+  if (kategorie?.trim()) satz.kategorie = kategorie.trim().slice(0, 30);
+  let { error } = await sb.from('shop_artikel').update(satz).eq('id', id);
+  if (error && satz.kategorie && (error.code === 'PGRST204' || error.code === '42703')) { delete satz.kategorie; ({ error } = await sb.from('shop_artikel').update(satz).eq('id', id)); } // 0031 fehlt
+  if (error) throw new Error('Speichern hat nicht geklappt.');
   await ladeShop();
 }
 
@@ -1412,6 +1436,11 @@ export function stoppen() {
 }
 
 function nachrichtEreignis(p) {
+  if (p.eventType === 'DELETE') { // jemand hat einen gelöschten Platzhalter entfernt (Migration 0036)
+    const m = state.index.get(p.old?.id);
+    if (m) lokalEntfernen(m);
+    return;
+  }
   const r = p.new;
   if (!r || !r.id || !kanalNachId(r.channel_id)) return;
   const msg = Object.fromEntries(NACHRICHT.split(', ').map((k) => [k, r[k] ?? null]));

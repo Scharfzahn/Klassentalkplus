@@ -310,6 +310,8 @@ body {
 .blase__marke { align-self: center; font-size: .62rem; font-weight: 700; letter-spacing: .03em; padding: 1px 5px; border-radius: 4px; background: var(--primaer); color: #fff; }
 .blase__text { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .blase__text--geloescht { font-style: italic; color: var(--text-2); }
+.geloescht__weg { margin-left: 8px; padding: 2px 8px; border: 1px solid var(--linie); border-radius: 999px; background: transparent; color: var(--text-2); font: inherit; font-size: .8rem; font-style: normal; cursor: pointer; }
+.geloescht__weg:hover { background: var(--hover); color: var(--text); }
 /* Uhrzeit (bei Folgenachrichten), "bearbeitet" und Haken stehen klein rechts oben in der Zeile */
 .blase__meta { display: flex; align-items: center; gap: 6px; font-size: .7rem; color: var(--text-2); white-space: nowrap; }
 .blase__kopf .blase__meta { margin-left: auto; align-self: center; padding-left: 8px; }
@@ -1075,7 +1077,8 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 @media (prefers-reduced-motion: reduce) { .emoji-wahl__emoji, .emoji-wahl__emoji:hover { transition: none; transform: none; } }
 
 /* Unsichtbarer Schalter für das spürbare Feedback auf iPhones (siehe haptik() in util.js) */
-.haptik-schalter { display: none; }
+/* unsichtbar, aber gerendert: iOS gibt nur bei einem echten (sichtbar gelayouteten) Schalter Feedback */
+.haptik-schalter { position: fixed; left: 0; top: 0; width: 52px; height: 32px; opacity: .01; pointer-events: none; z-index: -1; overflow: hidden; }
 
 /* Doppeltippen auf eine Nachricht = Standardreaktion: kein Zoomen beim Doppeltippen */
 .blase--aktiv:not(.blase--wischbar), .antwort--aktiv { touch-action: manipulation; }

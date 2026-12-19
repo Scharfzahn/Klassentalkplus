@@ -6,7 +6,7 @@
 import * as chat from './chat.js';
 import { icon } from './icons.js';
 import { emojiWaehler, merken } from './ui-emoji.js';
-import { el, haptik, haptikAn, haptikSetzen, reduziert, toast } from './util.js';
+import { el, haptik, haptikAn, haptikArt, haptikSetzen, reduziert, toast } from './util.js';
 import { klickIstTouch } from './ui-werkzeuge.js';
 
 const namen = (ids) => ids.map((id) => (id === chat.state.meId ? 'du' : chat.person(id)?.display_name ?? 'jemand')).join(', ');
@@ -94,6 +94,21 @@ export function bedienungAbschnitt() {
   box.checked = haptikAn();
   box.addEventListener('change', () => { haptikSetzen(box.checked); haptik('erfolg'); });
 
+  // „Testen“: spürbares Feedback auslösen und sagen, was dieses Gerät kann und was man bei „spüre nichts“ prüft
+  const ergebnis = el('p', { class: 'verw-hilfe', 'aria-live': 'polite', hidden: true });
+  const HILFE = {
+    vibration: 'Dein Gerät vibriert über den Browser. Spürst du nichts: Prüfe, ob das Handy nicht stumm/im Energiesparmodus ist und ob die Touch-Vibration in den Android-Einstellungen (Ton & Vibration) an ist.',
+    schalter: 'iPhone/iPad: Das Klicken gibt es ab iOS 18, und „Systemhaptik“ muss an sein (Einstellungen → Töne & Haptik). Spürst du nichts, ist dein iOS wahrscheinlich älter.',
+    keine: 'Dieses Gerät (Computer) hat keine Vibration. Auf dem Handy funktioniert es.',
+  };
+  const testen = el('button', { class: 'btn', type: 'button', text: 'Feedback testen', onclick: () => {
+    const art = haptikArt();
+    ergebnis.hidden = false;
+    if (!haptikAn()) { ergebnis.textContent = 'Spürbares Feedback ist ausgeschaltet. Schalte es oben ein.'; return; }
+    haptik('erfolg');
+    ergebnis.textContent = `Gesendet. ${HILFE[art]}`;
+  } });
+
   return el('section', { class: 'verw-abschnitt' }, [
     el('h4', { text: 'Bedienung' }),
     el('p', { class: 'verw-hilfe', text: 'Standardreaktion: Doppelt auf eine Nachricht tippen (am Computer: doppelt klicken) reagiert damit – nochmal nimmt sie zurück.' }),
@@ -105,6 +120,8 @@ export function bedienungAbschnitt() {
       ]),
       box,
     ]),
+    testen,
+    ergebnis,
   ]);
 }
 

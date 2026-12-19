@@ -54,21 +54,31 @@ export function haptikSetzen(an) { try { if (an) localStorage.removeItem(HAPTIK_
 
 // iPhone/iPad kennen kein navigator.vibrate. Seit iOS 18 gibt aber ein Schalter (<input type="checkbox" switch>) beim Umlegen
 // ein spürbares Klicken. Zuverlässig klappt das nur mit einem frischen Schalter je Feedback: anlegen, antippen, gleich wieder weg.
+// Der Schalter muss „gerendert“ sein (nicht display:none, nicht im <head>), sonst gibt iOS kein Feedback; er ist unsichtbar und klickt sich selbst.
 // iOS erlaubt das nur direkt nach einer Berührung (nicht nach einer Wartezeit, z. B. erst wenn der Server geantwortet hat).
 function schalterKlick() {
   const box = el('input', { type: 'checkbox', switch: true, tabindex: '-1' });
   const label = el('label', { class: 'haptik-schalter', 'aria-hidden': 'true', 'data-haptik': '' }, [box]);
   label.addEventListener('click', (e) => e.stopPropagation()); // der Klick gehört niemandem sonst (Menüs, Klick-Schlucker …)
-  document.head.append(label);
+  document.body.append(label);
   label.click();
   label.remove();
 }
 
-/** Kurzes Feedback bei echten Aktionen: Vibration (Android) bzw. Schalter-Klick (iOS). Abschaltbar im Konto. */
+/** Was kann dieses Gerät? 'vibration' (Android), 'schalter' (iPhone/iPad, ab iOS 18) oder 'keine' (Computer). */
+export function haptikArt() {
+  if (typeof navigator.vibrate === 'function') return 'vibration';
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'schalter' : 'keine';
+}
+
+// Dauer in Millisekunden. Unter ~10 ms spüren viele Android-Geräte nichts oder ignorieren den Aufruf.
+const VIBRATION = { tipp: 15, erfolg: 30, fehler: [50, 60, 50] };
+
+/** Kurzes Feedback bei echten Aktionen: Vibration (Android) bzw. Schalter-Klick (iOS). Abschaltbar in den Einstellungen. */
 export function haptik(art = 'tipp') {
   if (!haptikAn()) return;
   try {
-    if (typeof navigator.vibrate === 'function') { navigator.vibrate(art === 'fehler' ? [30, 40, 30] : art === 'erfolg' ? 18 : 8); return; }
+    if (typeof navigator.vibrate === 'function') { navigator.vibrate(VIBRATION[art] ?? VIBRATION.tipp); return; }
     schalterKlick();
     if (art === 'fehler') setTimeout(schalterKlick, 110);
   } catch { /* egal */ }

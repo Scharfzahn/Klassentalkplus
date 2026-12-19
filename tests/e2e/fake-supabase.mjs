@@ -731,6 +731,19 @@ export async function installieren(ctx, sbHost, b) {
       }
       return json(200, pfad); // wie die echte Funktion: der Browser entfernt die Datei
     }
+    if (u.pathname === '/rest/v1/rpc/nachricht_entfernen') { // Migration 0036
+      const { mid } = req.postDataJSON();
+      const i = b.nachrichten.findIndex((x) => x.id === mid);
+      if (i < 0) return json(200, null);
+      const m = b.nachrichten[i];
+      if (!m.deleted_at) return json(400, { code: '22023', message: 'Die Nachricht ist nicht gelöscht.' });
+      if (m.author_id !== b.ich.id && b.ich.role === 'member') return json(403, { code: '42501', message: 'Nur eigene gelöschte Nachrichten (oder Moderation).' });
+      b.nachrichten.splice(i, 1);
+      for (const x of b.nachrichten) if (x.reply_to === mid) x.reply_to = null;
+      (b.aufrufe.nachrichtEntfernt ??= []).push(mid);
+      b.push('messages', 'DELETE', { id: mid }, { id: mid });
+      return json(200, null);
+    }
     return json(404, { message: `nicht nachgebaut: ${req.method()} ${u.pathname}` });
   });
 

@@ -86,6 +86,22 @@ function nachrichtText(msg) {
   return [rendern(text, { text: (t) => mitErwaehnungen(t, msg.author_id), link: { class: 'link', onclick: (e) => e.stopPropagation() } })];
 }
 
+/** „Diese Nachricht wurde gelöscht.“, dazu (für Autor/Autorin und Moderation) „Für alle entfernen“ – damit der Kanal nicht voller Platzhalter bleibt. */
+function geloeschtKnoten(msg) {
+  return el('div', { class: 'blase__text blase__text--geloescht' }, [
+    'Diese Nachricht wurde gelöscht.',
+    chat.darfEntfernen(msg) && el('button', {
+      class: 'geloescht__weg', type: 'button', text: 'Für alle entfernen', 'aria-label': 'Gelöschte Nachricht für alle entfernen',
+      onclick: async (e) => {
+        e.stopPropagation();
+        haptik('tipp');
+        e.currentTarget.disabled = true;
+        try { await chat.entfernen(msg.id); haptik('erfolg'); } catch (err) { e.currentTarget.disabled = false; haptik('fehler'); toast(err.message, 'fehler'); }
+      },
+    }),
+  ].filter(Boolean));
+}
+
 // Alle Bot-Nachrichten kommen von einem einzigen Bot.
 const autorName = (m) => (m.bot_slug ? chat.BOT_NAME : (chat.person(m.author_id)?.display_name ?? 'Unbekannt'));
 const farbQuelle = (m) => m?.author_id ?? (m?.bot_slug ? 'klasse8tbot' : null);
@@ -482,7 +498,7 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
     }
     if (msg.reply_to && !geloescht) inhalt.push(zitat(msg.reply_to));
     inhalt.push(geloescht
-      ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
+      ? geloeschtKnoten(msg)
       : msg.kind === 'voice' ? sprachPlayer(msg)
         : msg.kind === 'image' || msg.kind === 'file' ? el('div', { class: 'anhang-blase' }, [anhangKnoten(msg), msg.body && el('div', { class: 'blase__text' }, nachrichtText(msg))])
         : msg.kind === 'sticker' ? stickerKnoten(msg)
@@ -574,7 +590,7 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
           el('time', { class: 'blase__zeit', datetime: m.created_at, text: hm(m.created_at) }),
           m.edited_at && !geloescht && el('span', { class: 'blase__zeit', text: 'bearbeitet' }),
         ]),
-        geloescht ? el('div', { class: 'blase__text blase__text--geloescht', text: 'Diese Nachricht wurde gelöscht.' })
+        geloescht ? geloeschtKnoten(m)
           : el('div', { class: 'blase__text' }, nachrichtText(m)),
         !geloescht && reaktionsLeiste(m),
       ]),

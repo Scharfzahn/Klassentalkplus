@@ -118,6 +118,7 @@ export function shopOeffnen() {
       el('p', { text: a.beschreibung || katVon(a) }),
       el('p', { class: 'shop2__preis' }, z === 'neu' ? [icon('funke'), `${a.preis} Aura`] : [icon('haken'), z === 'an' ? 'Trägst du gerade' : 'Gekauft']),
       knopf,
+      chat.istAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { zu?.(); schildBearbeiten(a); } }, [icon('bearbeiten'), 'Bearbeiten (Preis, Name …)']) : null,
       chat.istAdmin() ? ausblenden(a, () => zu?.()) : null,
       chat.istAdmin() ? el('div', { class: 'shop2__reihenfolge', role: 'group', 'aria-label': 'Reihenfolge in der Kategorie' }, [
         el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopArtikelVerschieben(a.id, -1)) }, [icon('zurueck'), 'Nach vorne']),
@@ -228,6 +229,29 @@ export function shopOeffnen() {
         el('div', { class: 'shop2__gitter', role: 'list' }, liste.map(karte)),
       ]));
     }
+  }
+
+  // Admins: Name, Beschreibung, Kategorie und Preis eines Schilds ändern
+  function schildBearbeiten(a) {
+    haptik('tipp');
+    const kats = [...new Set(chat.shop.artikel.map(katVon))];
+    const vorschlag = el('datalist', { id: 'shop-kategorien-bearbeiten' }, kats.map((k) => el('option', { value: k })));
+    const name = el('input', { class: 'feld', type: 'text', maxlength: '40', value: a.name, 'aria-label': 'Name' });
+    const text = el('input', { class: 'feld', type: 'text', maxlength: '120', value: a.beschreibung ?? '', placeholder: 'Beschreibung (optional)', 'aria-label': 'Beschreibung' });
+    const kategorie = el('input', { class: 'feld', type: 'text', maxlength: '30', value: katVon(a), 'aria-label': 'Kategorie', list: 'shop-kategorien-bearbeiten' });
+    const preis = el('input', { class: 'feld', type: 'number', min: '0', max: '100000', step: '1', value: String(a.preis), 'aria-label': 'Preis in Aura', inputmode: 'numeric' });
+    let zu = null;
+    const los = el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: async () => {
+      los.disabled = true;
+      const ok = await tu(() => chat.shopArtikelAendern(a.id, { name: name.value, beschreibung: text.value, preis: Number(preis.value), kategorie: kategorie.value }), 'Gespeichert.');
+      los.disabled = false;
+      if (ok) zu?.();
+    } }, ['Speichern']);
+    zu = blatt([
+      el('h2', { text: `„${a.name}“ bearbeiten` }),
+      el('p', { class: 'verw-hilfe', text: 'Wer das Schild schon gekauft hat, behält es. Ein neuer Preis gilt nur für neue Käufe (es gibt keine Rückerstattung).' }),
+      name, text, kategorie, vorschlag, preis, los,
+    ]);
   }
 
   // Admins: neues Schild einstellen

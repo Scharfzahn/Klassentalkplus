@@ -1134,5 +1134,36 @@ begin
   perform t.root();
 end $$;
 
+\echo == Gelöschte Nachrichten entfernen (Migration 0036)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; M uuid := 'a0000000-0000-0000-0000-000000000002';
+  C uuid := 'a0000000-0000-0000-0000-000000000004';
+  k uuid; m1 uuid; m2 uuid; m3 uuid; antwort uuid;
+begin
+  select id into k from public.channels where name = 'allgemein' limit 1;
+  perform t.login(C);
+  insert into public.messages (channel_id, body) values (k, 'weg 1') returning id into m1;
+  insert into public.messages (channel_id, body) values (k, 'bleibt') returning id into m2;
+  insert into public.messages (channel_id, body, reply_to) values (k, 'antwort', m1) returning id into antwort;
+  perform public.delete_message(m1);
+  perform t.fails('Nicht gelöschte Nachricht bleibt unangetastet', format('select public.nachricht_entfernen(%L)', m2), 'nicht gelöscht');
+  perform t.login(M);
+  insert into public.messages (channel_id, body) values (k, 'von der Moderation') returning id into m3;
+  perform public.delete_message(m3);
+  perform t.login(C);
+  perform t.fails('Mitglied entfernt keinen fremden Platzhalter', format('select public.nachricht_entfernen(%L)', m3), 'Nur eigene');
+  perform public.nachricht_entfernen(m1);
+  perform t.root();
+  perform t.eq('Eigener Platzhalter ist weg', (select count(*) from public.messages where id = m1)::int, 0);
+  perform t.eq('Antwort bleibt, nur ohne Zitat', (select reply_to is null from public.messages where id = antwort), true);
+  perform t.eq('Ungelöschte Nachricht ist noch da', (select count(*) from public.messages where id = m2)::int, 1);
+  perform t.login(A);
+  perform public.nachricht_entfernen(m3);
+  perform public.nachricht_entfernen(m3); -- schon weg: kein Fehler
+  perform t.root();
+  perform t.eq('Admin entfernt fremden Platzhalter', (select count(*) from public.messages where id = m3)::int, 0);
+end $$;
+
 \echo
 \echo ALLE TESTS BESTANDEN
