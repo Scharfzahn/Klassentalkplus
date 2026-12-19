@@ -1165,5 +1165,135 @@ begin
   perform t.eq('Admin entfernt fremden Platzhalter', (select count(*) from public.messages where id = m3)::int, 0);
 end $$;
 
+\echo === Push (0037): Geräte-Abos, Einstellungen, Konfiguration, Trigger ===
+-- eigene Testpersonen (Berta ist durch frühere Tests schon gelöscht): D = ...05, E = ...06, beide Mitglieder
+insert into auth.users (id, email) values ('a0000000-0000-0000-0000-000000000005', 'd@x'), ('a0000000-0000-0000-0000-000000000006', 'e@x');
+insert into public.profiles (id, sp_id, display_name, role) values
+  ('a0000000-0000-0000-0000-000000000005', 'sp5', 'Dora', 'member'), ('a0000000-0000-0000-0000-000000000006', 'sp6', 'Emil', 'member');
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; B uuid := 'a0000000-0000-0000-0000-000000000005'; C uuid := 'a0000000-0000-0000-0000-000000000006';
+  X uuid := 'a0000000-0000-0000-0000-000000000009';
+  rc int;
+begin
+  -- Geräte-Abos: Anlegen nur über push_abonnieren, Lesen/Löschen nur eigene
+  perform t.login(B);
+  perform public.push_abonnieren('https://push.example/b1', 'p256', 'authgeheim', '  iPhone · Safari  ');
+  perform t.eq('Gerät angemeldet, Bezeichnung getrimmt', (select geraet from public.push_abos where endpoint = 'https://push.example/b1'), 'iPhone · Safari');
+  perform t.fails('Direktes Einfügen verboten', 'insert into public.push_abos (user_id, endpoint, p256dh, auth) values (auth.uid(), ''https://x/1'', ''k'', ''a'')', 'permission denied');
+  perform t.fails('Direktes Ändern verboten', 'update public.push_abos set user_id = auth.uid()', 'permission denied');
+  perform t.fails('Nur https-Endpunkte', 'select public.push_abonnieren(''http://x'', ''k'', ''a'')', 'check');
+  perform t.login(C);
+  perform t.eq('Fremde Geräte unsichtbar', (select count(*) from public.push_abos), 0::bigint);
+  delete from public.push_abos;
+  get diagnostics rc = row_count;
+  perform t.eq('Fremdes Gerät nicht löschbar', rc, 0);
+  perform public.push_abonnieren('https://push.example/b1', 'p256neu', 'authneu', null); -- dasselbe Gerät, jetzt bei C angemeldet
+  perform t.eq('Gerät wechselt zum neuen Konto', (select count(*) from public.push_abos where endpoint = 'https://push.example/b1'), 1::bigint);
+  perform t.eq('Schlüssel aktualisiert', (select p256dh from public.push_abos where endpoint = 'https://push.example/b1'), 'p256neu');
+  perform t.login(B);
+  perform t.eq('Vorheriges Konto sieht das Gerät nicht mehr', (select count(*) from public.push_abos), 0::bigint);
+  perform t.login(X);
+  perform t.fails('Konto ohne Profil darf kein Gerät anmelden', 'select public.push_abonnieren(''https://push.example/x'', ''k'', ''a'')', 'Nicht angemeldet');
+  perform t.anon();
+  perform t.fails('anon darf kein Gerät anmelden', 'select public.push_abonnieren(''https://push.example/x'', ''k'', ''a'')', 'permission denied');
+  perform t.login(C);
+  for i in 1..12 loop perform public.push_abonnieren('https://push.example/c' || i, 'k', 'a', null); end loop;
+  perform t.eq('Höchstens 10 Geräte je Person', (select count(*) from public.push_abos), 10::bigint);
+  perform t.eq('Das neueste Gerät bleibt', (select count(*) from public.push_abos where endpoint = 'https://push.example/c12'), 1::bigint);
+  delete from public.push_abos where endpoint = 'https://push.example/c12';
+  get diagnostics rc = row_count;
+  perform t.eq('Eigenes Gerät abmelden', rc, 1);
+
+  -- Einstellungen am Profil
+  perform t.login(B);
+  perform t.eq('Erwähnungen und Ankündigungen sind standardmäßig an', (select push_erwaehnungen and push_ankuendigungen from public.profiles where id = B), true);
+  update public.profiles set push_erwaehnungen = false, push_ankuendigungen = false where id = B;
+  perform t.eq('Eigene Einstellung änderbar', (select push_erwaehnungen or push_ankuendigungen from public.profiles where id = B), false);
+  update public.profiles set push_erwaehnungen = false where id = C;
+  get diagnostics rc = row_count;
+  perform t.eq('Fremdes Profil nicht änderbar', rc, 0);
+
+  -- Kanal-Abos („alle Nachrichten“)
+  insert into public.push_kanaele (channel_id) values (t.ch_all());
+  perform t.fails('Kanal-Abo doppelt', format('insert into public.push_kanaele (channel_id) values (%L)', t.ch_all()), 'duplicate');
+  perform t.fails('Kanal-Abo für unsichtbaren Kanal verboten', format('insert into public.push_kanaele (channel_id) values (%L)', t.ch_mods()), 'row-level security');
+  perform t.fails('Kanal-Abo für fremde Person verboten', format('insert into public.push_kanaele (user_id, channel_id) values (%L, %L)', C, t.ch_hw()), 'permission denied');
+  perform t.login(C);
+  perform t.eq('Fremde Kanal-Abos unsichtbar', (select count(*) from public.push_kanaele), 0::bigint);
+  perform t.login(B);
+  delete from public.push_kanaele where channel_id = t.ch_all();
+  get diagnostics rc = row_count;
+  perform t.eq('Kanal-Abo abbestellen', rc, 1);
+
+  -- Konfiguration: nur service_role
+  perform t.login(A);
+  perform t.fails('Admin liest push_konfig nicht', 'select * from public.push_konfig', 'permission denied');
+  perform t.anon();
+  perform t.fails('anon liest push_konfig nicht', 'select * from public.push_konfig', 'permission denied');
+  perform t.service();
+  perform t.eq('Genau eine Konfigurationszeile', (select count(*) from public.push_konfig), 1::bigint);
+  perform t.eq('Geheimnis ist 64 Zeichen lang', (select char_length(geheimnis) from public.push_konfig), 64);
+  perform t.eq('VAPID-Schlüssel noch leer', (select vapid_public is null from public.push_konfig), true);
+  perform t.fails('Keine zweite Konfigurationszeile', 'insert into public.push_konfig (geheimnis) values (''x'')', 'duplicate');
+  perform t.root();
+end $$;
+
+\echo === Push (0037): Trigger blockiert nie das Senden ===
+-- pg_net gibt es in der Test-Datenbank nicht: eine Attrappe merkt sich die Aufrufe.
+create schema net;
+create table net.aufrufe (url text, body jsonb, headers jsonb);
+create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000)
+returns bigint language plpgsql as $$
+begin
+  if current_setting('t.net_kaputt', true) = '1' then raise exception 'Netz kaputt'; end if;
+  insert into net.aufrufe values (url, body, headers);
+  return 1;
+end $$;
+do $$
+declare
+  B uuid := 'a0000000-0000-0000-0000-000000000005'; C uuid := 'a0000000-0000-0000-0000-000000000006';
+  mid uuid; geh text;
+begin
+  perform t.login(B);
+  insert into public.messages (channel_id, body) values (t.ch_all(), 'ohne Schlüssel');
+  perform t.root();
+  perform t.eq('Ohne VAPID-Schlüssel wird nichts angestoßen', (select count(*) from net.aufrufe), 0::bigint);
+
+  update public.push_konfig set vapid_public = 'pub', vapid_private = '{}';
+  select geheimnis into geh from public.push_konfig;
+  perform t.login(B);
+  insert into public.messages (channel_id, body) values (t.ch_all(), 'mit Schlüssel') returning id into mid;
+  perform t.root();
+  perform t.eq('Mit Schlüsseln und Geräten wird die Funktion einmal aufgerufen', (select count(*) from net.aufrufe), 1::bigint);
+  perform t.eq('Aufruf: Aktion und Nachrichten-ID', (select body from net.aufrufe), jsonb_build_object('aktion', 'nachricht', 'id', mid));
+  perform t.eq('Aufruf: Geheimnis im Kopf', (select headers->>'x-push-geheimnis' from net.aufrufe), geh);
+  perform t.eq('Aufruf: Adresse der Edge Function', (select url from net.aufrufe), 'https://cxqdcbdijcksawqydyrh.supabase.co/functions/v1/push');
+
+  perform set_config('t.net_kaputt', '1', false);
+  perform t.login(C);
+  insert into public.messages (channel_id, body) values (t.ch_all(), 'trotz kaputtem Netz') returning id into mid;
+  perform t.root();
+  perform t.eq('Fehler im Trigger blockiert die Nachricht nicht', (select count(*) from public.messages where id = mid), 1::bigint);
+  perform set_config('t.net_kaputt', '', false);
+
+  delete from public.push_abos;
+  delete from net.aufrufe;
+  perform t.login(B);
+  insert into public.messages (channel_id, body) values (t.ch_all(), 'ohne Geräte');
+  perform t.root();
+  perform t.eq('Ohne angemeldetes Gerät wird nichts angestoßen', (select count(*) from net.aufrufe), 0::bigint);
+end $$;
+drop schema net cascade; -- danach fehlt pg_net wieder wie in der Test-Datenbank
+do $$
+declare B uuid := 'a0000000-0000-0000-0000-000000000005'; mid uuid;
+begin
+  insert into public.push_abos (user_id, endpoint, p256dh, auth) values (B, 'https://push.example/z', 'k', 'a');
+  perform t.login(B);
+  insert into public.messages (channel_id, body) values (t.ch_all(), 'ohne pg_net') returning id into mid;
+  perform t.root();
+  perform t.eq('Auch ohne pg_net wird die Nachricht gespeichert', (select count(*) from public.messages where id = mid), 1::bigint);
+end $$;
+
 \echo
 \echo ALLE TESTS BESTANDEN
