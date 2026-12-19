@@ -233,3 +233,5 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
   Verschlüsselt und gesendet wird mit `_shared/webpush.ts` (VAPID + aes128gcm, nur WebCrypto). **In der Mitteilung steht nie der Nachrichtentext**: „Erwähnung in #kanal / Lena hat dich erwähnt“, „Neue Ankündigung / #kanal“, „Shop-News / #kanal“, „#kanal / Neue Nachricht“.
 * Die älteren, nie benutzten Tabellen `push_subscriptions` und `channel_prefs` (Migration 0001) bleiben unberührt; `export_my_data()` kennt die neuen Tabellen noch nicht.
 
+
+**Edge Function `push`, Aktion `schulplaner`** (ohne neue Migration): sendet an die eigenen Geräte „Schulplaner / Tippe, um den Schulplaner zu öffnen“ mit der fest eingetragenen Adresse `https://schulplaner.cyou` (kommt nie vom Client). Gleiche Prüfung und gleiches Tempolimit (5 pro Minute) wie `test`. Der Service Worker öffnet fremde Adressen immer in einem neuen Fenster. Client: `ui-schulplaner.js` (Knopf unter der Kanalliste, Schalter in der Einführung).

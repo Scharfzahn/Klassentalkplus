@@ -96,6 +96,8 @@ export async function abgleichen() {
 
 /** Test-Mitteilung an meine Geräte → { geraete, gesendet, abgelaufen }. */
 export const testSenden = () => pushAufrufen({ aktion: 'test' });
+/** Schulplaner-Erinnerung an meine Geräte (Tipp auf die Mitteilung öffnet den Schulplaner) → { geraete, gesendet, abgelaufen }. */
+export const schulplanerSenden = () => pushAufrufen({ aktion: 'schulplaner' });
 
 /**
  * Meine Push-Einstellungen. Eigene, tolerant ladende Funktion: fehlt Migration 0037, ist da = false und alles andere funktioniert weiter.

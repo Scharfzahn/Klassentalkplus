@@ -1,13 +1,13 @@
 // Service Worker: App-Hülle zwischenspeichern, damit KlassenTalk+ schnell startet und
 // ohne Netz zumindest die Oberfläche zeigt. Daten (Supabase) werden NIE zwischengespeichert.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-const VERSION = 'kf-v76';
+const VERSION = 'kf-v77';
 const HUELLE = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/main.js', 'js/auth.js', 'js/config.js', 'js/util.js', 'js/chat.js', 'js/ui.js', 'js/ui-chat.js', 'js/ui-admin.js',
   'js/status.js', 'js/lesen.js', 'js/ui-status.js', 'js/ui-lesen.js',
   'js/ui-wischen.js', 'js/ui-sticker.js', 'js/zip.js', 'js/ui-bots.js', 'js/sprache.js', 'js/ui-sprache.js', 'js/icons.js',
-  'js/avatar.js', 'js/aktivitaet.js', 'js/ui-profil.js', 'js/ui-profil-ansicht.js', 'js/markdown.js', 'js/dateien.js', 'js/ui-dateien.js', 'js/ui-werkzeuge.js', 'js/sprachraum.js', 'js/ui-sprachraum.js', 'js/theme-start.js', 'js/theme.js', 'js/ui-theme.js', 'js/klaenge.js', 'js/namensschild.js', 'js/ui-reaktionen.js', 'js/ui-emoji.js', 'js/emoji-daten.js', 'js/tag.js', 'js/ui-shop.js', 'js/ui-einstellungen.js', 'js/ui-einfuehrung.js', 'js/push.js', 'js/ui-push.js', 'js/haptik-flaechen.js',
+  'js/avatar.js', 'js/aktivitaet.js', 'js/ui-profil.js', 'js/ui-profil-ansicht.js', 'js/markdown.js', 'js/dateien.js', 'js/ui-dateien.js', 'js/ui-werkzeuge.js', 'js/sprachraum.js', 'js/ui-sprachraum.js', 'js/theme-start.js', 'js/theme.js', 'js/ui-theme.js', 'js/klaenge.js', 'js/namensschild.js', 'js/ui-reaktionen.js', 'js/ui-emoji.js', 'js/emoji-daten.js', 'js/tag.js', 'js/ui-shop.js', 'js/ui-einstellungen.js', 'js/ui-einfuehrung.js', 'js/push.js', 'js/ui-push.js', 'js/haptik-flaechen.js', 'js/ui-schulplaner.js',
   'vendor/supabase.js', 'img/icon.svg', 'img/schulplaner.svg', 'img/icon-192.png', 'img/klasse8t-bot.jpg',
 ];
 
@@ -49,12 +49,15 @@ self.addEventListener('push', (e) => {
   }));
 });
 
-// Tipp auf die Mitteilung: offenes Fenster nach vorn holen und zum Kanal springen, sonst die App öffnen.
+// Tipp auf die Mitteilung: Adressen der eigenen App (./#/k/…) holen ein offenes Fenster nach vorn und springen zum Kanal;
+// fremde Adressen (z. B. der Schulplaner) werden immer in einem neuen Fenster geöffnet – das App-Fenster bleibt unberührt.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const ziel = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  let ziel;
+  try { ziel = new URL(e.notification.data?.url || './', self.registration.scope).href; } catch { ziel = new URL('./', self.registration.scope).href; }
+  const eigene = ziel.startsWith(self.registration.scope);
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (fenster) => {
-    const offen = fenster.find((c) => c.url.startsWith(self.registration.scope));
+    const offen = eigene && fenster.find((c) => c.url.startsWith(self.registration.scope));
     if (offen) {
       try { await offen.focus(); await offen.navigate(ziel); return; } catch { /* Fenster nicht steuerbar: neu öffnen */ }
     }

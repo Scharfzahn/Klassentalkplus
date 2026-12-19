@@ -147,6 +147,16 @@ test('ohne Konfiguration (Migration fehlt) oder ohne Schlüssel meldet die Funkt
   assert.equal((await vomTrigger({ aktion: 'nachricht', id: MID })).status, 401);
 });
 
+test('schulplaner: Erinnerung nur an die eigenen Geräte, feste Schulplaner-Adresse (nie vom Client), gleiche Absicherung wie test', async () => {
+  await aufbau(true);
+  const r = await alsNutzer({ aktion: 'schulplaner', url: 'https://boese.example' });
+  assert.deepEqual(await r.json(), { geraete: 2, gesendet: 2, abgelaufen: 0 });
+  assert.deepEqual(gesendet.map((g) => g.endpoint).sort(), ['https://push.example/ben1', 'https://push.example/ben2']);
+  assert.equal((await aufruf({ aktion: 'schulplaner' }, { origin: 'https://boese.example', authorization: 'Bearer tok-ben' })).status, 403);
+  benutzer.set('tok-fremd', 'unbekannt');
+  assert.equal((await alsNutzer({ aktion: 'schulplaner' }, 'tok-fremd')).status, 403);
+});
+
 test('test: Test-Mitteilung nur an die eigenen Geräte; Nutzer ohne Profil und fremde Herkunft abgewiesen; Tempo begrenzt', async () => {
   await aufbau(true);
   const r = await alsNutzer({ aktion: 'test' });

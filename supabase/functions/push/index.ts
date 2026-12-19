@@ -1,6 +1,7 @@
 // Edge Function "push": Web-Push an die Geräte. Läuft mit verify_jwt = false und prüft selbst (siehe unten).
 //   { aktion: 'schluessel' }  (Nutzer-JWT)         → { publicKey }  – erzeugt beim allerersten Aufruf das VAPID-Schlüsselpaar und speichert es in push_konfig
 //   { aktion: 'test' }        (Nutzer-JWT)         → { geraete, gesendet, abgelaufen }  – Test-Mitteilung an die eigenen Geräte
+//   { aktion: 'schulplaner' } (Nutzer-JWT)         → { geraete, gesendet, abgelaufen }  – Erinnerung „Schulplaner öffnen“ an die eigenen Geräte (Tipp öffnet https://schulplaner.cyou)
 //   { aktion: 'nachricht', id: <Nachricht-ID> }    → { empfaenger, gesendet, abgelaufen, fehler }
 //        Aufrufer ist der Datenbank-Trigger (Migration 0037, pg_net) mit dem Kopf x-push-geheimnis (Wert aus push_konfig.geheimnis).
 //        Wer die Mitteilung bekommt, entscheidet _shared/push-ziele.ts; verschickt wird mit _shared/webpush.ts.
@@ -17,6 +18,7 @@ const GLEICHZEITIG = 10;      // so viele Geräte gleichzeitig ansprechen
 const MAX_ALTER_MS = 15 * 60_000; // ältere Nachrichten lösen keine Mitteilung mehr aus (z. B. nach einem erneuten Aufruf)
 const TEMPO_MAX = 5;          // Test-Mitteilungen je Person …
 const TEMPO_MS = 60_000;      // … pro Minute (je laufender Instanz)
+const SCHULPLANER_URL = 'https://schulplaner.cyou'; // fest eingetragen: die Adresse kommt nie vom Client
 const tempo = new Map<string, number[]>();
 
 /** Vergleich ohne Zeitunterschied (Geheimnis). */
@@ -109,16 +111,19 @@ Deno.serve(async (req) => {
       const s = await schluessel();
       return s ? json(req, 200, { publicKey: s.publicKey }) : json(req, 503, { fehler: 'Push ist noch nicht eingerichtet.' });
     }
-    if (body.aktion === 'test') {
+    if (body.aktion === 'test' || body.aktion === 'schulplaner') {
       const jetzt = Date.now();
       const letzte = (tempo.get(ich.id) ?? []).filter((t) => jetzt - t < TEMPO_MS);
-      if (letzte.length >= TEMPO_MAX) return json(req, 429, { fehler: 'Zu viele Tests. Warte kurz.' });
+      if (letzte.length >= TEMPO_MAX) return json(req, 429, { fehler: 'Zu viele Anfragen. Warte kurz.' });
       tempo.set(ich.id, [...letzte, jetzt]);
       const s = await schluessel();
       if (!s) return json(req, 503, { fehler: 'Push ist noch nicht eingerichtet.' });
       const { data: abos } = await admin.from('push_abos').select('user_id, endpoint, p256dh, auth').eq('user_id', ich.id);
       const meine = (abos ?? []) as Abo[];
-      const r = await verschicken([{ abos: meine, nachricht: { titel: 'KlassenTalk+', text: 'Mitteilungen funktionieren.', url: './', tag: 'test' } }], s.schluessel);
+      const nachricht = body.aktion === 'schulplaner'
+        ? { titel: 'Schulplaner', text: 'Tippe, um den Schulplaner zu öffnen', url: SCHULPLANER_URL, tag: 'schulplaner' }
+        : { titel: 'KlassenTalk+', text: 'Mitteilungen funktionieren.', url: './', tag: 'test' };
+      const r = await verschicken([{ abos: meine, nachricht }], s.schluessel);
       return json(req, 200, { geraete: meine.length, gesendet: r.gesendet, abgelaufen: r.abgelaufen });
     }
     return json(req, 400, { fehler: 'Ungültige Anfrage.' });

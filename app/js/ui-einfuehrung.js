@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
 import { blatt } from './ui.js';
+import { geraeteSchalter } from './ui-schulplaner.js';
 import { el, haptik, toast } from './util.js';
 
 /** Schalter „Shop-News (@shop)“. id muss je Fenster eindeutig sein; beiAenderung(an) meldet das Ergebnis (nur nach Erfolg). */
@@ -39,6 +40,7 @@ export function einfuehrungZeigen() {
       el('li', {}, [el('strong', { text: 'Einstellungen: ' }), 'Das Zahnrad unten links: Aussehen, Bedienung, Privatsphäre.']),
     ]),
     shopPingSchalter('einfuehrung-shop'),
+    geraeteSchalter('einfuehrung-mitteilungen'),
     fertig,
   ], {
     klasse: 'blatt--einfuehrung',

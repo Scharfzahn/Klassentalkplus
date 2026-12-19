@@ -21,6 +21,7 @@ import { anhangEingabe, anhangKnoten } from './ui-dateien.js';
 import { anhangText } from './dateien.js';
 import { reaktionsLeiste, reaktionsMenue, tippen } from './ui-reaktionen.js';
 import { shopOeffnen } from './ui-shop.js';
+import { schulplanerKnopf } from './ui-schulplaner.js';
 import { tagPille } from './tag.js';
 import { angepinntBlatt, halten, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
 import { sprachOberflaeche } from './ui-sprachraum.js';
@@ -157,7 +158,7 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
     ]),
     bannerEl,
     listeEl,
-    el('div', { class: 'seite__fuss' }, [nutzer.knoten]),
+    el('div', { class: 'seite__fuss' }, [schulplanerKnopf(), nutzer.knoten]),
   ]);
   const haupt = el('section', { class: 'haupt', 'aria-live': 'off' });
   const mitglieder = mitgliederListe(); // feste Spalte rechts (nur auf sehr breiten Bildschirmen sichtbar)

@@ -95,6 +95,16 @@ test('notificationclick: kein Fenster (oder nicht steuerbar) → App neu öffnen
   }
 });
 
+test('notificationclick: fremde Adresse (Schulplaner) öffnet immer ein neues Fenster, das App-Fenster bleibt unberührt', async () => {
+  const s = sw({ fenster: [{ url: 'https://scharfzahn.github.io/Klassentalkplus/#/k/allgemein' }] });
+  const e = s.ereignis({ notification: { data: { url: 'https://schulplaner.cyou' }, close() {} } });
+  s.handler.notificationclick(e);
+  await Promise.all(e.warten);
+  assert.deepEqual(s.log.geoeffnet, ['https://schulplaner.cyou/']);
+  assert.equal(s.log.fokus, 0);
+  assert.deepEqual(s.log.navigiert, []);
+});
+
 test('notificationclick: ohne Adresse öffnet die Startseite', async () => {
   const s = sw();
   const e = s.ereignis({ notification: { close() {} } });
@@ -104,8 +114,8 @@ test('notificationclick: ohne Adresse öffnet die Startseite', async () => {
 });
 
 test('VERSION und Hülle: neue Dateien sind eingetragen und gibt es wirklich', () => {
-  assert.match(QUELLE, /const VERSION = 'kf-v76'/);
-  for (const d of ['js/push.js', 'js/ui-push.js']) {
+  assert.match(QUELLE, /const VERSION = 'kf-v77'/);
+  for (const d of ['js/push.js', 'js/ui-push.js', 'js/haptik-flaechen.js', 'js/ui-schulplaner.js']) {
     assert.ok(QUELLE.includes(`'${d}'`), `${d} steht in HUELLE`);
     assert.doesNotThrow(() => readFileSync(new URL(`../../app/${d}`, import.meta.url)));
   }

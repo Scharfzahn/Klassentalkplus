@@ -6,7 +6,7 @@ import { IOS, haptikAn, haptikFlaeche } from './util.js';
 const KNOEPFE = [
   'button.btn', 'button.knopf-rund', 'button.knopf-klein', 'button.sende', 'button.segment__knopf', 'button.voice-leiste__knopf',
   'button.raumkarte__knopf', 'button.event__knopf', 'button.aufnahme__btn', 'button.gross__knopf', 'button.faden__senden',
-  'button.neu-pille', 'button.std-reaktion__knopf', 'button.verw-zurueck',
+  'button.neu-pille', 'button.schulplaner-knopf', 'button.std-reaktion__knopf', 'button.verw-zurueck',
 ].map((s) => `${s}:not([type="submit"])`).join(',');
 
 function pruefen(n) {

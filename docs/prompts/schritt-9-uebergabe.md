@@ -53,7 +53,7 @@ Videos sind Nachrichten der Art `file` mit Typ `video/*` (keine neue Enum-Art n�
 Ideen: Vorschaubild für Videos, echter Fortschrittsbalken, mehrere Dateien auf einmal.
 
 ### 9d: Push-Benachrichtigungen (8c; Noah: „das Push machen wir danach“)
-**Stand: Code und Tests fertig, noch nicht live.** Gebaut: `_shared/webpush.ts` (VAPID + aes128gcm), `_shared/push-ziele.ts` (Empfänger), Migration `0037_push.sql`, Edge Function `push`, Push-Handler in `app/sw.js` (`kf-v76`),
+**Stand: Code und Tests fertig, noch nicht live.** Gebaut: `_shared/webpush.ts` (VAPID + aes128gcm), `_shared/push-ziele.ts` (Empfänger), Migration `0037_push.sql`, Edge Function `push`, Push-Handler in `app/sw.js` (`kf-v77`),
 `app/js/push.js` + `app/js/ui-push.js` (Einstellungen → Mitteilungen), Tests `push-ziele.test.ts`, `push-funktion.test.ts`, `tests/unit/sw-push.test.mjs`, `tests/e2e/push.mjs`, RLS-Tests. Zum Einschalten (jeweils nur mit Noahs „Ja“):
 Migration 0037 einspielen (mit `create extension pg_net`), Edge Function `push` mit `verify_jwt = false` bereitstellen, dann in der App Mitteilungen einschalten und „Test senden“. Die untenstehende Beschreibung ist der ursprüngliche Plan.
 Vorbild ist der Schulplaner (`Scharfzahn/Schulplaner-`: web-push, Service-Worker-Events `push`/`notificationclick`, Abos pro Gerät, Einstellungen je Konto).
