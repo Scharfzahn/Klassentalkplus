@@ -1,0 +1,59 @@
+// Ende-zu-Ende-Test: Spürbares Feedback auf dem iPhone (unsichtbarer Schalter über Knöpfen, Klick läuft zum Knopf durch).
+// Start: node tests/e2e/haptik-ios.mjs
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import assert from 'node:assert/strict';
+import { csp, daten, ok, oeffnen, beenden } from './umgebung.mjs';
+
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+let fehler = 0;
+try {
+  const { ctx, page, probleme } = await oeffnen(daten(), {
+    vorStart: ({ page: p }) => p.addInitScript((ua) => {
+      Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => ua });
+      Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined, configurable: true });
+      window.__vib = 0;
+    }, IPHONE),
+  });
+  await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+  const einst = page.getByRole('dialog', { name: 'Einstellungen' });
+  const testen = einst.getByRole('button', { name: 'Feedback testen' });
+  await testen.waitFor();
+  await page.waitForFunction(() => document.querySelector('.btn > .haptik-ueber'));
+
+  const info = await page.evaluate(() => {
+    const k = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Feedback testen'));
+    const u = k.querySelector(':scope > .haptik-ueber');
+    const r = u.getBoundingClientRect(); const kr = k.getBoundingClientRect();
+    return {
+      switchAttr: u.hasAttribute('switch'), typ: u.type, versteckt: u.getAttribute('aria-hidden'), tab: u.tabIndex,
+      deckt: Math.abs(r.width - kr.width) < 1 && Math.abs(r.height - kr.height) < 1, anzahl: k.querySelectorAll('.haptik-ueber').length,
+      submitMitUeber: document.querySelectorAll('button[type=submit] > .haptik-ueber').length,
+      schalterOhneSwitch: [...document.querySelectorAll('input.schalter')].filter((x) => !x.hasAttribute('switch')).length,
+    };
+  });
+  assert.equal(info.typ, 'checkbox'); assert.ok(info.switchAttr, 'Überlagerung ist ein switch'); assert.equal(info.versteckt, 'true'); assert.equal(info.tab, -1);
+  assert.ok(info.deckt, 'deckt den Knopf ganz ab'); assert.equal(info.anzahl, 1, 'nur eine Überlagerung je Knopf');
+  assert.equal(info.submitMitUeber, 0, 'Submit-Knöpfe bleiben frei'); assert.equal(info.schalterOhneSwitch, 0, 'Schalter bekommen das Attribut switch');
+  ok('Haptik iOS: Überlagerung liegt unsichtbar über Knöpfen, Submit frei, Schalter mit switch');
+
+  // Ein Tipp auf die Überlagerung löst den Knopf aus (Klick läuft per Bubbling durch)
+  await testen.click();
+  await einst.getByText(/Gesendet\./).waitFor();
+  assert.match(await einst.getByText(/Gesendet\./).textContent(), /iPhone\/iPad: Es klickt, wenn du einen Knopf antippst/);
+  ok('Haptik iOS: Tipp auf die Überlagerung löst den Knopf aus, Hilfetext für iOS');
+
+  // Spätere Knöpfe (nach dem Rendern) bekommen die Überlagerung auch; ausgeschaltet verschwindet sie
+  await einst.getByRole('switch', { name: /Spürbares Feedback/ }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains('haptik-aus')), true);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.haptik-ueber')).display), 'none', 'aus = keine Überlagerung sichtbar');
+  await einst.getByRole('switch', { name: /Spürbares Feedback/ }).click();
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.btn > .haptik-ueber')).display), 'block');
+  ok('Haptik iOS: Aus-Schalter blendet die Überlagerung aus, An bringt sie zurück');
+
+  assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
+  await ctx.close();
+  console.log('\nALLE HAPTIK-IOS-TESTS BESTANDEN');
+} catch (e) {
+  fehler++; console.error('FEHLER:', e);
+}
+await beenden(fehler);

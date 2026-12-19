@@ -98,7 +98,7 @@ export function bedienungAbschnitt() {
   const ergebnis = el('p', { class: 'verw-hilfe', 'aria-live': 'polite', hidden: true });
   const HILFE = {
     vibration: 'Dein Gerät vibriert über den Browser. Spürst du nichts: Prüfe, ob das Handy nicht stumm/im Energiesparmodus ist und ob die Touch-Vibration in den Android-Einstellungen (Ton & Vibration) an ist.',
-    schalter: 'iPhone/iPad: Das Klicken gibt es ab iOS 18, und „Systemhaptik“ muss an sein (Einstellungen → Töne & Haptik). Spürst du nichts, ist dein iOS wahrscheinlich älter.',
+    flaeche: 'iPhone/iPad: Es klickt, wenn du einen Knopf antippst (nicht aus dem Programm heraus). Dafür muss „Systemhaptik“ an sein (Einstellungen → Töne & Haptik). Probiere es an einem Knopf, z. B. diesem hier.',
     keine: 'Dieses Gerät (Computer) hat keine Vibration. Auf dem Handy funktioniert es.',
   };
   const testen = el('button', { class: 'btn', type: 'button', text: 'Feedback testen', onclick: () => {
@@ -116,7 +116,7 @@ export function bedienungAbschnitt() {
     el('label', { class: 'schalter-zeile', for: 'konto-haptik' }, [
       el('span', { class: 'verw-zeile__text' }, [
         el('strong', { text: 'Spürbares Feedback' }),
-        el('small', { text: 'Kurzes Vibrieren bzw. Klicken beim Tippen, Senden und Reagieren (auf dem iPhone ab iOS 18).' }),
+        el('small', { text: 'Kurzes Vibrieren bzw. Klicken beim Tippen, Senden und Reagieren (auf dem iPhone beim Antippen von Knöpfen).' }),
       ]),
       box,
     ]),

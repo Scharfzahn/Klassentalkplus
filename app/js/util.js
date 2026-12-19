@@ -50,37 +50,41 @@ export function toast(text, art = 'info') {
 
 const HAPTIK_AUS = 'kf_haptik';
 export const haptikAn = () => { try { return localStorage.getItem(HAPTIK_AUS) !== 'aus'; } catch { return true; } };
-export function haptikSetzen(an) { try { if (an) localStorage.removeItem(HAPTIK_AUS); else localStorage.setItem(HAPTIK_AUS, 'aus'); } catch { /* egal */ } }
-
-// iPhone/iPad kennen kein navigator.vibrate. Seit iOS 18 gibt aber ein Schalter (<input type="checkbox" switch>) beim Umlegen
-// ein spürbares Klicken. Zuverlässig klappt das nur mit einem frischen Schalter je Feedback: anlegen, antippen, gleich wieder weg.
-// Der Schalter muss „gerendert“ sein (nicht display:none, nicht im <head>), sonst gibt iOS kein Feedback; er ist unsichtbar und klickt sich selbst.
-// iOS erlaubt das nur direkt nach einer Berührung (nicht nach einer Wartezeit, z. B. erst wenn der Server geantwortet hat).
-function schalterKlick() {
-  const box = el('input', { type: 'checkbox', switch: true, tabindex: '-1' });
-  const label = el('label', { class: 'haptik-schalter', 'aria-hidden': 'true', 'data-haptik': '' }, [box]);
-  label.addEventListener('click', (e) => e.stopPropagation()); // der Klick gehört niemandem sonst (Menüs, Klick-Schlucker …)
-  document.body.append(label);
-  label.click();
-  label.remove();
+export function haptikSetzen(an) {
+  try { if (an) localStorage.removeItem(HAPTIK_AUS); else localStorage.setItem(HAPTIK_AUS, 'aus'); } catch { /* egal */ }
+  document.documentElement.classList.toggle('haptik-aus', !an); // iOS: die unsichtbaren Schalter verschwinden, wenn das Feedback aus ist
 }
 
-/** Was kann dieses Gerät? 'vibration' (Android), 'schalter' (iPhone/iPad, ab iOS 18) oder 'keine' (Computer). */
+// Android vibriert über navigator.vibrate. iPhone/iPad: Safari vibriert für Webseiten nicht, und ein per Programm angetippter
+// Schalter (<input switch>) bleibt auf neuen iOS-Versionen stumm. Es klickt nur ein ECHTES Antippen eines Schalters. Deshalb legt
+// haptikFlaeche() nur auf iOS einen unsichtbaren Schalter über wichtige Knöpfe: Der Finger trifft ihn, das iPhone klickt, und der
+// Klick läuft per Bubbling zum Knopf darunter weiter (Technik wie im Schulplaner). haptik() selbst tut auf iOS nichts.
+export const IOS = typeof navigator !== 'undefined'
+  && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+
+/** Legt (nur auf iPhone/iPad) einen unsichtbaren Schalter über den Knopf. Nicht für Submit-Knöpfe oder Links (der Schalter würde den Klick schlucken). */
+export function haptikFlaeche(node) {
+  if (!IOS || !node || node.querySelector(':scope > .haptik-ueber')) return node;
+  const schalter = el('input', { type: 'checkbox', switch: true, class: 'haptik-ueber', 'aria-hidden': 'true', tabindex: '-1' });
+  node.classList.add('hat-haptik');
+  node.append(schalter);
+  return node;
+}
+
+/** Was kann dieses Gerät? 'vibration' (Android), 'flaeche' (iPhone/iPad: Klick beim Antippen von Knöpfen) oder 'keine' (Computer). */
 export function haptikArt() {
-  if (typeof navigator.vibrate === 'function') return 'vibration';
-  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'schalter' : 'keine';
+  if (IOS) return 'flaeche';
+  return typeof navigator.vibrate === 'function' ? 'vibration' : 'keine';
 }
 
 // Dauer in Millisekunden. Unter ~10 ms spüren viele Android-Geräte nichts oder ignorieren den Aufruf.
 const VIBRATION = { tipp: 15, erfolg: 30, fehler: [50, 60, 50] };
 
-/** Kurzes Feedback bei echten Aktionen: Vibration (Android) bzw. Schalter-Klick (iOS). Abschaltbar in den Einstellungen. */
+/** Kurzes Feedback bei echten Aktionen: Vibration (Android). Auf iOS siehe haptikFlaeche. Abschaltbar in den Einstellungen. */
 export function haptik(art = 'tipp') {
-  if (!haptikAn()) return;
+  if (IOS || !haptikAn()) return;
   try {
-    if (typeof navigator.vibrate === 'function') { navigator.vibrate(VIBRATION[art] ?? VIBRATION.tipp); return; }
-    schalterKlick();
-    if (art === 'fehler') setTimeout(schalterKlick, 110);
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(VIBRATION[art] ?? VIBRATION.tipp);
   } catch { /* egal */ }
 }
 

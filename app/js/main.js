@@ -13,6 +13,7 @@ import { namensschildAbschnitt, profilKopf } from './ui-profil.js';
 import { einstellungenOeffnen } from './ui-einstellungen.js';
 import { einfuehrungZeigen } from './ui-einfuehrung.js';
 import * as push from './push.js';
+import { starten as haptikFlaechenStarten } from './haptik-flaechen.js';
 import { tagAbschnitt } from './tag.js';
 import { bioEditor } from './ui-profil-ansicht.js';
 import { statusAbschnitt } from './ui-status.js';
@@ -146,6 +147,7 @@ async function hauptAnsichtBauen(userId) {
 }
 
 async function start() {
+  haptikFlaechenStarten();
   themeAnwenden();
   updatesAktivieren();
   desktopAnbinden(); // Spiel-Anzeige: hört auf die (spätere) Desktop-App

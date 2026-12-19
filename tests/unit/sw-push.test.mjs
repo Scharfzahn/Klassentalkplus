@@ -104,7 +104,7 @@ test('notificationclick: ohne Adresse öffnet die Startseite', async () => {
 });
 
 test('VERSION und Hülle: neue Dateien sind eingetragen und gibt es wirklich', () => {
-  assert.match(QUELLE, /const VERSION = 'kf-v75'/);
+  assert.match(QUELLE, /const VERSION = 'kf-v76'/);
   for (const d of ['js/push.js', 'js/ui-push.js']) {
     assert.ok(QUELLE.includes(`'${d}'`), `${d} steht in HUELLE`);
     assert.doesNotThrow(() => readFileSync(new URL(`../../app/${d}`, import.meta.url)));
