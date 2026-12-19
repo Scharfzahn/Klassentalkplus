@@ -1,12 +1,12 @@
 // Einstellungen als eigener Vollbild-Screen (wie der Shop), getrennt vom Konto-Blatt (Profil, Status, Tag, Namensschild).
-// Hier: Aussehen, Bedienung, Lesebestätigung, Spiel-Anzeige, Daten herunterladen, Abmelden, Konto löschen.
+// Hier: Aussehen, Bedienung, Lesebestätigung, Mitteilungen (Push), Spiel-Anzeige, Daten herunterladen, Abmelden, Konto löschen.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { datenExportieren } from './auth.js';
 import { icon } from './icons.js';
 import { bedienungAbschnitt } from './ui-reaktionen.js';
 import { lesenSchalter } from './ui-lesen.js';
 import { aktivitaetAbschnitt } from './ui-profil.js';
-import { shopPingSchalter } from './ui-einfuehrung.js';
+import { pushAbschnitt } from './ui-push.js';
 import { aussehenAbschnitt } from './ui-theme.js';
 import { el, haptik, toast } from './util.js';
 
@@ -17,11 +17,13 @@ export function einstellungenOeffnen({ beiAbmelden, beiLoeschen }) {
   if (offen) return;
   const vorher = document.activeElement;
   const spiel = aktivitaetAbschnitt();
+  const mitteilungen = pushAbschnitt();
 
   const schliessen = () => {
     if (!offen) return;
     offen = null;
     spiel.ende();
+    mitteilungen.ende();
     document.removeEventListener('keydown', esc);
     removeEventListener('hashchange', schliessen);
     seite.classList.add('einst--zu');
@@ -46,7 +48,7 @@ export function einstellungenOeffnen({ beiAbmelden, beiLoeschen }) {
         aussehenAbschnitt(),
         bedienungAbschnitt(),
         lesenSchalter(),
-        el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Benachrichtigungen' }), shopPingSchalter('einst-shop')]),
+        mitteilungen.knoten,
         spiel.knoten,
         el('section', { class: 'verw-abschnitt' }, [
           el('h4', { text: 'Konto' }),

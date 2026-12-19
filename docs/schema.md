@@ -20,9 +20,12 @@ erDiagram
   profiles ||--o{ poll_votes : stimmt
   profiles ||--o{ channel_reads : "Lesezeiger"
   channels ||--o{ channel_reads : ""
-  profiles ||--o{ push_subscriptions : "Geräte"
-  profiles ||--o{ channel_prefs : "Push pro Kanal"
+  profiles ||--o{ push_subscriptions : "Geräte (alt, ungenutzt)"
+  profiles ||--o{ channel_prefs : "Push pro Kanal (alt, ungenutzt)"
   channels ||--o{ channel_prefs : ""
+  profiles ||--o{ push_abos : "Geräte (0037)"
+  profiles ||--o{ push_kanaele : "alle Nachrichten (0037)"
+  channels ||--o{ push_kanaele : ""
   bots ||..o{ messages : "bot_slug"
   profiles { uuid id PK
     text sp_id UK "Kennung im Schulplaner"
@@ -213,3 +216,20 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
   Beide stellt jede Person nur bei sich selbst ein (`grant update`, wie `share_read_receipts`).
 * `@shop` ist eine Gruppen-Erwähnung wie `@alle` (`GRUPPEN` in `chat.js`): nur Admins dürfen sie nutzen, gemeint sind alle mit `shop_ping`. Ausgewertet wird sie in der App (`erwaehntMich`), es gibt keine Push-Nachricht.
 * Chat-Nachrichten (außer Bot und lokale Antworten) werden als Markdown dargestellt (`markdown.js`: `#`–`###`, fett, kursiv, Listen, Zitate, Code, Links); @Erwähnungen bleiben hervorgehoben.
+
+### Migration 0037 – Push-Benachrichtigungen (9d)
+* **`push_abos`** (`user_id`, `endpoint` unique, `p256dh`, `auth`, `geraet`, `created_at`): ein Eintrag je Gerät/Browser. Lesen und Löschen nur die eigenen Zeilen (RLS), **Anlegen nur über `push_abonnieren(endpoint, p256dh, auth, geraet)`**
+  (`security definer`): derselbe Endpunkt wechselt bei einem Kontowechsel zur neuen Person (`on conflict (endpoint) do update set user_id = ich`), höchstens 10 Geräte je Person (die ältesten fallen weg), nur `https://`-Endpunkte.
+  `geraet` ist eine grobe Anzeige-Bezeichnung („iPhone · Safari“, höchstens 60 Zeichen), keine Kennung. Die App meldet das Gerät beim Abmelden ab; Abos, auf die der Push-Dienst mit 404/410 antwortet, löscht die Edge Function.
+* **`profiles.push_erwaehnungen`**, **`profiles.push_ankuendigungen`** (Standard `true`): Schalter für Erwähnungen und Ankündigungen; jede Person stellt nur sich selbst ein (`grant update`). Shop-News steuert weiter `profiles.shop_ping` (0035).
+* **`push_kanaele`** (`user_id`, `channel_id`): „alle Nachrichten“ dieses Kanals als Mitteilung. Keine Zeile = nur Erwähnungen/Ankündigungen. Einfügen nur für Kanäle, die ich lesen darf; Lesen/Löschen nur eigene.
+* **`push_konfig`** (Einzelzeile, **nur `service_role`**, für `anon`/`authenticated` gesperrt): `vapid_public`, `vapid_private` (JWK als Text), `geheimnis`, `funktion_url`. Die Migration legt die Zeile mit einem zufälligen `geheimnis` an;
+  die VAPID-Schlüssel erzeugt die Edge Function beim allerersten Aufruf von `schluessel` (nur der erste Aufruf gewinnt). Niemand muss etwas eintragen; Geheimnis und privater Schlüssel stehen nie im Chat oder im Repo.
+* **Trigger** `messages_push_after_insert` (nach dem Einfügen, nur wenn `deleted_at is null`) → `private.push_ausloesen()` ruft per **pg_net** (`net.http_post`, asynchron) die Edge Function `push` mit `{ aktion: 'nachricht', id }` und dem Kopf `x-push-geheimnis` auf.
+  Er läuft nur, wenn VAPID-Schlüssel und mindestens ein Gerät da sind, und fängt **jeden** Fehler ab (fehlendes pg_net, Netz, Konfiguration): das Senden einer Nachricht wird nie blockiert. Die Migration versucht `create extension pg_net` in einem Block mit Fehlerabfang.
+* **Edge Function `push`** (`verify_jwt = false`, eigene Prüfung): `schluessel` (Nutzer-JWT → öffentlicher Schlüssel), `test` (Nutzer-JWT → Test-Mitteilung an die eigenen Geräte, höchstens 5 je Minute), `nachricht` (Kopf `x-push-geheimnis` → Empfänger bestimmen und senden).
+  Empfänger berechnet die reine Funktion `_shared/push-ziele.ts` (gleiche Regeln wie `erwaehntMich` in `chat.js`): nicht der Autor, nicht stummgeschaltet, Rang ≥ `min_read_role`, mindestens ein Gerät; Grund (stärkster gewinnt, eine Mitteilung je Person):
+  Erwähnung (@Name, @alle ab Moderation, @moderation, @admins) > Shop-News (@shop, Autor Admin, Empfänger mit `shop_ping`) > Ankündigung (`is_announcement`, nicht bei Antworten im Faden) > Kanal-Abo.
+  Verschlüsselt und gesendet wird mit `_shared/webpush.ts` (VAPID + aes128gcm, nur WebCrypto). **In der Mitteilung steht nie der Nachrichtentext**: „Erwähnung in #kanal / Lena hat dich erwähnt“, „Neue Ankündigung / #kanal“, „Shop-News / #kanal“, „#kanal / Neue Nachricht“.
+* Die älteren, nie benutzten Tabellen `push_subscriptions` und `channel_prefs` (Migration 0001) bleiben unberührt; `export_my_data()` kennt die neuen Tabellen noch nicht.
+

@@ -20,7 +20,7 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 | 7. Profilbild, Spiel-Anzeige (Desktop-App vorbereitet), Antworten unter Ankündigungen, flaches Design, Farb-Themes, mehr Animationen | ✅ Code + Tests fertig (Migrationen 0006, 0007) |
 | 8a. Sticker: eigene Sammlung je Person (privat), WhatsApp-Import (.webp, .wastickers), gesendete Sticker für alle sichtbar und übernehmbar, Sticker-Pause, Einstellungen | ✅ live (Migration 0008 eingespielt am 15.12.2026) |
 | 8b. Bots: /umfrage (Alias /poll, mit Abstimmen), /mute (Alias /stumm), /sticker, /hilfe (Alias /help) | ✅ live (Migration 0009 und Edge Function `bot` eingespielt am 15.12.2026). Alle Antworten kommen von einem Bot, **Klasse8TBot** (Bild `app/img/klasse8t-bot.jpg`); Antworten nur für die Person selbst stehen im Verlauf mit „Löschen“ (wie bei Discord, nur im Browser, nichts gespeichert); Vorschlagsliste beim „/“ und nach dem Befehl (bei /mute erst die Personen, dann die Dauer 10 Min. · 1 Std. · 1 Tag · 7 Tage · aufheben; bei /sticker die Einstellungen). /würfel entfällt (Migration 0010). **/event** (Alias /termin, Migration 0011; seit Migration 0021 nur für Moderation und Admins, Mitglieder machen bei Terminen weiter mit): `/event Titel | 12.3. | Kuchen (3) | Getränke` legt eine Mitmach-Liste in **WerMachtWas** (Server klasse8t) an und zeigt im Chat eine Karte „Wer macht was“: Aufgaben mit Höchstzahl, „Ich mach das“ trägt dort ein (mit ✓, weil über den Schulplaner angemeldet), Eintragungen von der WerMachtWas-Seite erscheinen auch im Chat; Link „Zur Liste“. Vorschläge beim Tippen: Titel, Datum (Morgen, Freitag …) und Aufgaben (Kuchen, Getränke …). **@-Erwähnungen:** Vorschlagsliste beim „@“, Hervorhebung, farbiger Rand bei Nachrichten an mich. Mitgliederliste nach Rollen. |
-| 8c. Push-Benachrichtigungen | geplant |
+| 9d. Push-Benachrichtigungen (Mitteilungen aufs Gerät, auch bei geschlossener App): Einstellungen → Mitteilungen: Gerät ein-/ausschalten, Erwähnungen, Ankündigungen, Shop-News, „alle Nachrichten“ je Kanal, „Test senden“; iPhone nur als Home-Bildschirm-App (iOS ab 16.4). In der Mitteilung steht nie der Nachrichtentext. Web Push ohne Zusatzpaket (`webpush.ts`: VAPID + aes128gcm mit WebCrypto, RFC-8291-Testvektor), Empfänger in `push-ziele.ts`, Edge Function `push`, Trigger per pg_net | ⏳ Code + Tests fertig (Migration `0037`, Edge Function `push` und die Erweiterung pg_net **noch nicht live eingespielt**); echter Test auf dem Handy steht aus |
 | 11. Ungelesen-Anzeige (Punkt / roter Kreis bei Erwähnungen), **Emoji-Reaktionen** (WhatsApp-Menü), **Namensschilder** (animierte SVG-Hintergründe, über Aura freigeschaltet, Migration 0026), **Tags** neben dem Namen (Migration 0027) | ⏳ Code + Tests fertig; Migrationen 0026 und 0027 von Noah im SQL-Editor einzuspielen |
 | 9c. Bilder, Videos und Dateien: Büroklammer, Einfügen und Ziehen, Vorschau vor dem Senden mit Bildunterschrift; Bilder werden auf 1600 px verkleinert und verlieren dabei EXIF/GPS; Bild-Vorschau mit Großansicht, Video-Player, Datei-Karte mit Download; Löschen entfernt auch die Datei | ✅ live (Migration 0014 eingespielt am 15.12.2026; Videos bis 25 MB, Bilder und Dateien bis 10 MB) |
 | 9e. Profile: Tipp auf eine Person (Mitgliederliste, Name oder Bild im Chat) öffnet das Profil mit Bild, Rolle, Status, **Badges** und **Bio** (Markdown, bis 600 Zeichen, sicher gerendert; bearbeiten in „Mein Konto“). Admins vergeben Badges im Profil. Namen: **Admins rot, Moderation grün, alle anderen bunt**. | ✅ live (Migration 0012 eingespielt am 15.12.2026) |
@@ -64,8 +64,9 @@ docs/                   Schema, Login-Ablauf, Vorschlag für den Schulplaner
 ## Tests
 
 ```bash
-supabase/tests/run.sh                                   # Schema + RLS (243 Prüfungen), braucht PostgreSQL
-node --test supabase/functions/_shared/*.test.ts  # Ausweis-Prüfung und Bots (19 Tests), Node ≥ 22.18
+supabase/tests/run.sh                                   # Schema + RLS (343 Prüfungen), braucht PostgreSQL
+node --test supabase/functions/_shared/*.test.ts  # Ausweis-Prüfung, Bots, Web Push (webpush, push-ziele, Edge Function push), Node ≥ 22.18
+node --test tests/unit/*.test.mjs                 # Markdown und die Push-Handler im Service Worker
 node tests/e2e/login.mjs                                # kompletter Login im Browser, braucht Playwright
 node tests/e2e/chat.mjs                                 # Kanäle, Nachrichten, Antworten, Reaktionen
 node tests/e2e/admin.mjs                                # Rollen, Verwaltung
@@ -74,6 +75,7 @@ node tests/e2e/lesen.mjs                                # Lesebestätigungen
 node tests/e2e/theme.mjs                                # Schulplaner-Knopf, Modus und Farb-Theme, Zocken-Punkt
 node tests/e2e/profil.mjs                               # Profilbild, Spiel-Anzeige, Menü-Griff, Antworten in Ankündigungen
 node tests/e2e/sprache.mjs                              # Sprachnachrichten (Chromium mit Fake-Mikrofon)
+node tests/e2e/push.mjs                                 # Push: Einstellungen → Mitteilungen (PushManager und Notification gestubbt)
 node tests/e2e/sprachraum.mjs                           # Sprachkanäle: echte WebRTC-Verbindung zwischen mehreren Browsern, Moderation, Bildschirm teilen, Geister, kein „null/false“ als Text
 ```
 

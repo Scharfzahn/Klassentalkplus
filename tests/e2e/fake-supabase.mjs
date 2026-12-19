@@ -1,9 +1,10 @@
 // Nachgebautes Supabase für die Browser-Tests: Anmeldung, ein Stück PostgREST (profiles, channels,
 // messages, ein paar RPCs) und Realtime (Phoenix-WebSocket). Alles im Speicher, nichts verlässt den Rechner.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { randomUUID } from 'node:crypto';
+import { createECDH, randomUUID } from 'node:crypto';
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const ECDH_PUB = createECDH('prime256v1').generateKeys().toString('base64url'); // Attrappe für den öffentlichen VAPID-Schlüssel
 export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
 
 // Gemeinsame Welt für mehrere Browser (Sprachkanäle, Schritt 10): Presence und Broadcast der privaten Kanäle `realtime:voice:<id>`
@@ -41,6 +42,9 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
     },
     loginFehler, sockets: new Set(), ungelesen: {},
     lesezeiger: [],        // channel_reads: { channel_id, user_id, last_read_at }
+    pushDa: true,          // Migration 0037 eingespielt? false = Tabellen, RPC und Funktion `push` gibt es nicht (404 / 42703)
+    pushAbos: [],          // Tabelle push_abos (Migration 0037): { user_id, endpoint, p256dh, auth, geraet }
+    pushKanaele: [],       // Tabelle push_kanaele: { user_id, channel_id }
     nachrichtGelesen: [],  // message_reads: { message_id, user_id, read_at }
     praesenz: new Map(),   // Realtime-Presence: Topic → Map(Schlüssel → metas)
     praesenzRef: 0,
@@ -370,13 +374,14 @@ export async function installieren(ctx, sbHost, b) {
     const antwort = (zeilen) => (einzeln ? (zeilen.length === 1 ? json(200, zeilen[0]) : json(406, { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' })) : json(200, zeilen));
     const auswahl = u.searchParams.get('select');
 
+    if (u.pathname === '/rest/v1/profiles' && req.method() === 'GET' && !b.pushDa && /push_erwaehnungen/.test(auswahl ?? '')) return json(400, { code: '42703', message: 'column profiles.push_erwaehnungen does not exist' });
     if (u.pathname === '/rest/v1/profiles' && req.method() === 'GET') return antwort(filtern(b.leute, u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/profiles' && req.method() === 'PATCH') {
       const aenderung = req.postDataJSON();
       b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
       if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
       // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
-      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'namensschild_artikel', 'tag', 'tag_symbol', 'tag_farbe', 'shop_ping', 'einfuehrung'].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'namensschild_artikel', 'tag', 'tag_symbol', 'tag_farbe', 'shop_ping', 'einfuehrung', ...(b.pushDa ? ['push_erwaehnungen', 'push_ankuendigungen'] : [])].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
       // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
       if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
       if (typeof aenderung.bio === 'string' && aenderung.bio.length > 600) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });
@@ -743,6 +748,45 @@ export async function installieren(ctx, sbHost, b) {
       (b.aufrufe.nachrichtEntfernt ??= []).push(mid);
       b.push('messages', 'DELETE', { id: mid }, { id: mid });
       return json(200, null);
+    }
+    // ---- Push (9d, Migration 0037 und Edge Function `push`): nur das Nötigste; die echte Logik prüfen push-ziele.test.ts und push-funktion.test.ts
+    if (u.pathname === '/functions/v1/push') {
+      if (!b.pushDa) return json(404, { code: 'NOT_FOUND', message: 'Requested function was not found' }); // wie Supabase, ohne `fehler`
+      const { aktion } = req.postDataJSON();
+      (b.aufrufe.pushFunktion ??= []).push(aktion);
+      if (aktion === 'schluessel') return json(200, { publicKey: ECDH_PUB });
+      if (aktion === 'test') {
+        const meine = b.pushAbos.filter((a) => a.user_id === b.ich.id);
+        return json(200, { geraete: meine.length, gesendet: b.pushTestFehlt ? 0 : meine.length, abgelaufen: 0 });
+      }
+      return json(400, { fehler: 'Ungültige Anfrage.' });
+    }
+    if (u.pathname === '/rest/v1/rpc/push_abonnieren') {
+      if (!b.pushDa) return json(404, { code: 'PGRST202', message: 'Could not find the function public.push_abonnieren' });
+      const a = req.postDataJSON();
+      (b.aufrufe.pushAbonnieren ??= []).push(a);
+      if (!String(a.p_endpoint).startsWith('https://')) return json(400, { code: '23514', message: 'push_abos_endpoint_check' });
+      b.pushAbos = b.pushAbos.filter((x) => x.endpoint !== a.p_endpoint);
+      b.pushAbos.push({ user_id: b.ich.id, endpoint: a.p_endpoint, p256dh: a.p_p256dh, auth: a.p_auth, geraet: a.p_geraet });
+      return route.fulfill({ status: 204, headers: cors });
+    }
+    if (u.pathname === '/rest/v1/push_abos' || u.pathname === '/rest/v1/push_kanaele') {
+      if (!b.pushDa) return json(404, { code: '42P01', message: `relation "public.${u.pathname.split('/').pop()}" does not exist` });
+      const abo = u.pathname.endsWith('push_abos');
+      const eigene = (abo ? b.pushAbos : b.pushKanaele).filter((x) => x.user_id === b.ich.id);
+      if (req.method() === 'GET') return json(200, filtern(eigene, u.searchParams).map((z) => spalten(z, auswahl)));
+      if (req.method() === 'POST' && !abo) {
+        const z = req.postDataJSON();
+        if (b.pushKanaele.some((x) => x.user_id === b.ich.id && x.channel_id === z.channel_id)) return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "push_kanaele_pkey"' });
+        b.pushKanaele.push({ user_id: b.ich.id, channel_id: z.channel_id });
+        return route.fulfill({ status: 201, headers: cors });
+      }
+      if (req.method() === 'DELETE') {
+        const weg = new Set(filtern(eigene, u.searchParams));
+        (b.aufrufe.pushGeloescht ??= []).push({ tabelle: abo ? 'push_abos' : 'push_kanaele', filter: Object.fromEntries(u.searchParams) });
+        if (abo) b.pushAbos = b.pushAbos.filter((x) => !weg.has(x)); else b.pushKanaele = b.pushKanaele.filter((x) => !weg.has(x));
+        return route.fulfill({ status: 204, headers: cors });
+      }
     }
     return json(404, { message: `nicht nachgebaut: ${req.method()} ${u.pathname}` });
   });

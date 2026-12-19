@@ -90,6 +90,13 @@ export async function botAufrufen(kanalId, text) {
   return funktion('bot', { kanal_id: kanalId, text }, data.session.access_token);
 }
 
+/** Push (9d): { aktion: 'schluessel' } → { publicKey }, { aktion: 'test' } → { geraete, gesendet, abgelaufen } (Edge Function „push“). */
+export async function pushAufrufen(body) {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) throw new Error('Nicht angemeldet.');
+  return funktion('push', body, data.session.access_token);
+}
+
 /** Ausweis gegen eine Supabase-Sitzung tauschen. */
 export async function anmelden({ ausweis, state }) {
   const { token_hash, type } = await funktion('login', { ausweis, state });

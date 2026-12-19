@@ -7,7 +7,7 @@ und sag nach jedem Schritt kurz: was fertig ist und was Noah selbst tun muss. No
 1. `docs/prompts/_gemeinsam.md` – Regeln für Code, Tests, Umgebung (strenge CSP, RLS, Animationen, Barrierefreiheit).
 2. `README.md` (Stand-Tabelle) und `docs/schema.md`.
 3. Den passenden Auftrag unter `docs/prompts/`:
-   * `schritt-9-uebergabe.md` – Stand und Auftrag zu Schritt 9 (9a, 9b, 9c, 9e fertig; offen: 9d Push) samt aktueller Dauer-Erlaubnisse von Noah.
+   * `schritt-9-uebergabe.md` – Stand und Auftrag zu Schritt 9 (9a, 9b, 9c, 9e fertig; 9d Push: Code + Tests fertig, Migration `0037` und Edge Function `push` noch nicht live) samt aktueller Dauer-Erlaubnisse von Noah.
    * `schritt-10-sprachchat.md` – Sprachchat (Live-Sprachkanäle mit WebRTC). Umgesetzt (Code + Tests), Migration `0020` noch nicht live eingespielt. Nächste freie Migration: `0021` (Stand beim Schreiben; mit `ls supabase/migrations` prüfen).
 
 ## Harte Regeln

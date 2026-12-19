@@ -147,7 +147,7 @@ try {
   assert.equal(await f2.inputValue(), 'Hallo @Lena ');
   assert.equal(await o2.count(), 0, 'Liste zu nach dem Einfügen');
   await f2.fill('@');
-  assert.deepEqual(await o2.locator('.vorschlag__befehl').allTextContents(), ['alle', 'Moderation', 'Admins', 'Lena', 'Noah'], 'Gruppen (Admin sieht auch @alle) und alle Personen außer mir');
+  assert.deepEqual(await o2.locator('.vorschlag__befehl').allTextContents(), ['alle', 'Moderation', 'Admins', 'shop', 'Lena', 'Noah'], 'Gruppen (Admin sieht auch @alle und @shop) und alle Personen außer mir');
   await f2.fill('Mail an a@b.de');
   assert.equal(await o2.count(), 0, 'E-Mail-Adresse ist keine Erwähnung');
   await f2.fill('@Noah hi, siehe @Lena');

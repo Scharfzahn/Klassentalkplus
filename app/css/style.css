@@ -1187,3 +1187,8 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .einst__spalte { display: flex; flex-direction: column; gap: 18px; max-width: 640px; margin: 0 auto; }
 
 .einfuehrung__liste { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- Mitteilungen (Push, 9d) ---------- */
+.push, .push__einst, .push__geraet { display: flex; flex-direction: column; gap: 8px; }
+.push__titel { margin: 8px 0 0; font-size: .85rem; color: var(--text-2); }
+.push__einst > *, .push__geraet > * { animation: aufsteigen .25s var(--ease) both; }

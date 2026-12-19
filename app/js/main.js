@@ -12,6 +12,7 @@ import { chatStarten } from './ui-chat.js';
 import { namensschildAbschnitt, profilKopf } from './ui-profil.js';
 import { einstellungenOeffnen } from './ui-einstellungen.js';
 import { einfuehrungZeigen } from './ui-einfuehrung.js';
+import * as push from './push.js';
 import { tagAbschnitt } from './tag.js';
 import { bioEditor } from './ui-profil-ansicht.js';
 import { statusAbschnitt } from './ui-status.js';
@@ -69,6 +70,7 @@ function loeschenDialog() {
   weg.addEventListener('click', async () => {
     weg.disabled = true;
     try {
+      await push.beimAbmelden(); // Gerät abmelden, solange die Sitzung noch gilt (beim Löschen verschwinden die Abos in der Datenbank sowieso)
       await kontoLoeschen();
       zu();
       haptik('erfolg');
@@ -98,7 +100,7 @@ function kontoBlatt() {
 
 /** Einstellungen: eigener Screen (ui-einstellungen.js). Abmelden und der Lösch-Dialog liegen hier. */
 function einstellungenBlatt() {
-  einstellungenOeffnen({ beiAbmelden: abmelden, beiLoeschen: loeschenDialog });
+  einstellungenOeffnen({ beiAbmelden: async () => { await push.beimAbmelden(); await abmelden(); }, beiLoeschen: loeschenDialog });
 }
 
 let chatUi = null;
@@ -140,6 +142,7 @@ async function hauptAnsichtBauen(userId) {
   sprachraum.starten();
   chatUi = chatStarten(huelle, { beiKonto: () => kontoBlatt(), beiEinstellungen: () => einstellungenBlatt() });
   einfuehrungZeigen(); // nur beim ersten Start (Migration 0035)
+  push.abgleichen(); // Push (9d): ist dieses Gerät schon eingeschaltet, dem Konto zuordnen (still)
 }
 
 async function start() {
