@@ -130,7 +130,7 @@ try {
 
     // „Als Mitglied ansehen“: ausgeblendetes Bundle und alle Admin-Knöpfe sind weg, die Kategorie ohne sichtbare Karten auch
     await page.getByRole('button', { name: 'Als Mitglied ansehen' }).click();
-    await page.getByText(/Mitglieder-Ansicht: So sehen alle anderen/).waitFor();
+    await page.getByText(/Ansicht als Mitglied/).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Als Mitglied ansehen' }).getAttribute('aria-pressed'), 'true');
     assert.equal(await page.getByRole('button', { name: 'Hinzufügen' }).count(), 0, '„+“ ist weg');
     assert.equal(await shop.getByRole('tab', { name: 'Länder' }).count(), 0, 'Kategorie, die nur ein ausgeblendetes Bundle enthält, ist weg');
