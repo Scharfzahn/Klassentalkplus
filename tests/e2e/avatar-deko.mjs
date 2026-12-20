@@ -92,7 +92,7 @@ try {
     assert.equal(await blatt.getByLabel('Kategorie').inputValue(), 'Avatar-Deko', 'Kategorie wird vorgeschlagen');
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
     await blatt.getByLabel(/^Datei/).setInputFiles({ name: 'rahmen.jpg', mimeType: 'image/jpeg', buffer: png });
-    await blatt.getByLabel('Name').fill('Eigener Rahmen');
+    await blatt.getByLabel('Name', { exact: true }).fill('Eigener Rahmen');
     await blatt.getByLabel('Preis in Aura').fill('40');
     await blatt.getByRole('button', { name: 'In den Shop stellen' }).click();
     await page.getByText('Eine Deko braucht eine transparente Mitte').waitFor();

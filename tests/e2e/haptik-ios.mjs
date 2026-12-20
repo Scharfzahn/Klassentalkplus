@@ -30,6 +30,7 @@ try {
   const testen = einst.getByRole('button', { name: 'Feedback testen' });
   await testen.waitFor();
   await page.waitForFunction(() => document.querySelector('.btn > .haptik-ueber'));
+  await page.waitForFunction(() => ![...document.querySelectorAll('input.schalter')].some((x) => !x.hasAttribute('switch'))); // das Attribut kommt einen Augenblick nach dem Rendern
 
   const info = await page.evaluate(() => {
     const k = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Feedback testen'));
