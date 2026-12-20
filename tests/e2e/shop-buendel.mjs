@@ -130,7 +130,7 @@ try {
 
     // „Als Mitglied ansehen“: ausgeblendetes Bundle und alle Admin-Knöpfe sind weg, die Kategorie ohne sichtbare Karten auch
     await page.getByRole('button', { name: 'Als Mitglied ansehen' }).click();
-    await page.getByText(/Mitglieder-Ansicht: So sehen alle anderen/).waitFor();
+    await page.getByText(/Ansicht als Mitglied/).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Als Mitglied ansehen' }).getAttribute('aria-pressed'), 'true');
     assert.equal(await page.getByRole('button', { name: 'Hinzufügen' }).count(), 0, '„+“ ist weg');
     assert.equal(await shop.getByRole('tab', { name: 'Länder' }).count(), 0, 'Kategorie, die nur ein ausgeblendetes Bundle enthält, ist weg');
@@ -170,6 +170,55 @@ try {
     assert.equal(await page.getByRole('button', { name: 'Als Mitglied ansehen' }).count(), 0, 'Mitglieder haben den Umschalter nicht');
     ok('Mitglied: ausgeblendete Bundles sind weg');
     await ctx.close();
+  }
+  // 5) Admin: Bundles in einer Kategorie nach vorne/hinten schieben (bestimmt die Reihenfolge bei „Empfohlen“)
+  {
+    const b = daten(EMANUEL);
+    shopDaten(b);
+    const BU2 = 'f0000000-0000-4000-8000-0000000000b2';
+    b.buendel.push({ id: BU2, name: 'Zweierpack', beschreibung: null, kategorie: 'Filme', preis: 40, aktiv: true, sichtbar_bis: null, position: 1, created_at: jetzt() });
+    b.buendelArtikel.push({ buendel_id: BU2, artikel_id: X1 }, { buendel_id: BU2, artikel_id: X2 });
+    const { ctx, page, probleme } = await oeffnen(b, { breit: true });
+    await page.getByRole('button', { name: 'Shop', exact: true }).click();
+    const shop = page.getByRole('dialog', { name: 'Shop' });
+    await shop.getByRole('tab', { name: 'Filme' }).click();
+    const namen = async () => (await shop.getByRole('listitem').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label')))).filter((t) => t.startsWith('Bundle')).map((t) => t.split(',')[0]);
+    assert.deepEqual(await namen(), ['Bundle Starterpaket', 'Bundle Zweierpack'], 'Start: Starterpaket vor Zweierpack');
+    await shop.getByRole('listitem', { name: /^Bundle Zweierpack/ }).click();
+    const blatt = page.locator('.blatt').last();
+    await blatt.getByRole('group', { name: 'Reihenfolge in der Kategorie' }).waitFor();
+    await foto(page, 'buendel-reihenfolge');
+    await blatt.getByRole('button', { name: 'Nach vorne' }).click();
+    await expectNamen(['Bundle Zweierpack', 'Bundle Starterpaket']);
+    assert.equal(b.buendel.find((x) => x.id === BU2).position, 0, 'Zweierpack hat Position 0');
+    assert.equal(b.buendel.find((x) => x.id === BU).position, 1, 'Starterpaket rückt auf 1');
+    ok('Admin: „Nach vorne“ tauscht die Bundles und speichert die Positionen');
+    await blatt.getByRole('button', { name: 'Nach hinten' }).click();
+    await expectNamen(['Bundle Starterpaket', 'Bundle Zweierpack']);
+    assert.equal(b.buendel.find((x) => x.id === BU).position, 0);
+    assert.equal(b.buendel.find((x) => x.id === BU2).position, 1);
+    // am Rand passiert nichts (und es kommt kein Fehler)
+    await blatt.getByRole('button', { name: 'Nach hinten' }).click();
+    await expectNamen(['Bundle Starterpaket', 'Bundle Zweierpack']);
+    ok('Admin: „Nach hinten“ stellt die alte Reihenfolge wieder her; am Ende passiert nichts');
+    // Mitglieder sehen die Knöpfe nicht
+    await page.keyboard.press('Escape');
+    await page.locator('.schleier').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Als Mitglied ansehen' }).click();
+    await shop.getByRole('listitem', { name: /^Bundle Zweierpack/ }).click();
+    const mb = page.locator('.blatt').last();
+    await mb.getByRole('button', { name: /kaufen/ }).waitFor();
+    assert.equal(await mb.getByRole('button', { name: 'Nach vorne' }).count(), 0, 'Mitglieder-Ansicht: keine Verschiebe-Knöpfe');
+    ok('Mitglieder-Ansicht: keine Verschiebe-Knöpfe');
+    assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
+    await ctx.close();
+
+    async function expectNamen(soll) {
+      await page.waitForFunction((s) => {
+        const l = [...document.querySelectorAll('[role="dialog"] [role="listitem"]')].map((x) => x.getAttribute('aria-label')).filter((t) => t?.startsWith('Bundle')).map((t) => t.split(',')[0]);
+        return JSON.stringify(l) === JSON.stringify(s);
+      }, soll, { timeout: 4000 }).catch(async () => { assert.deepEqual(await namen(), soll); });
+    }
   }
   console.log('\nALLE SHOP-BUNDLE-TESTS BESTANDEN');
 } catch (e) {

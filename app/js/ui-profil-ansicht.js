@@ -154,7 +154,7 @@ export function profilOeffnen(id) {
         p.bio ? rendern(p.bio) : el('p', { class: 'verw-hilfe', text: 'Noch keine Bio.' }),
       ]));
     }
-    if (chat.ich()?.role === 'admin' && chat.state.badges.length > 0) inhalt.append(badgeVergabe(p));
+    if (chat.istAdmin() && chat.state.badges.length > 0) inhalt.append(badgeVergabe(p));
     if (!ich && (chat.darfRolleAendern(p) || chat.darfStummschalten(p))) {
       inhalt.append(el('button', {
         class: 'btn btn--voll', type: 'button', text: 'Rolle und Stummschalten …',

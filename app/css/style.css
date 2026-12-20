@@ -1099,6 +1099,8 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 /* In scrollenden Listen hält der Schalter sonst den Finger fest: dort geht der Klick direkt an den Knopf. */
 .treffer > .haptik-ueber, .std-reaktion__knopf > .haptik-ueber { pointer-events: none; }
+/* Lange Listen (Mitgliederliste, Verwaltung mit Aura/Rollen/Kanälen): ebenso, sonst lässt sich dort nicht gescheit scrollen. */
+.mitglied__knopf > .haptik-ueber, .verw-zeile > .haptik-ueber, .verw-zeile__haupt > .haptik-ueber { pointer-events: none; }
 /* Shop: Karten, Banner und Kategorie-Reiter liegen in scrollenden Bereichen. Der Schalter (und Bilder/Videos in den Karten)
    würden den Finger festhalten – scrollen ginge nur am Rand. Darum trifft der Finger direkt den Knopf. */
 .shop2__inhalt button > *, .shop2__reiter button > * { pointer-events: none; }
@@ -1301,3 +1303,12 @@ button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 /* Bundles mit Varianten (Migration 0044): Auswahl je Variantengruppe */
 .shop2__wahl { display: flex; flex-direction: column; gap: 6px; }
 .shop2__wahl-titel { margin: 0; font-weight: 700; }
+
+/* Ansehen als (Admins/Moderation): Hinweisleiste und Schreibrecht pro Kanal */
+.ansicht-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px; background: color-mix(in srgb, var(--akzent) 22%, var(--seite)); font-size: .88rem; }
+.ansicht-banner[hidden] { display: none; }
+.kanal__recht { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: .72rem; color: var(--text-2); white-space: nowrap; }
+.kanal__recht svg { width: 12px; height: 12px; }
+.kanal__recht { flex: none; }
+.kanal__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ansicht-banner > span { flex: 1; min-width: 0; }

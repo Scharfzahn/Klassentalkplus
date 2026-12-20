@@ -149,14 +149,40 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
     onclick: () => { haptik('tipp'); shopOeffnen(); },
   }, [icon('laden')]);
   const zeichneVerwaltungsknopf = () => { verwaltungKnopf.hidden = !chat.istModeration(); };
+  // „Ansehen als“ (Admins: Mitglied oder Moderation, Moderation: Mitglied): nur Anzeige, die Datenbank prüft weiter mit der echten Rolle
+  const ANSICHT_TEXT = { member: 'Mitglied', moderator: 'Moderation' };
+  const augeKnopf = el('button', {
+    class: 'knopf-rund', type: 'button', 'aria-label': 'Ansehen als', title: 'Die App so ansehen, wie andere Rollen sie sehen', hidden: true,
+    onclick: () => {
+      haptik('tipp');
+      if (!chat.echtAdmin()) { chat.setzeAnsichtAls(chat.ansichtAls.rolle ? null : 'member'); return; }
+      aktionsBlatt('Ansehen als', [
+        { text: 'Mitglied', symbol: icon('auge'), tu: () => chat.setzeAnsichtAls('member') },
+        { text: 'Moderation', symbol: icon('schild'), tu: () => chat.setzeAnsichtAls('moderator') },
+        { text: 'Admin (normale Ansicht)', symbol: icon('haken'), tu: () => chat.setzeAnsichtAls(null) },
+      ]);
+    },
+  }, [icon('auge')]);
+  const ansichtBanner = el('div', { class: 'ansicht-banner', role: 'status', hidden: true });
+  const zeichneAuge = () => {
+    const als = chat.ansichtAls.rolle;
+    augeKnopf.hidden = !chat.echtModeration();
+    augeKnopf.setAttribute('aria-pressed', String(!!als));
+    augeKnopf.classList.toggle('knopf-rund--an', !!als);
+    ansichtBanner.hidden = !als || !chat.echtModeration();
+    leeren(ansichtBanner);
+    if (als) ansichtBanner.append(el('span', { text: `Du siehst die App als ${ANSICHT_TEXT[als]} (nur Anzeige).` }), el('button', { class: 'btn', type: 'button', text: 'Zurück', onclick: () => { haptik('tipp'); chat.setzeAnsichtAls(null); } }));
+  };
   const nutzer = nutzerLeiste({ beiOeffnen: beiKonto, beiEinstellungen });
   const seite = el('aside', { class: 'seite' }, [
     el('header', { class: 'leiste' }, [
       el('h1', { class: 'leiste__titel', text: TITEL }),
       shopKnopf,
+      augeKnopf,
       verwaltungKnopf,
     ]),
     bannerEl,
+    ansichtBanner,
     listeEl,
     el('div', { class: 'seite__fuss' }, [schulplanerKnopf(), nutzer.knoten]),
   ]);
@@ -191,6 +217,10 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
           el('span', { class: 'kanal__name', text: k.name }),
           k.topic && el('span', { class: 'kanal__thema', text: k.topic }),
         ]),
+        // Ansehen als: wer darf hier schreiben? (Schloss = die gewählte Rolle darf nur lesen)
+        chat.ansichtAls.rolle && k.kind !== 'voice' && el('span', { class: 'kanal__recht', 'aria-label': chat.darfSchreiben(k) ? 'Schreiben erlaubt' : `Nur lesen, schreiben dürfen ${k.min_write_role === 'admin' ? 'nur Admins' : 'nur Moderation und Admins'}` }, [
+          !chat.darfSchreiben(k) && icon('schloss'), chat.darfSchreiben(k) ? 'schreiben' : 'nur lesen',
+        ].filter(Boolean)),
         // Erwähnungen: roter Kreis mit Zahl; sonst nur ein Punkt für neue Nachrichten
         e > 0 ? el('span', { class: 'plakette', 'aria-label': `${e} ${e === 1 ? 'Erwähnung' : 'Erwähnungen'}, ${n} ungelesen`, text: e > 99 ? '99+' : String(e) })
           : n > 0 && el('span', { class: 'kanal__punkt', role: 'img', 'aria-label': `${n} ungelesen` }),
@@ -866,7 +896,8 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
   // ---- Ereignisse aus der Datenschicht
   const ab = chat.beobachten(robust((art, d) => {
     if (art === 'belohnung') { haptik('erfolg'); toast(`+${d.n} Aura · ${d.text}`, 'ok'); }
-    if (art === 'leute') zeichneVerwaltungsknopf();
+    if (art === 'leute' || art === 'ansicht') { zeichneVerwaltungsknopf(); zeichneAuge(); }
+    if (art === 'ansicht' && ansicht) { zeichneEingabe(); if (ansicht.geladen && !document.activeElement?.closest?.('[data-faden-feld]')) zeichneVerlauf(); }
     if (art === 'leute') punkteAktualisieren(huelle);
     if (art === 'ungelesen' || art === 'leute') zeichneListe();
     if (art === 'kanaele') {
@@ -935,6 +966,7 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
 
   zeichneListe();
   zeichneVerwaltungsknopf();
+  zeichneAuge();
   zeichneVerbindung();
   route();
 

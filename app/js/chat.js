@@ -28,7 +28,8 @@ export const BOT_NAME = 'Klasse8TBot';
 export const state = {
   meId: null,
   leute: new Map(),        // id → Person
-  kanaele: [],             // sortiert
+  kanaele: [],             // sortiert (sichtbar für die gewählte Ansicht)
+  kanaeleAlle: [],         // alles, was die Datenbank liefert
   kategorien: [],          // Kategorien der Kanalliste (Tabelle kategorien, Migration 0023), sortiert
   kategorienDa: false,     // gibt es die Tabelle schon?
   ungelesen: new Map(),    // Kanal-ID → Anzahl
@@ -71,27 +72,51 @@ export const person = (id) => state.leute.get(id) ?? null;
 export const kanalNachName = (name) => state.kanaele.find((k) => k.name === name) ?? null;
 export const kanalNachId = (id) => state.kanaele.find((k) => k.id === id) ?? null;
 
+// ---- „Ansehen als“: Admins/Moderation sehen die App wie eine niedrigere Rolle (nur Anzeige, die Datenbank prüft weiter mit der echten Rolle)
+export const ansichtAls = { rolle: null };
+/** Die Rolle, mit der die App gerade gezeichnet wird: die echte, oder die niedrigere gewählte Ansicht. */
+export function eigeneRolle() {
+  const echt = ich()?.role;
+  const a = ansichtAls.rolle;
+  return a && (RANG[a] ?? 0) < (RANG[echt] ?? 0) ? a : echt;
+}
+/** Ansicht wechseln: 'member', 'moderator' oder null (= echte Rolle). Nur für Rollen, die tiefer liegen. */
+export function setzeAnsichtAls(rolle) {
+  const echt = ich()?.role;
+  ansichtAls.rolle = rolle && (RANG[rolle] ?? 0) < (RANG[echt] ?? 0) ? rolle : null;
+  filtereKanaele();
+  melden('ansicht');
+  melden('kanaele');
+  melden('shop');
+}
+/** Kanäle, die die gewählte Ansicht lesen darf (die Datenbank liefert Admins alle). */
+function filtereKanaele() {
+  const r = RANG[eigeneRolle()] ?? 0;
+  state.kanaele = ansichtAls.rolle ? state.kanaeleAlle.filter((k) => r >= (RANG[k.min_read_role] ?? 0)) : state.kanaeleAlle;
+}
+
 export function stummBis() {
   const t = ich()?.muted_until;
   return t && new Date(t) > new Date() ? new Date(t) : null;
 }
 export function darfSchreiben(kanal) {
   const m = ich();
-  return !!m && !!kanal && RANG[m.role] >= RANG[kanal.min_write_role] && !stummBis();
+  return !!m && !!kanal && RANG[eigeneRolle()] >= RANG[kanal.min_write_role] && !stummBis();
 }
 /** Antworten unter Ankündigungen (Faden): alle, die den Kanal lesen, solange sie nicht stummgeschaltet sind. */
 export function darfFadenAntworten(kanal) {
   const m = ich();
-  return !!m && !!kanal?.is_announcement && RANG[m.role] >= RANG[kanal.min_read_role] && !stummBis();
+  return !!m && !!kanal?.is_announcement && RANG[eigeneRolle()] >= RANG[kanal.min_read_role] && !stummBis();
 }
 export function darfLoeschen(msg) {
   const m = ich();
   if (!m || msg.deleted_at) return false;
   if (msg.author_id === m.id) return true;
-  if (RANG[m.role] < RANG.moderator) return false;
-  if (m.role === 'admin' || !msg.author_id) return true;
+  const rolle = eigeneRolle();
+  if (RANG[rolle] < RANG.moderator) return false;
+  if (rolle === 'admin' || !msg.author_id) return true;
   const a = person(msg.author_id);
-  return !!a && RANG[a.role] < RANG[m.role];
+  return !!a && RANG[a.role] < RANG[rolle];
 }
 /** Gehört diese Person zum Leserkreis des Kanals? (für Lesebestätigungen und Zähler) */
 export const kannLesen = (p, kanal) => !!p && !!kanal && RANG[p.role] >= RANG[kanal.min_read_role];
@@ -99,12 +124,15 @@ export const darfBearbeiten = (msg) => msg.author_id === state.meId && !msg.dele
 
 // ---------------------------------------------------------------- Verwaltung (Rechte prüft die Datenbank)
 export const ROLLEN = ['member', 'moderator', 'admin'];
-export const istModeration = () => RANG[ich()?.role] >= RANG.moderator;
-export const istAdmin = () => ich()?.role === 'admin';
+export const istModeration = () => RANG[eigeneRolle()] >= RANG.moderator;
+export const istAdmin = () => eigeneRolle() === 'admin';
+/** Echte Rolle (unabhängig von „Ansehen als“): nur dafür darf der Auge-Knopf erscheinen. */
+export const echtModeration = () => RANG[ich()?.role] >= RANG.moderator;
+export const echtAdmin = () => ich()?.role === 'admin';
 /** Darf ich diese Person stummschalten? (Moderation: nur niedrigere Rollen; nie mich selbst.) */
 export function darfStummschalten(p) {
   const m = ich();
-  return !!m && !!p && p.id !== m.id && RANG[m.role] >= RANG.moderator && RANG[p.role] < RANG[m.role];
+  return !!m && !!p && p.id !== m.id && RANG[eigeneRolle()] >= RANG.moderator && RANG[p.role] < RANG[eigeneRolle()];
 }
 export const darfRolleAendern = (p) => istAdmin() && !!p && p.id !== state.meId;
 
@@ -387,7 +415,7 @@ export async function ladePins() {
 }
 export const pinsVon = (kanalId) => state.pins.get(kanalId) ?? [];
 export const istAngepinnt = (msgId) => [...state.pins.values()].some((l) => l.some((p) => p.message_id === msgId));
-export const darfAnpinnen = () => RANG[ich()?.role] >= RANG.moderator;
+export const darfAnpinnen = () => RANG[eigeneRolle()] >= RANG.moderator;
 
 /** Moderation/Admin: Nachricht anpinnen (an = true) oder lösen. */
 export async function pinSetzen(msgId, an) {
@@ -459,7 +487,8 @@ export async function bioSetzen(text) {
 export async function ladeKanaele() {
   const { data, error } = await sb.from('channels').select(KANAL).order('position').order('name');
   if (error) throw new Error('Kanäle konnten nicht geladen werden.');
-  state.kanaele = data;
+  state.kanaeleAlle = data;
+  filtereKanaele();
   melden('kanaele');
 }
 
@@ -652,7 +681,7 @@ const STICKER_ARGS = [
 export function botVorschlaege(text) {
   const m = /^\s*\/([a-zäöüß0-9_-]*)(\s[^\n]*)?$/i.exec(text);
   if (!m) return [];
-  const rang = RANG[state.leute.get(state.meId)?.role] ?? 0;
+  const rang = RANG[eigeneRolle()] ?? 0;
   const erlaubt = state.bots.filter((b) => b.enabled && rang >= RANG[b.min_role]);
   const wort = m[1].toLowerCase();
   if (m[2] === undefined) {
@@ -744,13 +773,13 @@ export function erwaehnungenIn(text) {
 /** Erwähnt die Nachricht mich (und stammt nicht von mir)? Gruppen zählen nur, wenn ich dazugehöre und die schreibende Person die Gruppe nutzen darf (@alle: Moderation, @shop: Admins). */
 export const erwaehntMich = (msg) => {
   if (!msg || msg.kind !== 'text' || msg.author_id === state.meId || msg.deleted_at) return false;
-  const rolle = ich()?.role;
+  const rolle = eigeneRolle();
   const autor = RANG[person(msg.author_id)?.role] ?? 0;
   return erwaehnungenIn(msg.body).some((e) => e.person?.id === state.meId
     || (e.gruppe && inGruppe(e.gruppe, rolle) && autor >= (RANG[GRUPPEN.find((g) => g.wort === e.gruppe)?.nur] ?? 0)));
 };
 /** Gehört die Gruppe (aus einer Erwähnung) zu mir – und darf die schreibende Person sie nutzen? Für die Hervorhebung im Text. */
-export const gruppeMeintMich = (wort, autorId) => inGruppe(wort, ich()?.role)
+export const gruppeMeintMich = (wort, autorId) => inGruppe(wort, eigeneRolle())
   && (RANG[person(autorId)?.role] ?? 0) >= (RANG[GRUPPEN.find((g) => g.wort === wort)?.nur] ?? 0);
 /**
  * Vorschläge beim Tippen von „@“ (vor der Schreibmarke): Personen, deren Name so anfängt. Eintrag wie bei botVorschlaege,
@@ -763,7 +792,7 @@ export function erwaehnungVorschlaege(text, caret = text.length) {
   const teil = vor.slice(at + 1);
   if (teil.length > 30 || /[\n@]/.test(teil)) return [];
   const klein = teil.toLowerCase();
-  const meinRang = RANG[ich()?.role] ?? 0;
+  const meinRang = RANG[eigeneRolle()] ?? 0;
   const gruppen = GRUPPEN.filter((g) => g.wort.startsWith(klein) && meinRang >= (g.nur ? RANG[g.nur] : 0))
     .map((g) => ({ titel: g.titel, text: g.text, sende: false, einfuegen: `${vor.slice(0, at)}@${g.titel} ${text.slice(caret)}`, cursor: at + g.titel.length + 2 }));
   const leute = [...state.leute.values()]
@@ -1139,10 +1168,9 @@ export async function eigenesSchildHochladen(datei) {
 }
 
 // ---- Shop (Migration 0030): Admins stellen Namensschilder ein, Mitglieder kaufen mit Aura
-export const shop = { da: false, artikel: [], gekauft: new Set(), kategorien: new Map(), buendel: [], alsMitglied: false };
+export const shop = { da: false, artikel: [], gekauft: new Set(), kategorien: new Map(), buendel: [], };
 /** Admin-Ansicht im Shop? Admins können auf „wie ein Mitglied“ umschalten (nur Anzeige, nur auf diesem Gerät, bis die Seite neu lädt). */
-export const shopAdmin = () => istAdmin() && !shop.alsMitglied;
-export function shopMitgliederAnsicht(an) { shop.alsMitglied = !!an && istAdmin(); melden('shop'); }
+export const shopAdmin = () => istAdmin(); // folgt „Ansehen als“ (ganze App)
 export async function ladeShop() {
   const [a, k, kat, bu, bua] = await Promise.all([
     sb.from('shop_artikel').select('*').order('created_at', { ascending: false }),
@@ -1463,6 +1491,22 @@ export async function shopArtikelVerschieben(id, richtung) {
   await ladeShop();
 }
 
+/** Admin: Bundle innerhalb seiner Kategorie eine Stelle nach vorne (-1) oder hinten (+1); Bundles stehen vor den Artikeln. */
+export async function shopBuendelVerschieben(id, richtung) {
+  const b = shopBuendelVon(id);
+  if (!b) return;
+  const liste = shop.buendel.filter((x) => shopKategorieVon(x) === shopKategorieVon(b));
+  const i = liste.indexOf(b), j = i + richtung;
+  if (j < 0 || j >= liste.length) return;
+  [liste[i], liste[j]] = [liste[j], liste[i]];
+  const geaendert = liste.map((x, position) => ({ x, position })).filter(({ x, position }) => x.position !== position);
+  for (const { x, position } of geaendert) {
+    const { error } = await sb.from('shop_buendel').update({ position }).eq('id', x.id);
+    if (error) throw new Error('Speichern hat nicht geklappt.');
+  }
+  await ladeShop();
+}
+
 /** Admin: Schild aus dem Shop nehmen (wer es trägt, verliert es; Aura gibt es nicht zurück). */
 export async function shopArtikelLoeschen(id) {
   const a = shopArtikel(id);
@@ -1644,7 +1688,8 @@ export function stoppen() {
   ausstehend = null;
   aktiv = null;
   vorschauen.clear();
-  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], kategorien: [], kategorienDa: false, ungelesen: new Map(), erwaehnungen: new Map(), reaktionen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), auraDanke: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
+  ansichtAls.rolle = null;
+  Object.assign(state, { meId: null, leute: new Map(), kanaele: [], kanaeleAlle: [], kategorien: [], kategorienDa: false, ungelesen: new Map(), erwaehnungen: new Map(), reaktionen: new Map(), verlauf: new Map(), index: new Map(), verbunden: true, sticker: [], badges: [], traeger: new Map(), pins: new Map(), aura: new Map(), auraGegeben: new Set(), auraDanke: new Map(), einstellungen: { sticker_pause_s: 0, sticker_upload_members: false } });
   nachgeladen.clear();
   stimmen.clear();
   termine.clear();

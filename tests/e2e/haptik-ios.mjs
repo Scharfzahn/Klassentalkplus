@@ -68,6 +68,18 @@ try {
   // Shop: Karten, Banner und Reiter liegen in scrollenden Bereichen – der Finger darf dort nie am Schalter hängen bleiben
   const A1 = '11111111-1111-4111-8111-111111111111';
 
+  // Lange Listen (Mitglieder, Verwaltung mit Aura/Rollen/Kanälen): Der Schalter lässt den Finger durch, sonst geht das Scrollen nicht
+  await page.evaluate(() => {
+    for (const k of ['mitglied__knopf', 'verw-zeile', 'verw-zeile__haupt', 'btn']) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = `${k} probe`; b.textContent = k; document.body.append(b);
+    }
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.probe > .haptik-ueber').length === 4);
+  const durch = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.probe')].map((b) => [b.textContent, getComputedStyle(b.querySelector(':scope > .haptik-ueber')).pointerEvents])));
+  assert.deepEqual(durch, { mitglied__knopf: 'none', 'verw-zeile': 'none', 'verw-zeile__haupt': 'none', btn: 'auto' }, 'Listenzeilen lassen den Finger durch, normale Knöpfe nicht');
+  await page.evaluate(() => document.querySelectorAll('.probe').forEach((b) => b.remove()));
+  ok('Haptik iOS: Zeilen in langen Listen (Mitglieder, Verwaltung) haben keinen fangenden Schalter, normale Knöpfe schon');
+
   assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
   await ctx.close();
 

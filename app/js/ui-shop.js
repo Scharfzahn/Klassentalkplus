@@ -76,15 +76,15 @@ export function shopOeffnen() {
   sortWahl.addEventListener('change', () => { haptik('tipp'); sorte = sortWahl.value; zeichne(); });
   const inhalt = el('main', { class: 'shop2__inhalt' });
   // Admins: „so sehen andere den Shop“ (blendet alle Admin-Knöpfe und ausgeblendete Artikel/Bundles aus; nur Anzeige)
-  const mitgliedKnopf = chat.istAdmin() ? el('button', {
+  const mitgliedKnopf = chat.echtAdmin() ? el('button', {
     class: 'knopf-rund', type: 'button', 'aria-label': 'Als Mitglied ansehen', title: 'Shop so ansehen, wie ihn Mitglieder sehen',
-    onclick: () => { haptik('tipp'); chat.shopMitgliederAnsicht(!chat.shop.alsMitglied); toast(chat.shop.alsMitglied ? 'Du siehst den Shop jetzt wie ein Mitglied.' : 'Admin-Ansicht.', 'ok'); },
+    onclick: () => { haptik('tipp'); chat.setzeAnsichtAls(chat.ansichtAls.rolle ? null : 'member'); toast(chat.ansichtAls.rolle ? 'Du siehst jetzt die ganze App wie ein Mitglied.' : 'Admin-Ansicht.', 'ok'); },
   }, [icon('auge')]) : null;
-  const plusKnopf = chat.istAdmin() ? el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Hinzufügen', title: 'Neuer Artikel oder neues Bundle', onclick: () => aktionsBlatt('Hinzufügen', [
+  const plusKnopf = chat.echtAdmin() ? el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Hinzufügen', title: 'Neuer Artikel oder neues Bundle', onclick: () => aktionsBlatt('Hinzufügen', [
     { text: 'Neuer Artikel', symbol: icon('plus'), tu: neuesSchild },
     { text: 'Neues Bundle', symbol: icon('laden'), tu: () => buendelBearbeiten(null) },
   ]) }, [icon('plus')]) : null;
-  const mitgliedHinweis = el('p', { class: 'shop2__als-mitglied', role: 'status', text: 'Mitglieder-Ansicht: So sehen alle anderen den Shop. Mit dem Auge oben kommst du zurück.' });
+  const mitgliedHinweis = el('p', { class: 'shop2__als-mitglied', role: 'status', text: 'Ansicht als Mitglied (gilt für die ganze App): So sehen es alle anderen. Mit dem Auge oben kommst du zurück.' });
   mitgliedHinweis.hidden = true;
 
   const tu = async (fn, ok) => {
@@ -327,6 +327,10 @@ export function shopOeffnen() {
         ].filter(Boolean)))),
         el('p', { class: 'shop2__preis' }, preisZeile),
         knopf,
+        chat.shopAdmin() ? el('div', { class: 'shop2__reihenfolge', role: 'group', 'aria-label': 'Reihenfolge in der Kategorie' }, [
+          el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopBuendelVerschieben(b.id, -1)) }, [icon('zurueck'), 'Nach vorne']),
+          el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopBuendelVerschieben(b.id, 1)) }, ['Nach hinten', icon('weiter')]),
+        ]) : null,
         chat.shopAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { zu?.(); buendelBearbeiten(b); } }, [icon('bearbeiten'), 'Bundle bearbeiten']) : null,
         chat.shopAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: async () => { if (await tu(() => chat.shopBuendelAusblenden(b.id, !aus), aus ? 'Eingeblendet.' : 'Ausgeblendet.')) zu?.(); } }, [aus ? 'Wieder einblenden' : 'Ausblenden']) : null,
         chat.shopAdmin() ? el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', onclick: () => {
@@ -383,11 +387,11 @@ export function shopOeffnen() {
   function zeichne() {
     auraChip.replaceChildren(icon('funke'), String(chat.auraVon(chat.state.meId)));
     if (mitgliedKnopf) {
-      mitgliedKnopf.setAttribute('aria-pressed', String(chat.shop.alsMitglied));
-      mitgliedKnopf.classList.toggle('knopf-rund--an', chat.shop.alsMitglied);
-      plusKnopf.hidden = chat.shop.alsMitglied;
+      mitgliedKnopf.setAttribute('aria-pressed', String(!!chat.ansichtAls.rolle));
+      mitgliedKnopf.classList.toggle('knopf-rund--an', !!chat.ansichtAls.rolle);
+      plusKnopf.hidden = !chat.istAdmin();
     }
-    mitgliedHinweis.hidden = !chat.shop.alsMitglied;
+    mitgliedHinweis.hidden = !chat.ansichtAls.rolle;
     const alle = chat.shopImShop(); // Mitglieder: ohne ausgeblendete; Admins: alle
     const kats = chat.shopKategorien();
     const meine = chat.shopMeine(); // Besitz bleibt immer sichtbar
@@ -510,11 +514,10 @@ export function shopOeffnen() {
   ]);
 
   const esc = (e) => { if (e.key === 'Escape' && !document.querySelector('.schleier:not(.schleier--zu)')) schliessen(); };
-  const abo = chat.beobachten((art) => { if (art === 'shop' || art === 'aura' || art === 'leute') zeichne(); });
+  const abo = chat.beobachten((art) => { if (art === 'shop' || art === 'aura' || art === 'leute' || art === 'ansicht') zeichne(); });
   function schliessen() {
     if (!offen) return;
     offen = null;
-    if (chat.shop.alsMitglied) { chat.shop.alsMitglied = false; } // Mitglieder-Ansicht gilt nur, solange der Shop offen ist
     abo();
     document.removeEventListener('keydown', esc);
     removeEventListener('hashchange', schliessen);

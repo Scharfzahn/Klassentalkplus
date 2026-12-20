@@ -494,7 +494,7 @@ export async function installieren(ctx, sbHost, b) {
         return route.fulfill({ status: 204, headers: cors });
       }
     }
-    if (u.pathname === '/rest/v1/channels' && req.method() === 'GET') return antwort(filtern(b.kanaele, u.searchParams).map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/channels' && req.method() === 'GET') return antwort(filtern(b.kanaele, u.searchParams).filter((k) => RANG[b.ich.role] >= RANG[k.min_read_role ?? 'member']).map((z) => spalten(z, auswahl))); // RLS: nur lesbare Kanäle
     if (u.pathname === '/rest/v1/channels' && req.method() !== 'GET') {
       const rang = { member: 1, moderator: 2, admin: 3 };
       if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'new row violates row-level security policy for table "channels"' });
