@@ -268,6 +268,6 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 
 ### Migration 0045 – Tägliche Aura nach Serie gestaffelt
 * `aura_taeglich()` zählt die Tage am Stück bis gestern (Tag nach deutscher Zeit, höchstens 400) und zahlt nach dem heutigen Serientag: Woche 1 (Tag 1–6) **1**, Woche 2 (Tag 8–13) **2**, Woche 3 (Tag 15–20) **3**, ab Woche 4 (Tag 22+) **4** Aura am Tag. Jeder **7. Tag der Serie** (7, 14, 21, 28 …) zahlt zusammen **7** Aura (1 als `taeglich`, 6 als `serie`). Eine Lücke von einem Tag setzt die Serie auf 1 zurück. Frühere Auszahlungen bleiben unverändert (vorher: ab dem 7. Tag jeden Tag +5).
-* Beispiel nur mit täglichem Öffnen: Tag 7 → 7 Aura insgesamt 13, Tag 14 → 32, Tag 21 → 60, Tag 28 → 94.
+* Beispiel nur mit täglichem Öffnen: Summe nach Tag 7 = 13, Tag 14 = 32, Tag 21 = 57, Tag 28 = 88 (danach 4 pro Tag, jeder 7. Tag 7).
 
 **Edge Function `push`, Aktion `schulplaner`** (ohne neue Migration): schlägt `profiles.sp_id` der aufrufenden Person nach und schickt dem Schulplaner eine unterschriebene Anfrage (`erinnerungsAusweis` in `_shared/ausweis.ts`: `typ` erinnerung, 60 s, Einmal-Kennung, HMAC mit `SCHULPLANER_KEY`) an `POST <Schulplaner>/api/partner/klassentalk/erinnerung`. Der Schulplaner schickt die Mitteilung selbst (Tipp öffnet die Schulplaner-App) und antwortet mit `{ geraete, geschickt }`; KlassenTalk+ sendet dabei nichts. Gleiches Tempolimit (5 pro Minute) wie `test`. `ausweisPruefen` lehnt Ausweise mit `typ` ab. Client: `ui-schulplaner.js` (Knopf unter der Kanalliste, Schalter in der Einführung).
