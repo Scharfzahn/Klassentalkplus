@@ -1312,3 +1312,8 @@ button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 .kanal__recht { flex: none; }
 .kanal__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ansicht-banner > span { flex: 1; min-width: 0; }
+
+/* PC (Maus): schmale, dezente Rollbalken statt der breiten Standardleisten; auf dem Handy ändert sich nichts */
+@media (hover: hover) and (pointer: fine) {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text-2) 45%, transparent) transparent; }
+}

@@ -1,0 +1,78 @@
+// Komfort für den PC (Maus und Tastatur) und die Desktop-App. Auf dem Handy passiert hier nichts.
+//   • Alt+↑ / Alt+↓            vorheriger / nächster Kanal
+//   • Alt+Umschalt+↑ / ↓       vorheriger / nächster Kanal mit Ungelesenem
+//   • einfach lostippen        landet im Nachrichtenfeld (wie bei Discord), wenn nichts anderes den Fokus hat
+//   • Desktop-App: Zahl der ungelesenen Nachrichten als Symbol auf dem Taskleisten-Symbol (window.klassentalkDesktop.setzeUngelesen)
+// Rechtsklick auf eine Nachricht (Aktionen) steht in ui-chat.js.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import * as chat from './chat.js';
+
+const pcModus = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+const feldSichtbar = (f) => !!f && f.offsetParent !== null && !f.disabled;
+
+function kanalSpringen(richtung, nurUngelesen) {
+  const links = [...document.querySelectorAll('a.kanal')];
+  if (!links.length) return false;
+  // Der aktuelle Kanal steht in der Adresse (die Liste wird nach dem Wechsel erst kurz danach neu gezeichnet)
+  const jetzt = links.findIndex((a) => a.getAttribute('href') === location.hash);
+  for (let i = 1; i <= links.length; i++) {
+    const a = links[(((jetzt < 0 ? (richtung > 0 ? -1 : 0) : jetzt) + richtung * i) % links.length + links.length) % links.length];
+    if (a === links[jetzt]) break;
+    if (nurUngelesen && !a.classList.contains('kanal--neu')) continue;
+    a.click();
+    a.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  return false;
+}
+
+function tastenStarten() {
+  document.addEventListener('keydown', (e) => {
+    if (!pcModus() || e.isComposing || document.querySelector('[role="dialog"]')) return;
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      if (kanalSpringen(e.key === 'ArrowDown' ? 1 : -1, e.shiftKey)) e.preventDefault();
+      return;
+    }
+    // Lostippen: nur einzelne Zeichen ohne Strg/Alt/Meta, und nur wenn gerade kein Eingabefeld oder Knopf den Fokus hat
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    const ziel = document.activeElement;
+    if (ziel && ziel !== document.body && ziel.matches('input, textarea, select, button, a, [contenteditable], [role="button"], [role="slider"], [tabindex]')) return;
+    const feld = document.querySelector('textarea.eingabe__feld');
+    if (feldSichtbar(feld)) feld.focus({ preventScroll: true }); // das Zeichen landet danach im Feld
+  });
+}
+
+// ---- Taskleisten-Symbol der Desktop-App
+function zaehlerSymbol(n) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const x = c.getContext('2d');
+  x.fillStyle = '#e5384f';
+  x.beginPath(); x.arc(16, 16, 15, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const t = n > 99 ? '99+' : String(n);
+  x.font = `700 ${t.length > 2 ? 15 : t.length > 1 ? 19 : 22}px system-ui, sans-serif`;
+  x.fillText(t, 16, 17);
+  return c.toDataURL('image/png');
+}
+function zaehlerStarten() {
+  const brueke = window.klassentalkDesktop;
+  if (typeof brueke?.setzeUngelesen !== 'function') return;
+  let zuletzt = '';
+  const abgleichen = () => {
+    const summe = (m) => [...m.values()].reduce((a, b) => a + b, 0);
+    const n = summe(chat.state.ungelesen);
+    const erw = summe(chat.state.erwaehnungen);
+    const schluessel = `${n}/${erw}`;
+    if (schluessel === zuletzt) return;
+    zuletzt = schluessel;
+    try { brueke.setzeUngelesen(n, erw, n ? zaehlerSymbol(n) : null); } catch (e) { console.error('Desktop-Symbol:', e); }
+  };
+  chat.beobachten((art) => { if (art === 'ungelesen') abgleichen(); });
+  abgleichen();
+}
+
+export function pcStarten() {
+  tastenStarten();
+  zaehlerStarten();
+}

@@ -10,6 +10,8 @@ und sag nach jedem Schritt kurz: was fertig ist und was Noah selbst tun muss. No
    * `schritt-9-uebergabe.md` – Stand und Auftrag zu Schritt 9 (9a, 9b, 9c, 9e fertig; 9d Push: Code + Tests fertig, Migration `0037` und Edge Function `push` noch nicht live) samt aktueller Dauer-Erlaubnisse von Noah.
    * `schritt-10-sprachchat.md` – Sprachchat (Live-Sprachkanäle mit WebRTC). Umgesetzt (Code + Tests), Migration `0020` noch nicht live eingespielt. Nächste freie Migration: `0021` (Stand beim Schreiben; mit `ls supabase/migrations` prüfen).
 
+   * `desktop/README.md` – Windows-Desktop-App (Electron, NSIS-Installer, Spiel-Erkennung → Status „Zocken“). Installer baut der Workflow „Desktop-Installer“ auf Windows; Tests: `cd desktop && npm test`, `xvfb-run -a node desktop/test/e2e.mjs`.
+
 ## Harte Regeln
 * Keine PRs, kein Force-Push. **Nichts an der Live-Supabase** (Migrationen, Edge Functions, Secrets) ohne vorherige Rückfrage mit konkretem „Ja“.
 * Arbeitsbranch `claude/sharp-pascal-df67hx`, Haupt-Branch `claude/practical-davinci-y48eqc` (nur Fast-Forward). Auf den Haupt-Branch nur nach Noahs Ansage,

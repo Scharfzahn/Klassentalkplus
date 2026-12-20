@@ -23,7 +23,7 @@ import { reaktionsLeiste, reaktionsMenue, tippen } from './ui-reaktionen.js';
 import { shopOeffnen } from './ui-shop.js';
 import { schulplanerKnopf } from './ui-schulplaner.js';
 import { tagPille } from './tag.js';
-import { angepinntBlatt, halten, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
+import { angepinntBlatt, halten, klickIstTouch, suchBlatt, vorschauKarte, weiterleitenBlatt } from './ui-werkzeuge.js';
 import { sprachOberflaeche } from './ui-sprachraum.js';
 import { append, el, farbeFuer, haptik, leeren, reduziert, toast } from './util.js';
 
@@ -574,6 +574,12 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
     }, inhalt.filter(Boolean));
     if (aktionen) {
       halten(blase, () => oeffneAktionen(msg, blase));
+      // PC: Rechtsklick öffnet die Aktionen (Kopieren, Antworten, Löschen …); mit markiertem Text oder auf Links/Knöpfen bleibt das Browser-Menü
+      blase.addEventListener('contextmenu', (e) => {
+        if (klickIstTouch(e) || e.target.closest('a, button, input, textarea, video, .faden, .umfrage, .reaktionen') || String(getSelection()).trim()) return;
+        e.preventDefault();
+        oeffneAktionen(msg, blase);
+      });
       // Maus: Klick öffnet das Menü · Doppeltippen/Doppelklick: Standardreaktion (ui-reaktionen.js)
       tippen(blase, msg, { oeffnen: () => oeffneAktionen(msg, blase), darfReagieren: () => kannReagieren(msg), ignorieren: '.faden, .umfrage, .reaktionen' });
     }

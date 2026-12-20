@@ -18,6 +18,7 @@ import { tagAbschnitt } from './tag.js';
 import { bioEditor } from './ui-profil-ansicht.js';
 import { statusAbschnitt } from './ui-status.js';
 import { desktopAnbinden } from './aktivitaet.js';
+import { pcStarten } from './pc.js';
 import { icon } from './icons.js';
 import { blatt } from './ui.js';
 import { themeAnwenden } from './theme.js';
@@ -153,7 +154,8 @@ async function start() {
   haptikFlaechenStarten();
   themeAnwenden();
   updatesAktivieren();
-  desktopAnbinden(); // Spiel-Anzeige: hört auf die (spätere) Desktop-App
+  desktopAnbinden(); // Spiel-Anzeige: hört auf die Desktop-App (desktop/)
+  pcStarten(); // Tastenkürzel am PC, Ungelesen-Symbol der Desktop-App
 
   const rueck = rueckkehrLesen();
   if (rueck?.abgebrochen) loginAnsicht('', 'Anmeldung abgebrochen.');

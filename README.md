@@ -27,6 +27,7 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
 | 10. Sprachkanäle (Live-Sprachchat wie bei Discord): Admin legt einen Sprachkanal an (Schalter „Sprachkanal“), Beitreten per Klick, WebRTC direkt zwischen den Geräten (bis 8 Personen, nichts wird aufgenommen), Teilnehmer unter dem Kanal, Sprechring, Stumm/Taub, Lautstärke je Person, Leiste „Verbunden“ in jeder Ansicht, Moderation (stummschalten, aus dem Raum entfernen), **Bildschirm teilen** (nur Desktop-Browser, eine Person gleichzeitig, Vollbild-Ansicht), Lebenszeichen gegen „Geister“ in der Teilnehmerliste | ⏳ Code + Tests fertig (Migration `0020`, **noch nicht live eingespielt**); echte Tests übers Internet/Handy stehen aus. Nur STUN (kein TURN) – in Schulnetz/Mobilfunk kann die Verbindung scheitern |
 | 12. Tags kosten Aura (einmal freischalten, 20 Aura, auch für Admins); gratis nur der feste **Admin-Tag „ADMN“** (rot, Schild, nur Admins); „MOD“ für Moderation. **Avatar-Deko** (Rahmen/Effekt ums Profilbild wie bei Discord): im Shop kaufen (fünf eingebaute, Admins laden eigene Bilder hoch), unter „Mein Konto“ tragen | ✅ Live (Migrationen `0038`, `0039` eingespielt) |
 | 13. **Admin-Reset zum Testen** (eigene Shop-Käufe und den eigenen Tag zurückgeben, Aura kommt zurück), **Shop-Varianten** (gleicher Artikel in mehreren Farben = eine Karte mit Farbpunkten), **Shop-Bundles** (mehrere Artikel zum Vorteilspreis, bei Teilbesitz anteilig günstiger; Admins legen sie über „+“ → „Neues Bundle“ an) | ✅ Live (Migrationen `0040`, `0041`, `0042` eingespielt); Bundle-Kategorie (`0043`) und „Als Mitglied ansehen“ ebenfalls live; Bundles mit Varianten (Auswahl oder alle, Migration `0044`) ebenfalls live; **tägliche Aura nach Serie gestaffelt** (1/2/3/4 pro Tag je Woche, jeder 7. Tag 7 Aura, Migration `0045`) ebenfalls live. **Ansehen als** (Auge, ohne Migration): Admins sehen die ganze App wie Moderation oder Mitglied, Moderation wie ein Mitglied (Kanäle nach Leserecht, Schloss „nur lesen“, Eingabe gesperrt, Verwaltung weg; nur Anzeige, die Datenbank prüft weiter mit der echten Rolle). **Bundles** lassen sich in ihrer Kategorie nach vorne/hinten schieben (Reihenfolge bei „Empfohlen“). iPhone: In langen Listen (Mitglieder, Verwaltung) liegt kein Haptik-Schalter über den Zeilen, damit das Scrollen klappt; Android: jeder Knopf gibt ein kurzes Tipp-Feedback, außer Zeilen in diesen Listen |
+| 14. **Desktop-App für Windows** (`desktop/`, Electron): Installer (nur für mich ohne Admin oder alle Benutzer, Zielordner wählbar, eigene Bilder), **Spiel-Erkennung → Status „Zocken“ automatisch** (nur bei „Online (automatisch)“ und „Spiel anzeigen“; nichts gespeichert), Infobereich, Autostart, Ungelesen-Zähler in der Taskleiste, Bildschirm teilen. PC-Komfort in der Web-App: `Alt+↑/↓` Kanalwechsel, Lostippen, Rechtsklick auf Nachrichten, schmale Rollbalken | ⏳ Code + Tests fertig ([desktop/README.md](desktop/README.md)); der Installer entsteht per GitHub-Workflow „Desktop-Installer“ (auf Windows noch nicht ausprobiert, nicht signiert) |
 
 ## Bedienung
 
@@ -45,7 +46,7 @@ Sticker, Bots und Push. Anmeldung über den eigenen Schulplaner.
   erst nach einer Vorschau gespeichert (Bucket `avatars`) und das alte gelöscht.
 * **Ankündigungen:** Mitglieder antworten unter einer Nachricht in einem Faden („Antworten“ aufklappen, oder die
   Nachricht nach rechts wischen). Der Hauptverlauf bleibt Admins vorbehalten.
-* **Spiel-Anzeige (Vorbereitung für die Desktop-App):** Die App hört auf `window.klassentalkDesktop.beiSpielWechsel(fn)`
+* **Spiel-Anzeige (Desktop-App `desktop/` liefert sie; wer „Online (automatisch)“ hat, steht beim Spielen automatisch auf „Zocken“):** Die App hört auf `window.klassentalkDesktop.beiSpielWechsel(fn)`
   und auf das Ereignis `klassentalk:spiel`. Zum Ausprobieren in der Konsole:
   `window.dispatchEvent(new CustomEvent('klassentalk:spiel', { detail: { name: 'Minecraft' } }))`
   (`detail: null` beendet es). Das Spiel reist nur über Realtime Presence und wird nie gespeichert; wer es nicht zeigen
@@ -77,6 +78,9 @@ node tests/e2e/lesen.mjs                                # Lesebestätigungen
 node tests/e2e/theme.mjs                                # Schulplaner-Knopf, Modus und Farb-Theme, Zocken-Punkt
 node tests/e2e/profil.mjs                               # Profilbild, Spiel-Anzeige, Menü-Griff, Antworten in Ankündigungen
 node tests/e2e/sprache.mjs                              # Sprachnachrichten (Chromium mit Fake-Mikrofon)
+node tests/e2e/zocken.mjs                               # automatischer Status „Zocken“
+node tests/e2e/pc.mjs                                   # Alt+Pfeil, Lostippen, Rechtsklick, Zähler für die Desktop-App
+cd desktop && npm test                                  # Spiel-Erkennung der Desktop-App (xvfb-run -a node test/e2e.mjs: echtes Electron)
 node tests/e2e/push.mjs                                 # Push: Einstellungen → Mitteilungen (PushManager und Notification gestubbt)
 node tests/e2e/sprachraum.mjs                           # Sprachkanäle: echte WebRTC-Verbindung zwischen mehreren Browsern, Moderation, Bildschirm teilen, Geister, kein „null/false“ als Text
 node tests/e2e/shop-buendel.mjs                           # Shop-Bundles: kaufen, anlegen, ausblenden, Reihenfolge verschieben
