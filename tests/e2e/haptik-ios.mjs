@@ -61,8 +61,40 @@ try {
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.btn > .haptik-ueber')).display), 'block');
   ok('Haptik iOS: Aus-Schalter blendet die Überlagerung aus, An bringt sie zurück');
 
+  await page.keyboard.press('Escape');
+  await page.locator('.schleier').waitFor({ state: 'detached' });
+
+  // Shop: Karten, Banner und Reiter liegen in scrollenden Bereichen – der Finger darf dort nie am Schalter hängen bleiben
+  const A1 = '11111111-1111-4111-8111-111111111111';
+
   assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
   await ctx.close();
+
+  {
+    const d = daten();
+    d.shop.push({ id: A1, name: 'Meer', beschreibung: null, preis: 20, kategorie: 'Filme', pfad: `shop/${A1}.png`, aktiv: true, created_at: new Date().toISOString() });
+    const { ctx: c2, page: p2 } = await oeffnen(d, {
+      vorStart: ({ page: pp }) => pp.addInitScript((ua) => {
+        Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => ua });
+        Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined, configurable: true });
+      }, IPHONE),
+    });
+    await p2.getByRole('button', { name: 'Shop', exact: true }).click();
+    const shop = p2.getByRole('dialog', { name: 'Shop' });
+    const karte = shop.getByRole('listitem', { name: /^Meer/ }).first();
+    await karte.waitFor();
+    await p2.waitForTimeout(500);
+    const treffer = await p2.evaluate(() => {
+      const mitte = (e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); };
+      const k = document.querySelector('.shop2-karte'), t = document.querySelector('.shop2__tab'), ban = document.querySelector('.shop2-banner');
+      return { karte: mitte(k) === k, tab: mitte(t) === t, banner: mitte(ban) === ban, schalterDa: !!k.querySelector(':scope > .haptik-ueber') };
+    });
+    assert.deepEqual(treffer, { karte: true, tab: true, banner: true, schalterDa: true }, 'Finger trifft im Shop den Knopf, nicht den Haptik-Schalter');
+    await karte.click();
+    await p2.getByRole('button', { name: 'Für 20 Aura kaufen' }).waitFor();
+    ok('Haptik iOS: im Shop trifft der Finger Karten, Banner und Reiter direkt (Scrollen geht überall), Antippen öffnet trotzdem');
+    await c2.close();
+  }
   console.log('\nALLE HAPTIK-IOS-TESTS BESTANDEN');
 } catch (e) {
   fehler++; console.error('FEHLER:', e);
