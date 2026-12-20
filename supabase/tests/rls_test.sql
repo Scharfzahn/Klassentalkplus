@@ -1126,6 +1126,47 @@ begin
   perform t.root();
 end $$;
 
+\echo == Avatar-Deko (Migration 0039)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+  gold uuid; neon uuid; s uuid := '53000000-0000-4000-8000-000000000001'; d uuid := '53000000-0000-4000-8000-000000000002';
+begin
+  select id into gold from public.shop_artikel where pfad = 'deko:gold';
+  select id into neon from public.shop_artikel where pfad = 'deko:neon';
+  perform t.eq('Fünf eingebaute Dekos im Shop', (select count(*) from public.shop_artikel where art = 'deko' and kategorie = 'Avatar-Deko'), 5::bigint);
+  perform t.eq('Bestehende Artikel sind Schilder', (select count(*) from public.shop_artikel where art = 'schild' and id = s), 0::bigint);
+  perform t.login(C);
+  perform t.fails('Deko tragen ohne Kauf', format('update public.profiles set avatar_deko_artikel = %L where id = %L', gold, C), 'nicht gekauft');
+  perform t.fails('Ohne Aura keine Deko kaufen', format('select public.shop_kaufen(%L)', gold), '15 Aura');
+  perform t.login(A);
+  perform public.aura_setzen(C, 15);
+  perform t.login(C);
+  perform t.eq('Deko kaufen: Aura 0', public.shop_kaufen(gold), 0);
+  update public.profiles set avatar_deko_artikel = gold where id = C;
+  perform t.eq('Gekaufte Deko tragen', (select avatar_deko_artikel from public.profiles where id = C), gold);
+  perform t.fails('Eine Deko ist kein Namensschild', format('update public.profiles set namensschild_artikel = %L where id = %L', gold, C), 'Schild');
+  perform t.fails('Andere Deko nicht ohne Kauf', format('update public.profiles set avatar_deko_artikel = %L where id = %L', neon, C), 'nicht gekauft');
+  update public.profiles set avatar_deko_artikel = null where id = C;
+  perform t.eq('Deko ablegen geht immer', (select avatar_deko_artikel from public.profiles where id = C), null::uuid);
+  perform t.fails('Mitglied stellt nichts in den Shop', format('insert into public.shop_artikel (name, preis, pfad, art) values (''X'', 1, ''deko:xx'', ''deko'')'), 'row-level security');
+  -- Admin: Deko gratis, Pfad-Regeln
+  perform t.login(A);
+  perform public.aura_setzen(A, 0);
+  perform t.eq('Admin holt Deko gratis', public.shop_kaufen(neon), 0);
+  update public.profiles set avatar_deko_artikel = neon where id = A;
+  perform t.eq('Admin trägt sie', (select avatar_deko_artikel from public.profiles where id = A), neon);
+  perform t.fails('Deko als JPEG (keine Transparenz)', format('insert into public.shop_artikel (id, name, preis, pfad, art) values (%L, ''J'', 1, ''shop/53000000-0000-4000-8000-000000000001.jpg'', ''deko'')', s), 'shop_artikel_pfad_check');
+  perform t.fails('Schild mit eingebautem Schlüssel', 'insert into public.shop_artikel (name, preis, pfad) values (''S'', 1, ''deko:gold'')', 'shop_artikel_pfad_check');
+  insert into public.shop_artikel (id, name, preis, pfad, art, kategorie) values (d, 'Eigener Rahmen', 40, 'shop/53000000-0000-4000-8000-000000000002.webp', 'deko', 'Avatar-Deko');
+  perform t.eq('Admin legt eigene Deko (WebP) an', (select art from public.shop_artikel where id = d), 'deko');
+  perform t.fails('Unbekannte Art', 'insert into public.shop_artikel (name, preis, pfad, art) values (''U'', 1, ''deko:uu'', ''rahmen'')', 'shop_artikel_art_check');
+  delete from public.shop_artikel where id = neon; -- getragene Deko verschwindet aus dem Shop → Profil bleibt heil
+  perform t.eq('Deko gelöscht: Profil trägt nichts mehr', (select avatar_deko_artikel from public.profiles where id = A), null::uuid);
+  perform public.aura_setzen(C, 0);
+  perform t.root();
+end $$;
+
 \echo == Aura-Belohnungen (Migration 0033)
 do $$
 declare
