@@ -328,7 +328,7 @@ do $$
 declare rc int;
 begin
   perform t.login('a0000000-0000-0000-0000-000000000003');
-  perform t.eq('Befehle sichtbar', (select count(*) from public.bots), 6::bigint);
+  perform t.eq('Befehle sichtbar', (select count(*) from public.bots), 7::bigint);
   update public.bots set enabled = false;
   get diagnostics rc = row_count;
   perform t.eq('Mitglied darf Bots nicht ändern (0 Zeilen)', rc, 0);
@@ -1647,6 +1647,73 @@ begin
   insert into public.messages (channel_id, body) values (t.ch_all(), 'ohne pg_net') returning id into mid;
   perform t.root();
   perform t.eq('Auch ohne pg_net wird die Nachricht gespeichert', (select count(*) from public.messages where id = mid), 1::bigint);
+end $$;
+
+\echo === /clear: kanal_leeren ===
+insert into public.channels (name) values ('leeren-test');
+select id as ch_leer from public.channels where name = 'leeren-test' \gset
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-0000000000a1'; M uuid := 'a0000000-0000-0000-0000-0000000000a2';
+  B uuid := 'a0000000-0000-0000-0000-0000000000a3'; C uuid := 'a0000000-0000-0000-0000-0000000000a4';
+  k uuid := (select id from public.channels where name = 'leeren-test');
+  anderer uuid := t.ch_hw();
+  r jsonb; gifts integer;
+begin
+  insert into auth.users (id, email) values (A, 'la@x'), (M, 'lm@x'), (B, 'lb@x'), (C, 'lc@x');
+  insert into public.profiles (id, sp_id, display_name, role) values
+    (A, 'spla', 'LAdmin', 'admin'), (M, 'splm', 'LMod', 'moderator'), (B, 'splb', 'LBerta', 'member'), (C, 'splc', 'LCarlo', 'member');
+  -- 8 Nachrichten, älteste zuerst: B, C, A(Admin), B, M(Mod), C, B, B mit Datei
+  insert into public.messages (channel_id, author_id, body, created_at) values
+    (k, B, 'm1', now() - interval '8 minutes'), (k, C, 'm2', now() - interval '7 minutes'), (k, A, 'm3 admin', now() - interval '6 minutes'),
+    (k, B, 'm4', now() - interval '5 minutes'), (k, M, 'm5 mod', now() - interval '4 minutes'), (k, C, 'm6', now() - interval '3 minutes'),
+    (k, B, 'm7', now() - interval '2 minutes');
+  insert into public.messages (channel_id, author_id, kind, attachment_path, attachment_name, attachment_mime, attachment_size, created_at)
+    values (k, B, 'file', B::text || '/' || k::text || '/datei.pdf', 'datei.pdf', 'application/pdf', 10, now() - interval '1 minute');
+  insert into public.messages (channel_id, author_id, body) values (anderer, B, 'bleibt im anderen Kanal');
+  -- Aura an einer dieser Nachrichten: bleibt erhalten, weil nur weich gelöscht wird
+  insert into public.aura_gifts (giver_id, receiver_id, message_id) select C, B, id from public.messages where channel_id = k and body = 'm1';
+  select count(*) into gifts from public.aura_gifts;
+
+  perform t.login(B);
+  perform t.fails('Mitglied darf nicht leeren', format('select public.kanal_leeren(%L)', k), 'Nur Moderation');
+  perform t.anon();
+  perform t.fails('anon darf nicht leeren', format('select public.kanal_leeren(%L)', k), 'permission denied');
+  perform t.login(M);
+  perform t.fails('Anzahl 0 ist ungültig', format('select public.kanal_leeren(%L, 0)', k), 'mindestens 1');
+  perform t.fails('Moderation ohne Leserecht (mods-Kanal ok, aber fremder Kanal-UUID)', format('select public.kanal_leeren(%L)', gen_random_uuid()), 'Kein Zugriff');
+
+  -- Moderation, letzte 3: m7, Datei, m6 sind alle von Mitgliedern → 3 gelöscht, Pfad zurück
+  select public.kanal_leeren(k, 3) into r;
+  perform t.eq('Moderation: letzte 3 gelöscht', (r->>'geloescht')::int, 3);
+  perform t.eq('Moderation: nichts übersprungen', (r->>'uebersprungen')::int, 0);
+  perform t.eq('IDs der gelöschten Nachrichten kommen zurück', jsonb_array_length(r->'ids'), 3);
+  perform t.eq('Dateipfad kommt zurück', r->'dateien', to_jsonb(array[B::text || '/' || k::text || '/datei.pdf']));
+  perform t.root();
+  perform t.eq('Genau 3 weich gelöscht', (select count(*) from public.messages where channel_id = k and deleted_at is not null), 3::bigint);
+  perform t.eq('Inhalt und Datei sind weg', (select count(*) from public.messages where channel_id = k and deleted_at is not null and (body is not null or attachment_path is not null)), 0::bigint);
+  perform t.eq('Andere Nachrichten unberührt', (select count(*) from public.messages where channel_id = k and deleted_at is null), 5::bigint);
+
+  -- Moderation, letzte 4 der übrigen (m5 Mod = eigene, m4, m3 Admin, m2): Admin-Nachricht wird übersprungen
+  perform t.login(M);
+  select public.kanal_leeren(k, 4) into r;
+  perform t.eq('Moderation: Admin-Nachricht übersprungen', (r->>'uebersprungen')::int, 1);
+  perform t.eq('Moderation: 3 gelöscht (eigene, Mitglied, Mitglied)', (r->>'geloescht')::int, 3);
+  perform t.root();
+  perform t.eq('Admin-Nachricht steht noch', (select count(*) from public.messages where channel_id = k and body = 'm3 admin' and deleted_at is null), 1::bigint);
+
+  -- Admin ohne Zahl: alles Übrige
+  perform t.login(A);
+  select public.kanal_leeren(k) into r;
+  perform t.eq('Admin: alles Übrige gelöscht (m3, m1)', (r->>'geloescht')::int, 2);
+  perform t.eq('Admin: nichts übersprungen', (r->>'uebersprungen')::int, 0);
+  select public.kanal_leeren(k) into r;
+  perform t.eq('Leerer Kanal: nichts zu tun', (r->>'geloescht')::int, 0);
+  perform t.root();
+  perform t.eq('Kanal hat nur noch gelöschte Nachrichten', (select count(*) from public.messages where channel_id = k and deleted_at is null), 0::bigint);
+  perform t.eq('Anderer Kanal unberührt', (select count(*) from public.messages where channel_id = anderer and body = 'bleibt im anderen Kanal' and deleted_at is null), 1::bigint);
+  perform t.eq('Aura bleibt erhalten', (select count(*) from public.aura_gifts), gifts::bigint);
+  perform t.eq('Befehl /clear ist für Moderation eingetragen', (select min_role::text from public.bots where slug = 'clear'), 'moderator');
 end $$;
 
 \echo

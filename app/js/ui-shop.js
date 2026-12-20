@@ -384,7 +384,24 @@ export function shopOeffnen() {
     ]);
   }
 
+  // Der Shop baut sich nur neu, wenn sich etwas Sichtbares geändert hat. Ereignisse ohne Wirkung (z. B. „leute“ von einem Sprachkanal,
+  // „ansicht“ ohne Wechsel) bauten sonst jedes Mal alle Karten samt Videos neu auf, das machte den Shop zäh. Mehrere Ereignisse in
+  // einem Bild werden zu einem Neuaufbau zusammengefasst.
+  let signaturLetzte = '', rahmen = 0, ansichtLetzte = null, sorteLetzte = null;
+  const signatur = () => JSON.stringify([
+    ansicht, sorte, chat.ansichtAls.rolle, chat.istAdmin(), chat.auraVon(chat.state.meId), chat.shop.da,
+    chat.shop.artikel, chat.shop.buendel, [...chat.shop.gekauft], [...chat.shop.kategorien], chat.ich(),
+    Math.floor(Date.now() / 60000), // „sichtbar bis“ läuft ab: höchstens einmal pro Minute neu prüfen
+  ]);
   function zeichne() {
+    if (rahmen) { cancelAnimationFrame(rahmen); rahmen = 0; }
+    const sig = signatur();
+    if (sig === signaturLetzte) return;
+    bauen();
+    signaturLetzte = signatur(); // nach dem Bauen: bauen() kann die Ansicht korrigiert haben
+  }
+  const zeichneSpaeter = () => { if (!rahmen) rahmen = requestAnimationFrame(() => { rahmen = 0; zeichne(); }); };
+  function bauen() {
     auraChip.replaceChildren(icon('funke'), String(chat.auraVon(chat.state.meId)));
     if (mitgliedKnopf) {
       mitgliedKnopf.setAttribute('aria-pressed', String(!!chat.ansichtAls.rolle));
@@ -397,6 +414,9 @@ export function shopOeffnen() {
     const meine = chat.shopMeine(); // Besitz bleibt immer sichtbar
     const buendel = chat.shopBuendelImShop();
     if (![ALLE, MEINE, ...kats].includes(ansicht) || (ansicht === MEINE && !meine.length)) ansicht = ALLE;
+    // Nur beim Wechsel der Seite einblenden (Animation); ein Neuaufbau wegen neuer Daten bleibt ruhig
+    inhalt.classList.toggle('shop2__inhalt--still', ansicht === ansichtLetzte && sorte === sorteLetzte);
+    ansichtLetzte = ansicht; sorteLetzte = sorte;
     leeren(reiter);
     for (const [wert, text] of [[ALLE, 'Startseite'], ...kats.map((k) => [k, k]), ...(meine.length ? [[MEINE, 'Meine Artikel']] : [])]) {
       reiter.append(el('button', {
@@ -514,11 +534,12 @@ export function shopOeffnen() {
   ]);
 
   const esc = (e) => { if (e.key === 'Escape' && !document.querySelector('.schleier:not(.schleier--zu)')) schliessen(); };
-  const abo = chat.beobachten((art) => { if (art === 'shop' || art === 'aura' || art === 'leute' || art === 'ansicht') zeichne(); });
+  const abo = chat.beobachten((art) => { if (art === 'shop' || art === 'aura' || art === 'leute' || art === 'ansicht') zeichneSpaeter(); });
   function schliessen() {
     if (!offen) return;
     offen = null;
     abo();
+    cancelAnimationFrame(rahmen);
     document.removeEventListener('keydown', esc);
     removeEventListener('hashchange', schliessen);
     seite.classList.add('shop2--zu');

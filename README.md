@@ -81,6 +81,7 @@ node tests/e2e/push.mjs                                 # Push: Einstellungen �
 node tests/e2e/sprachraum.mjs                           # Sprachkanäle: echte WebRTC-Verbindung zwischen mehreren Browsern, Moderation, Bildschirm teilen, Geister, kein „null/false“ als Text
 node tests/e2e/shop-buendel.mjs                           # Shop-Bundles: kaufen, anlegen, ausblenden, Reihenfolge verschieben
 node tests/e2e/ansehen-als.mjs                          # „Ansehen als“ (Auge): Kanäle nach Leserecht, Schloss, Eingabe gesperrt, Verwaltung weg
+node tests/e2e/shop-leistung.mjs                        # Shop-Leistung: kein Neuaufbau ohne Änderung, Videos nur im Bild
 node tests/e2e/haptik-android.mjs                       # Tipp-Feedback auf Android: jeder Knopf, nicht in langen Listen
 ```
 

@@ -645,6 +645,41 @@ export async function befehl(kanalId, text) {
   return r.antwort ?? null;
 }
 
+// ---- /clear (Alias /leeren, Migration 0046): Moderation und Admins löschen im Kanal die letzten N Nachrichten oder, ohne Zahl, alle.
+/** Ist der Text ein /clear? → { anzahl } (null = alle) oder { fehler }; sonst null. Läuft in der App, nicht über die Edge Function. */
+export function clearBefehl(text) {
+  const m = /^\s*\/(clear|leeren)(?:\s+([^\n]*?))?\s*$/i.exec(text ?? '');
+  if (!m) return null;
+  const arg = (m[2] ?? '').trim().toLowerCase();
+  if (!arg || arg === 'alle' || arg === 'all') return { anzahl: null };
+  if (!/^\d{1,5}$/.test(arg) || Number(arg) < 1) return { fehler: 'Hinter /clear steht entweder nichts (alle Nachrichten) oder eine Zahl, zum Beispiel /clear 20.' };
+  return { anzahl: Number(arg) };
+}
+
+/** Kanal leeren (nur Anzeige wird hier angepasst, die Datenbank prüft die Rechte). Gibt { geloescht, uebersprungen } zurück. */
+export async function kanalLeeren(kanalId, anzahl = null) {
+  const { data, error } = await sb.rpc('kanal_leeren', { kanal: kanalId, anzahl });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') throw new Error('/clear ist noch nicht freigeschaltet (Migration 0046 fehlt).');
+    throw new Error(fehlerText(error, 'Das Löschen hat nicht geklappt.'));
+  }
+  const jetzt = new Date().toISOString();
+  for (const id of data?.ids ?? []) {
+    const m = state.index.get(id);
+    if (!m) continue;
+    Object.assign(m, { body: null, deleted_at: jetzt, deleted_by: state.meId, attachment_path: null, attachment_name: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null, sticker_id: null, payload: null, tally: {} });
+  }
+  for (const [id, liste] of state.pins) state.pins.set(id, liste.filter((p) => !(data?.ids ?? []).includes(p.message_id)));
+  melden('pins');
+  melden('nachricht', { nachgeholt: kanalId });
+  // Die Datenbank gibt die Dateipfade zurück, löschen kann nur die Storage-API: sonst bleiben Waisen im Speicher.
+  if (data?.dateien?.length) {
+    const { error: e } = await sb.storage.from('chat-files').remove(data.dateien);
+    if (e) console.error('Dateien entfernen:', e.message);
+  }
+  return { geloescht: data?.geloescht ?? 0, uebersprungen: data?.uebersprungen ?? 0 };
+}
+
 export async function ladeBots() {
   try {
     const { data, error } = await sb.from('bots').select('slug, command, aliases, description, usage, min_role, enabled').order('command');
@@ -703,6 +738,12 @@ export function botVorschlaege(text) {
   const passend = (liste, tipp) => liste.filter((d) => d.wert.startsWith(tipp) || d.titel.toLowerCase().startsWith(tipp))
     .map((d) => ({ titel: d.titel, text: d.wert, einfuegen: `${vorn}${d.vorspann ?? ''}${d.wert}`, sende: d.wert === tipp }));
   if (bot.slug === 'sticker') return passend(STICKER_ARGS, rest.toLowerCase());
+  if (bot.slug === 'clear') {
+    return passend([
+      { wert: 'alle', titel: 'Alle Nachrichten im Kanal' }, { wert: '10', titel: 'Die letzten 10' },
+      { wert: '20', titel: 'Die letzten 20' }, { wert: '50', titel: 'Die letzten 50' }, { wert: '100', titel: 'Die letzten 100' },
+    ], rest.toLowerCase());
+  }
   if (bot.slug === 'event') {
     // Felder durch „|“ getrennt: Titel | Datum (optional) | Aufgabe (Anzahl) | Aufgabe …  → Vorschläge fürs Feld, in dem ich gerade tippe
     // (ohne Aufgaben entsteht eine Eintragliste: alle schreiben auf, was sie mitbringen)

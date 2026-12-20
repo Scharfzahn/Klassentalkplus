@@ -13,13 +13,24 @@ const wartend = new Set();
 const nochmal = () => { for (const v of wartend) if (v.isConnected) v.play().catch(() => {}); wartend.clear(); };
 addEventListener('pointerdown', nochmal, { capture: true, passive: true });
 
+// Nur Videos, die im Bild (oder knapp davor) sind, laufen. Ein Shop oder eine lange Liste mit vielen Schild-Videos ließ sonst alle
+// gleichzeitig dekodieren und war zäh. Unsichtbare werden angehalten (und starten erst, wenn sie ins Bild kommen).
+const aus = new WeakSet();
+const beobachter = typeof IntersectionObserver === 'function' ? new IntersectionObserver((liste) => {
+  for (const e of liste) {
+    const v = e.target;
+    if (e.isIntersecting) { aus.delete(v); if (!reduziert()) v.play().catch(() => wartend.add(v)); }
+    else { aus.add(v); v.pause(); }
+  }
+}, { rootMargin: '200px' }) : null;
+
 // Wächter: iOS pausiert Videos (Ansicht gewechselt, App im Hintergrund, Ende ohne Schleife) und startet sie nicht wieder.
 // Darum regelmäßig alle sichtbaren Schild-Videos prüfen und stehengebliebene wieder anwerfen.
 function anwerfen() {
   if (document.hidden || reduziert()) return;
   for (const v of document.querySelectorAll('video.nschild__bild')) {
     if (v.ended || (v.duration && v.currentTime >= v.duration - 0.05)) v.currentTime = 0;
-    if (v.paused && v.readyState >= 2) v.play().catch(() => wartend.add(v));
+    if (v.paused && v.readyState >= 2 && !aus.has(v)) v.play().catch(() => wartend.add(v));
   }
 }
 setInterval(anwerfen, 1200);
@@ -32,10 +43,11 @@ export function schildVideo(src) {
   v.className = 'nschild__bild';
   v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true;
   for (const a of ['muted', 'loop', 'playsinline', 'webkit-playsinline', 'disablepictureinpicture', 'disableremoteplayback']) v.setAttribute(a, '');
-  v.setAttribute('preload', 'auto');
+  v.setAttribute('preload', beobachter ? 'metadata' : 'auto');
   v.tabIndex = -1;
-  const los = () => { if (!reduziert()) v.play().catch(() => wartend.add(v)); };
-  if (!reduziert()) { v.autoplay = true; v.setAttribute('autoplay', ''); }
+  const los = () => { if (!reduziert() && !aus.has(v)) v.play().catch(() => wartend.add(v)); };
+  if (beobachter) { aus.add(v); beobachter.observe(v); } // startet, sobald es im Bild ist
+  else if (!reduziert()) { v.autoplay = true; v.setAttribute('autoplay', ''); }
   v.addEventListener('ended', () => { v.currentTime = 0; los(); }); // Schleife auch dort, wo loop allein nicht greift
   v.addEventListener('loadeddata', los, { once: true });
   v.src = src;
@@ -46,7 +58,7 @@ export function schildVideo(src) {
 export function schildAusPfad(pfad, klasse = 'eigen') {
   if (!pfad) return null;
   const url = schildUrl(pfad);
-  const medium = /\.webm$/.test(pfad) ? schildVideo(url) : el('img', { class: 'nschild__bild', src: url, alt: '', decoding: 'async', draggable: 'false' });
+  const medium = /\.webm$/.test(pfad) ? schildVideo(url) : el('img', { class: 'nschild__bild', src: url, alt: '', decoding: 'async', loading: 'lazy', draggable: 'false' });
   return el('span', { class: `nschild nschild--${klasse}`, 'aria-hidden': 'true' }, [medium]);
 }
 

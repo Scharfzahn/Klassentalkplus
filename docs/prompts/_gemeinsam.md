@@ -48,3 +48,7 @@ Schema und Rechte: `docs/schema.md`, `supabase/migrations/`. Noah und Emanuel si
 ## Noahs offene Handgriffe (nicht von dir erledigen)
 Pages-Lauf starten (GitHub → Actions → Pages → Run workflow), `update.sh` auf dem Pi. Sag ihm nach jedem Push,
 ob er den Pages-Lauf neu starten muss (ja, sobald sich `app/` ändert).
+
+## Leistung (Shop und Schilder)
+* Ereignisse der Datenschicht (`melden('leute')` kommt auch von Sprachkanälen) dürfen eine Ansicht nicht blind neu bauen: `ui-shop.js` vergleicht vor dem Neuaufbau eine Signatur der sichtbaren Daten und fasst Ereignisse pro Bild zusammen. Neue Shop-Daten, die auf Karten erscheinen, gehören in `signatur()`.
+* Schild-/Deko-Videos (`schildVideo` in `namensschild.js`) laufen nur, solange sie im Bild oder knapp davor sind (IntersectionObserver, `preload=metadata`, kein Autoplay-Attribut). In den Shop-Übersichten laufen keine Filter-Animationen der Dekos (nur Drehen/Deckkraft); Abschnitte nutzen `content-visibility: auto`.

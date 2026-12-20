@@ -13,7 +13,7 @@ export function dekoAusPfad(pfad) {
   if (!pfad) return null;
   if (EINGEBAUT.test(pfad)) return el('span', { class: `deko deko--${pfad.slice(5)}`, 'aria-hidden': 'true' });
   const url = schildUrl(pfad);
-  const medium = /\.webm$/.test(pfad) ? schildVideo(url) : el('img', { class: 'nschild__bild', src: url, alt: '', decoding: 'async', draggable: 'false' });
+  const medium = /\.webm$/.test(pfad) ? schildVideo(url) : el('img', { class: 'nschild__bild', src: url, alt: '', decoding: 'async', loading: 'lazy', draggable: 'false' });
   return el('span', { class: 'deko deko--bild', 'aria-hidden': 'true' }, [medium]);
 }
 
