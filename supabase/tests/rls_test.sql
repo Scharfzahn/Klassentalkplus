@@ -1172,6 +1172,46 @@ begin
   perform t.root();
 end $$;
 
+\echo == Admin-Reset (Migration 0040)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+  s uuid := '54000000-0000-4000-8000-000000000001'; d uuid := '54000000-0000-4000-8000-000000000002';
+begin
+  perform t.login(A);
+  insert into public.shop_artikel (id, name, preis, pfad) values (s, 'Reset-Schild', 30, 'shop/54000000-0000-4000-8000-000000000001.png');
+  insert into public.shop_artikel (id, name, preis, pfad, art) values (d, 'Reset-Deko', 20, 'shop/54000000-0000-4000-8000-000000000002.png', 'deko');
+  perform public.aura_setzen(A, 100);
+  perform public.shop_kaufen(s);
+  perform public.shop_kaufen(d);
+  update public.profiles set namensschild_artikel = s, avatar_deko_artikel = d where id = A;
+  perform t.eq('Vor dem Reset: Aura 50', private.aura_summe(A), 50);
+  perform t.eq('Reset gibt 50 Aura zurück', public.admin_shop_zuruecksetzen(), 100);
+  perform t.eq('Keine Käufe mehr', (select count(*) from public.shop_kaeufe where user_id = A), 0::bigint);
+  perform t.eq('Schild und Deko abgelegt', (select namensschild_artikel is null and avatar_deko_artikel is null from public.profiles where id = A), true);
+  perform t.eq('Nochmal kaufen geht wieder', public.shop_kaufen(s), 70);
+  perform t.eq('Zweiter Reset ohne Käufe unverändert', public.admin_shop_zuruecksetzen(), 100);
+  -- Tag: A hat ihn aus dem Test davor schon freigeschaltet (Aura 100) → zurückgeben, neu freischalten, setzen, zurückgeben
+  perform t.eq('Tag-Reset gibt die 20 Aura der Freischaltung zurück', public.admin_tag_zuruecksetzen(), 120);
+  perform t.eq('Tag weg und wieder gesperrt', (select tag is null and not tag_frei from public.profiles where id = A), true);
+  perform t.fails('Danach wieder gesperrt', format('update public.profiles set tag = ''NEU'' where id = %L', A), 'freischalten');
+  perform t.eq('Neu freischalten kostet wieder 20', public.tag_freischalten(), 100);
+  update public.profiles set tag = 'TEST', tag_symbol = 'stern', tag_farbe = 'gelb' where id = A;
+  perform t.eq('Eigener Tag gesetzt', (select tag from public.profiles where id = A), 'TEST');
+  perform t.eq('Nochmal zurückgeben: +20', public.admin_tag_zuruecksetzen(), 120);
+  update public.profiles set tag = 'ADMN' where id = A; -- gratis, ohne Freischalten
+  perform t.eq('ADMN gesetzt', (select tag from public.profiles where id = A), 'ADMN');
+  perform t.eq('ADMN zurückgeben: keine Aura (nie bezahlt)', public.admin_tag_zuruecksetzen(), 120);
+  perform t.eq('ADMN weg', (select tag from public.profiles where id = A), null::text);
+  -- Mitglieder dürfen das nicht
+  perform t.login(C);
+  perform t.fails('Mitglied: Shop-Reset verboten', 'select public.admin_shop_zuruecksetzen()', 'Nur Admins');
+  perform t.fails('Mitglied: Tag-Reset verboten', 'select public.admin_tag_zuruecksetzen()', 'Nur Admins');
+  perform t.login(A);
+  perform public.aura_setzen(A, 0);
+  perform t.root();
+end $$;
+
 \echo == Aura-Belohnungen (Migration 0033)
 do $$
 declare

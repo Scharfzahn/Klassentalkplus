@@ -1317,6 +1317,28 @@ export async function shopArtikelLoeschen(id) {
   melden('leute');
 }
 
+// ---- Admin-Reset zum Testen (Migration 0040): nur bei mir selbst
+const fehltFunktion = (e) => e && (e.code === 'PGRST202' || e.code === '42883');
+/** Admin: alle meine Shop-Käufe zurückgeben (gezahlte Aura kommt zurück, Schild und Deko werden abgelegt). */
+export async function adminShopZuruecksetzen() {
+  const { data, error } = await sb.rpc('admin_shop_zuruecksetzen');
+  if (error) throw new Error(fehltFunktion(error) ? 'Zurücksetzen geht erst mit Migration 0040.' : /Admins/.test(error.message ?? '') ? error.message : 'Zurücksetzen hat nicht geklappt.');
+  shop.gekauft = new Set();
+  if (typeof data === 'number') state.aura.set(state.meId, data);
+  const m = ich();
+  if (m) state.leute.set(m.id, { ...m, namensschild_artikel: null, avatar_deko_artikel: null });
+  melden('aura'); melden('shop'); melden('leute');
+}
+/** Admin: meinen Tag zurückgeben (Tag weg, Tags wieder gesperrt; war freigeschaltet, kommt die Aura zurück). */
+export async function adminTagZuruecksetzen() {
+  const { data, error } = await sb.rpc('admin_tag_zuruecksetzen');
+  if (error) throw new Error(fehltFunktion(error) ? 'Zurücksetzen geht erst mit Migration 0040.' : /Admins/.test(error.message ?? '') ? error.message : 'Zurücksetzen hat nicht geklappt.');
+  if (typeof data === 'number') state.aura.set(state.meId, data);
+  const m = ich();
+  if (m) state.leute.set(m.id, { ...m, tag: null, tag_symbol: null, tag_farbe: null, ...('tag_frei' in m ? { tag_frei: false } : {}) });
+  melden('aura'); melden('leute');
+}
+
 /** Muss ich Tags erst freischalten (Migration 0038)? Gilt für alle, auch Admins (nur der Admin-Tag ADMN ist gratis). Ohne die Migration (Spalte fehlt) ist alles frei. */
 export const tagGesperrt = () => { const m = ich(); return !!m && m.tag_frei === false; };
 /** Der feste Admin-Tag: nur Admins, gratis, immer rot mit Schild. */

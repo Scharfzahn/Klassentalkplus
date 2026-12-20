@@ -643,6 +643,25 @@ export async function installieren(ctx, sbHost, b) {
       b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) - a.preis;
       return json(200, summe - a.preis);
     }
+    if (u.pathname === '/rest/v1/rpc/admin_shop_zuruecksetzen' || u.pathname === '/rest/v1/rpc/admin_tag_zuruecksetzen') { // Migration 0040
+      if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'Nur Admins dürfen das zurücksetzen.' });
+      const p = b.leute.find((x) => x.id === b.ich.id);
+      let zurueck = 0;
+      if (u.pathname.endsWith('shop_zuruecksetzen')) {
+        zurueck = b.kaeufe.filter((k) => k.user_id === b.ich.id).reduce((n, k) => n + k.preis, 0);
+        b.kaeufe = b.kaeufe.filter((k) => k.user_id !== b.ich.id);
+        p.namensschild_artikel = null; p.avatar_deko_artikel = null;
+        b.aufrufe.resetShop = (b.aufrufe.resetShop ?? 0) + 1;
+      } else {
+        if (p.tag_frei) zurueck = 20;
+        p.tag = null; p.tag_symbol = null; p.tag_farbe = null; if ('tag_frei' in p) p.tag_frei = false;
+        b.aufrufe.resetTag = (b.aufrufe.resetTag ?? 0) + 1;
+      }
+      b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) + zurueck;
+      b.push('profiles', 'UPDATE', p);
+      const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));
+      return json(200, summe);
+    }
     if (u.pathname === '/rest/v1/rpc/tag_freischalten') { // Migration 0038
       b.aufrufe.tagFrei = (b.aufrufe.tagFrei ?? 0) + 1;
       const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));

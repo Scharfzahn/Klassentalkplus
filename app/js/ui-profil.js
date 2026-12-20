@@ -6,6 +6,7 @@ import { avatarEntfernen, avatarKnoten, avatarSpeichern, bildVorbereiten } from 
 import * as chat from './chat.js';
 import { icon } from './icons.js';
 import { EIGEN, schildAusPfad, schildFuer, schildVon } from './namensschild.js';
+import { bestaetigen } from './ui.js';
 import { shopOeffnen } from './ui-shop.js';
 import { tagPille } from './tag.js';
 import * as status from './status.js';
@@ -317,4 +318,27 @@ export function dekoAbschnitt() {
   const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'shop') zeichne(); });
   zeichne();
   return { knoten: el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Avatar-Deko' }), hilfe, wahl, zumShop]), ende: abo };
+}
+
+// ---------------------------------------------------------------- Admin: Zurücksetzen zum Testen (Migration 0040)
+/** Nur für Admins: eigene Shop-Käufe und den eigenen Tag zurückgeben (Aura kommt zurück). Gibt { knoten } zurück. */
+export function adminResetAbschnitt() {
+  const frage = (titel, text, knopf, tu, ok) => {
+    haptik('tipp');
+    bestaetigen(titel, text, knopf, async () => {
+      try { await tu(); haptik('erfolg'); toast(ok, 'ok'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); throw e; }
+    });
+  };
+  const knoten = el('section', { class: 'verw-abschnitt' }, [
+    el('h4', { text: 'Nur für Admins: Zurücksetzen' }),
+    el('p', { class: 'verw-hilfe', text: 'Zum Testen: Du gibst bei dir selbst etwas zurück und bekommst die Aura wieder. Andere Personen sind nicht betroffen.' }),
+    el('button', { class: 'btn btn--voll', type: 'button', onclick: () => {
+      const n = chat.shop.gekauft.size;
+      frage('Shop-Käufe zurückgeben?', n ? `Du gibst ${n} gekaufte${n === 1 ? 'n Artikel' : ' Artikel'} zurück, die gezahlte Aura kommt zurück. Getragene Schilder und Dekos werden abgelegt.` : 'Du hast gerade nichts gekauft. Getragene Schilder und Dekos werden trotzdem abgelegt.',
+        'Zurückgeben', () => chat.adminShopZuruecksetzen(), 'Shop-Käufe zurückgegeben.');
+    } }, ['Alle Shop-Käufe zurückgeben']),
+    el('button', { class: 'btn btn--voll', type: 'button', onclick: () => frage('Tag zurückgeben?', `Dein Tag wird abgelegt und Tags sind wieder gesperrt. Waren sie freigeschaltet, kommen ${chat.TAG_PREIS} Aura zurück.`,
+      'Zurückgeben', () => chat.adminTagZuruecksetzen(), 'Tag zurückgegeben.') }, ['Tag zurückgeben']),
+  ]);
+  return { knoten };
 }

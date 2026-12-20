@@ -9,7 +9,7 @@ import * as sprache from './sprache.js';
 import * as sprachraum from './sprachraum.js';
 import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
-import { dekoAbschnitt, namensschildAbschnitt, profilKopf } from './ui-profil.js';
+import { adminResetAbschnitt, dekoAbschnitt, namensschildAbschnitt, profilKopf } from './ui-profil.js';
 import { einstellungenOeffnen } from './ui-einstellungen.js';
 import { einfuehrungZeigen } from './ui-einfuehrung.js';
 import * as push from './push.js';
@@ -98,7 +98,8 @@ function kontoBlatt() {
     tag.knoten,
     schild.knoten,
     deko.knoten,
-  ], { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); schild.ende(); tag.ende(); deko.ende(); } });
+    chat.istAdmin() ? adminResetAbschnitt().knoten : null,
+  ].filter(Boolean), { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); schild.ende(); tag.ende(); deko.ende(); } });
 }
 
 /** Einstellungen: eigener Screen (ui-einstellungen.js). Abmelden und der Lösch-Dialog liegen hier. */
