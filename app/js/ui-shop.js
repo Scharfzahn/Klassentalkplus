@@ -282,40 +282,61 @@ export function shopOeffnen() {
   function buendelDetails(b) {
     haptik('tipp');
     let zu = null;
-    const r = chat.shopBuendelRechnung(b);
-    const aura = chat.auraVon(chat.state.meId);
-    const preisZeile = r.komplett ? [icon('haken'), 'Alles gekauft']
-      : [icon('funke'), `${r.zahlen} Aura`, ...(r.spart > 0 ? [el('s', { class: 'shop2-karte__alt', text: `${r.fehlt}` }), el('span', { class: 'shop2__spart', text: `Du sparst ${r.spart}` })] : [])];
-    const knopf = r.komplett ? null : el('button', {
-      class: 'btn btn--primaer btn--voll', type: 'button',
-      onclick: () => {
-        if (aura < r.zahlen) { haptik('fehler'); toast(`Dafür brauchst du ${r.zahlen} Aura (du hast ${aura}).`, 'fehler'); return; }
-        zu?.();
-        bestaetigen(`Bundle „${b.name}“ kaufen?`, `Kostet ${r.zahlen} Aura${r.besitzt ? ` (du hast schon ${r.besitzt} von ${r.artikel.length})` : ''}. Danach hast du noch ${aura - r.zahlen}.`, 'Kaufen',
-          () => tu(() => chat.shopBuendelKaufen(b.id), 'Gekauft! Du findest alles unter „Meine Artikel“.'), false);
-      },
-    }, [`Für ${r.zahlen} Aura kaufen`]);
+    const wahl = new Map(); // Variantengruppe → gewählter Artikel (Migration 0044); ohne Eintrag: schon gekaufte, sonst erste
+    const huelle = el('div', { class: 'shop2__detail' }); // wird bei jeder Auswahl neu gebaut (Vorschau, Liste, Preis)
+    const fuell = () => { leeren(huelle); huelle.append(...inhalt()); };
     const aus = b.aktiv === false || (!!b.sichtbar_bis && new Date(b.sichtbar_bis) <= new Date());
-    zu = blatt([
-      el('div', { class: 'shop2__detail-vorschau shop2__detail-vorschau--buendel' }, [buendelVorschau(r.artikel, true)]),
-      el('h2', { text: b.name }),
-      el('p', { text: b.beschreibung || `${r.artikel.length} Artikel zum Vorteilspreis` }),
-      el('ul', { class: 'shop2__buendel-liste', 'aria-label': 'Enthaltene Artikel' }, r.artikel.map((a) => el('li', {}, [
-        el('span', { class: 'shop2__buendel-text' }, [
-          el('strong', { text: artName(a) }),
-          el('small', { text: `${istDeko(a) ? 'Avatar-Deko' : 'Namensschild'} · ${chat.shop.gekauft.has(a.id) ? 'hast du schon' : `einzeln ${a.preis} Aura`}` }),
-        ]),
-        chat.shop.gekauft.has(a.id) ? icon('haken') : null,
-      ].filter(Boolean)))),
-      el('p', { class: 'shop2__preis' }, preisZeile),
-      knopf,
-      chat.shopAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { zu?.(); buendelBearbeiten(b); } }, [icon('bearbeiten'), 'Bundle bearbeiten']) : null,
-      chat.shopAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: async () => { if (await tu(() => chat.shopBuendelAusblenden(b.id, !aus), aus ? 'Eingeblendet.' : 'Ausgeblendet.')) zu?.(); } }, [aus ? 'Wieder einblenden' : 'Ausblenden']) : null,
-      chat.shopAdmin() ? el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', onclick: () => {
-        zu?.();
-        bestaetigen('Bundle löschen?', 'Die Artikel bleiben im Shop; wer das Bundle schon gekauft hat, behält seine Artikel.', 'Löschen', () => tu(() => chat.shopBuendelLoeschen(b.id), 'Bundle gelöscht.'));
-      } }, [icon('loeschen'), 'Bundle löschen']) : null,
-    ].filter(Boolean), { klasse: 'blatt--shop-detail' });
+    function inhalt() {
+      const r = chat.shopBuendelRechnung(b, wahl);
+      const aura = chat.auraVon(chat.state.meId);
+      const preisZeile = r.komplett ? [icon('haken'), 'Alles gekauft']
+        : [icon('funke'), `${r.zahlen} Aura`, ...(r.spart > 0 ? [el('s', { class: 'shop2-karte__alt', text: `${r.fehlt}` }), el('span', { class: 'shop2__spart', text: `Du sparst ${r.spart}` })] : [])];
+      const gewaehlt = r.slots.map((sl) => sl.gewaehlt);
+      const knopf = r.komplett ? null : el('button', {
+        class: 'btn btn--primaer btn--voll', type: 'button',
+        onclick: () => {
+          if (aura < r.zahlen) { haptik('fehler'); toast(`Dafür brauchst du ${r.zahlen} Aura (du hast ${aura}).`, 'fehler'); return; }
+          zu?.();
+          bestaetigen(`Bundle „${b.name}“ kaufen?`, `Kostet ${r.zahlen} Aura${r.besitzt ? ` (du hast schon ${r.besitzt} von ${r.artikel.length})` : ''}. Danach hast du noch ${aura - r.zahlen}.`, 'Kaufen',
+            () => tu(() => chat.shopBuendelKaufen(b.id, gewaehlt), 'Gekauft! Du findest alles unter „Meine Artikel“.'), false);
+        },
+      }, [`Für ${r.zahlen} Aura kaufen`]);
+      const hatAlle = chat.shopBuendelAlle(b) && new Set(r.alle.filter((a) => a.gruppe).map((a) => `${a.art}|${a.gruppe}`)).size < r.alle.filter((a) => a.gruppe).length;
+      return [
+        el('div', { class: 'shop2__detail-vorschau shop2__detail-vorschau--buendel' }, [buendelVorschau(r.artikel, true)]),
+        el('h2', { text: b.name }),
+        el('p', { text: b.beschreibung || `${r.artikel.length} Artikel zum Vorteilspreis` }),
+        ...r.slots.map((sl) => el('div', { class: 'shop2__wahl' }, [
+          el('p', { class: 'shop2__wahl-titel', text: `Wähle: ${sl.gruppe}` }),
+          el('div', { class: 'shop2__varianten', role: 'radiogroup', 'aria-label': `Variante von ${sl.gruppe}` }, sl.artikel.map((v) => el('button', {
+            class: 'shop2-variante', type: 'button', role: 'radio', 'aria-checked': String(v.id === sl.gewaehlt),
+            onclick: () => { if (v.id === sl.gewaehlt) return; haptik('tipp'); wahl.set(sl.schluessel, v.id); fuell(); },
+          }, [
+            v.variante_farbe ? el('span', { class: 'shop2-variante__punkt', style: { background: v.variante_farbe }, 'aria-hidden': 'true' }) : null,
+            v.variante || v.name,
+            chat.shop.gekauft.has(v.id) ? el('span', { class: 'nur-vorlesen', text: ', hast du schon' }) : null,
+          ].filter(Boolean)))),
+        ])),
+        hatAlle ? el('p', { class: 'verw-hilfe', text: 'Alle Varianten sind im Bundle enthalten.' }) : null,
+        el('ul', { class: 'shop2__buendel-liste', 'aria-label': 'Enthaltene Artikel' }, r.artikel.map((a) => el('li', {}, [
+          el('span', { class: 'shop2__buendel-text' }, [
+            el('strong', { text: artName(a) }),
+            el('small', { text: `${istDeko(a) ? 'Avatar-Deko' : 'Namensschild'} · ${chat.shop.gekauft.has(a.id) ? 'hast du schon' : `einzeln ${a.preis} Aura`}` }),
+          ]),
+          chat.shop.gekauft.has(a.id) ? icon('haken') : null,
+        ].filter(Boolean)))),
+        el('p', { class: 'shop2__preis' }, preisZeile),
+        knopf,
+        chat.shopAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { zu?.(); buendelBearbeiten(b); } }, [icon('bearbeiten'), 'Bundle bearbeiten']) : null,
+        chat.shopAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: async () => { if (await tu(() => chat.shopBuendelAusblenden(b.id, !aus), aus ? 'Eingeblendet.' : 'Ausgeblendet.')) zu?.(); } }, [aus ? 'Wieder einblenden' : 'Ausblenden']) : null,
+        chat.shopAdmin() ? el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', onclick: () => {
+          zu?.();
+          bestaetigen('Bundle löschen?', 'Die Artikel bleiben im Shop; wer das Bundle schon gekauft hat, behält seine Artikel.', 'Löschen', () => tu(() => chat.shopBuendelLoeschen(b.id), 'Bundle gelöscht.'));
+        } }, [icon('loeschen'), 'Bundle löschen']) : null,
+      ].filter(Boolean);
+    }
+    zu = blatt([huelle], { klasse: 'blatt--shop-detail' });
+    fuell();
   }
 
   // Admins: Bundle anlegen (b = null) oder ändern
@@ -324,6 +345,7 @@ export function shopOeffnen() {
     const name = el('input', { class: 'feld', type: 'text', maxlength: '40', value: b?.name ?? '', placeholder: 'Name des Bundles', 'aria-label': 'Name' });
     const text = el('input', { class: 'feld', type: 'text', maxlength: '120', value: b?.beschreibung ?? '', placeholder: 'Beschreibung (optional)', 'aria-label': 'Beschreibung' });
     const preis = el('input', { class: 'feld', type: 'number', min: '0', max: '100000', step: '1', value: b ? String(b.preis) : '', placeholder: 'Bundle-Preis in Aura', 'aria-label': 'Bundle-Preis in Aura', inputmode: 'numeric' });
+    const alleBekommen = el('input', { type: 'checkbox', id: 'bu-varianten-alle', checked: b ? b.varianten_alle === true : false });
     const kats = [...new Set([...chat.shop.artikel, ...chat.shop.buendel].map(katVon))];
     const vorschlag = el('datalist', { id: 'shop-kategorien-buendel' }, kats.map((k) => el('option', { value: k })));
     const kategorie = el('input', { class: 'feld', type: 'text', maxlength: '30', value: b ? katVon(b) : (ansicht !== ALLE && ansicht !== MEINE ? ansicht : ''), placeholder: 'Kategorie (z. B. Filme, Länder)', 'aria-label': 'Kategorie', list: 'shop-kategorien-buendel' });
@@ -343,7 +365,7 @@ export function shopOeffnen() {
     let zu = null;
     const los = el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: async () => {
       los.disabled = true;
-      const ok = await tu(() => chat.shopBuendelSpeichern(b?.id ?? null, { name: name.value, beschreibung: text.value, preis: Number(preis.value), artikelIds: [...gewaehlt], kategorie: kategorie.value }), b ? 'Gespeichert.' : 'Bundle ist im Shop!');
+      const ok = await tu(() => chat.shopBuendelSpeichern(b?.id ?? null, { name: name.value, beschreibung: text.value, preis: Number(preis.value), artikelIds: [...gewaehlt], kategorie: kategorie.value, variantenAlle: alleBekommen.checked }), b ? 'Gespeichert.' : 'Bundle ist im Shop!');
       los.disabled = false;
       if (ok) zu?.();
     } }, [b ? 'Speichern' : [icon('plus'), 'Bundle anlegen']].flat());
@@ -352,6 +374,8 @@ export function shopOeffnen() {
       el('p', { class: 'verw-hilfe', text: 'Wer schon einen Teil besitzt, zahlt nur anteilig (Bundle-Preis im Verhältnis zu den noch fehlenden Einzelpreisen).' }),
       name, text, kategorie, vorschlag, preis,
       el('div', { class: 'shop2__auswahl', role: 'group', 'aria-label': 'Artikel im Bundle' }, zeilen),
+      el('label', { class: 'shop2__haken', for: alleBekommen.id }, [alleBekommen, 'Bei Varianten (z. B. mehrere Farben): Käufer bekommt alle']),
+      el('p', { class: 'verw-hilfe', text: 'Aus: Sind mehrere Varianten derselben Gruppe im Bundle, wählt der Käufer eine aus. An: Er bekommt alle.' }),
       summe, los,
     ]);
   }

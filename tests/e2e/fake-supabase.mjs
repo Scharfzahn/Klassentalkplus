@@ -665,10 +665,19 @@ export async function installieren(ctx, sbHost, b) {
       return route.fulfill({ status: 204, headers: cors });
     }
     if (u.pathname === '/rest/v1/rpc/shop_buendel_kaufen') { // wie die Datenbank: anteiliger Preis, Verteilung, Fehlertexte
-      const { buendel } = req.postDataJSON();
+      const { buendel, wahl } = req.postDataJSON();
       const bu = b.buendel.find((x) => x.id === buendel && x.aktiv && (!x.sichtbar_bis || new Date(x.sichtbar_bis) > new Date()));
       if (!bu) return json(404, { code: 'P0002', message: 'Dieses Bundle gibt es nicht (mehr).' });
-      const alle = b.buendelArtikel.filter((z) => z.buendel_id === buendel).map((z) => b.shop.find((a) => a.id === z.artikel_id)).filter(Boolean);
+      const drin = b.buendelArtikel.filter((z) => z.buendel_id === buendel).map((z) => b.shop.find((a) => a.id === z.artikel_id)).filter(Boolean);
+      // Migration 0044: mehrere Varianten derselben Gruppe → Käufer wählt genau eine (außer varianten_alle = true)
+      const schluessel = (a) => `${a.art ?? 'schild'}|${a.gruppe}`;
+      const slotGruppen = bu.varianten_alle === true ? [] : [...new Set(drin.filter((a) => a.gruppe).map(schluessel))].filter((k) => drin.filter((a) => a.gruppe && schluessel(a) === k).length >= 2);
+      const slotIds = drin.filter((a) => a.gruppe && slotGruppen.includes(schluessel(a))).map((a) => a.id);
+      const gewaehlt = slotIds.length ? (wahl ?? []) : [];
+      if (gewaehlt.some((w) => !slotIds.includes(w))) return json(400, { code: '22023', message: 'Diese Auswahl gehört nicht zum Bundle.' });
+      if (slotGruppen.some((k) => gewaehlt.filter((w) => schluessel(drin.find((a) => a.id === w)) === k).length !== 1)) return json(400, { code: '22023', message: 'Bitte wähle bei jeder Variante genau eine aus.' });
+      b.aufrufe.buendelWahl = [...(b.aufrufe.buendelWahl ?? []), wahl ?? null];
+      const alle = drin.filter((a) => !slotIds.includes(a.id) || gewaehlt.includes(a.id));
       const fehlend = alle.filter((a) => !b.kaeufe.some((k) => k.user_id === b.ich.id && k.artikel_id === a.id));
       if (!fehlend.length) return json(409, { code: '23505', message: 'Du hast schon alles aus diesem Bundle gekauft.' });
       const summeAlle = alle.reduce((n, a) => n + a.preis, 0), fehlt = fehlend.reduce((n, a) => n + a.preis, 0);

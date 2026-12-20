@@ -1330,6 +1330,56 @@ begin
   perform t.root();
 end $$;
 
+\echo == Bundles mit Varianten (Migration 0044)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+  s1 uuid := '58000000-0000-4000-8000-000000000001'; s2 uuid := '58000000-0000-4000-8000-000000000002'; x uuid := '58000000-0000-4000-8000-000000000003';
+  b uuid := '58000000-0000-4000-8000-0000000000b1';
+begin
+  perform t.login(A);
+  insert into public.shop_artikel (id, name, preis, pfad, gruppe, variante, variante_farbe, created_at) values
+    (s1, 'LS Blau', 20, 'shop/58000000-0000-4000-8000-000000000001.png', 'Lichtschwert', 'Blau', '#1c7ed6', now() - interval '3 days'),
+    (s2, 'LS Grün', 20, 'shop/58000000-0000-4000-8000-000000000002.png', 'Lichtschwert', 'Grün', '#2f9e44', now() - interval '2 days');
+  insert into public.shop_artikel (id, name, preis, pfad, created_at) values (x, 'Umhang', 40, 'shop/58000000-0000-4000-8000-000000000003.png', now() - interval '1 day');
+  insert into public.shop_buendel (id, name, preis) values (b, 'Jedi', 40);
+  insert into public.shop_buendel_artikel values (b, s1), (b, s2), (b, x);
+  perform t.eq('Standard: Käufer wählt (varianten_alle = false)', (select varianten_alle from public.shop_buendel where id = b), false);
+  perform public.aura_setzen(C, 200);
+  perform t.login(C);
+  perform t.fails('Ohne Auswahl geht es nicht', format('select public.shop_buendel_kaufen(%L)', b), 'genau eine');
+  perform t.fails('Zwei aus derselben Gruppe geht nicht', format('select public.shop_buendel_kaufen(%L, array[%L, %L]::uuid[])', b, s1, s2), 'genau eine');
+  perform t.fails('Der feste Artikel gehört nicht zur Auswahl', format('select public.shop_buendel_kaufen(%L, array[%L, %L]::uuid[])', b, s1, x), 'gehört nicht');
+  perform t.fails('Fremder Artikel gehört nicht zum Bundle', format('select public.shop_buendel_kaufen(%L, array[%L::uuid, gen_random_uuid()])', b, s1), 'gehört nicht');
+  perform t.eq('Nichts wurde gekauft', (select count(*) from public.shop_kaeufe where user_id = C and artikel_id in (s1, s2, x)), 0::bigint);
+  -- Auswahl Blau: Umhang + Blau = 60 einzeln, Bundle 40
+  perform t.eq('Auswahl Blau: 40 Aura', public.shop_buendel_kaufen(b, array[s1]), 160);
+  perform t.eq('Blau und Umhang gehören C', (select count(*) from public.shop_kaeufe where user_id = C and artikel_id in (s1, x)), 2::bigint);
+  perform t.eq('Grün gehört C nicht', (select count(*) from public.shop_kaeufe where user_id = C and artikel_id = s2), 0::bigint);
+  perform t.eq('Verteilter Preis = 40', (select sum(preis) from public.shop_kaeufe where user_id = C and artikel_id in (s1, s2, x)), 40::bigint);
+  perform t.fails('Nochmal mit Blau: schon alles', format('select public.shop_buendel_kaufen(%L, array[%L]::uuid[])', b, s1), 'schon alles');
+  -- anderes Grün dazu: Umhang schon da, Grün fehlt: 40 * 20/60 = 13
+  perform t.eq('Grün nachträglich: nur 13 Aura (anteilig)', public.shop_buendel_kaufen(b, array[s2]), 147);
+  -- Teilbesitz mit Auswahl des schon gekauften: nur Umhang fehlt nicht -> alles da
+  perform t.login(A);
+  perform t.root();
+  delete from public.shop_kaeufe where user_id = C and artikel_id in (s1, s2, x);
+  -- alle Varianten: 80 einzeln, Bundle 40
+  perform t.login(A);
+  update public.shop_buendel set varianten_alle = true where id = b;
+  perform t.login(C);
+  perform t.eq('Alle Varianten: ohne Auswahl, 40 Aura', public.shop_buendel_kaufen(b), 107);
+  perform t.eq('Alle drei gehören C', (select count(*) from public.shop_kaeufe where user_id = C and artikel_id in (s1, s2, x)), 3::bigint);
+  perform t.eq('Summe der Einzelpreise = 40', (select sum(preis) from public.shop_kaeufe where user_id = C and artikel_id in (s1, s2, x)), 40::bigint);
+  perform t.login(A);
+  perform t.root();
+  delete from public.shop_kaeufe where user_id = C and artikel_id in (s1, s2, x);
+  perform t.login(A);
+  perform public.aura_setzen(C, 0);
+  delete from public.shop_buendel where id = b;
+  perform t.root();
+end $$;
+
 \echo == Aura-Belohnungen (Migration 0033)
 do $$
 declare

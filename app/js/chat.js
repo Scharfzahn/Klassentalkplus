@@ -1168,27 +1168,42 @@ export const shopArtikel = (id) => shop.artikel.find((a) => a.id === id) ?? null
 export const shopBuendelSichtbar = (b) => b.aktiv !== false && (!b.sichtbar_bis || new Date(b.sichtbar_bis) > new Date());
 /** Bundles, die ich im Shop sehe: Admins alle, alle anderen nur die sichtbaren (mit mindestens einem noch vorhandenen Artikel). */
 export const shopBuendelImShop = () => (shopAdmin() ? shop.buendel : shop.buendel.filter((b) => shopBuendelSichtbar(b) && b.artikel_ids.some((id) => shopArtikel(id))));
-/** Rechnung zu einem Bundle wie in der Datenbank: Einzelpreise, was mir fehlt und was ich jetzt zahle (anteilig, wenn ich Teile besitze). */
-export function shopBuendelRechnung(b) {
-  const artikel = b.artikel_ids.map(shopArtikel).filter(Boolean);
+/** Bekommt man bei Varianten im Bundle ALLE? Ohne Migration 0044 (Spalte fehlt) kauft die Datenbank immer alles; mit ihr ist „Auswahl“ der Standard. */
+export const shopBuendelAlle = (b) => b.varianten_alle !== false;
+/**
+ * Rechnung zu einem Bundle wie in der Datenbank (0042/0044). Gibt es im Bundle mehrere Varianten einer Gruppe und die Auswahl ist an,
+ * entsteht je Gruppe ein „slot“ ({ gruppe, artikel, gewaehlt }); der Käufer bekommt nur den gewählten. wahl: Map slotSchlüssel → Artikel-ID
+ * (ohne Eintrag: eine schon gekaufte Variante, sonst die erste). Preis und Nachlass bei Teilbesitz gelten für das, was man tatsächlich bekommt.
+ */
+export function shopBuendelRechnung(b, wahl = new Map()) {
+  const alle = b.artikel_ids.map(shopArtikel).filter(Boolean);
+  const gruppen = new Map();
+  if (!shopBuendelAlle(b)) for (const a of alle) if (a.gruppe) gruppen.set(`${a.art ?? 'schild'}|${a.gruppe}`, [...(gruppen.get(`${a.art ?? 'schild'}|${a.gruppe}`) ?? []), a]);
+  const slots = [...gruppen].filter(([, l]) => l.length >= 2).map(([schluessel, artikel]) => {
+    const w = artikel.find((a) => a.id === wahl.get(schluessel)) ?? artikel.find((a) => shop.gekauft.has(a.id)) ?? artikel[0];
+    return { schluessel, gruppe: artikel[0].gruppe, artikel, gewaehlt: w.id };
+  });
+  const inSlot = new Set(slots.flatMap((sl) => sl.artikel.map((a) => a.id)));
+  const artikel = alle.filter((a) => !inSlot.has(a.id) || slots.some((sl) => sl.gewaehlt === a.id));
   const summe = artikel.reduce((n, a) => n + a.preis, 0);
   const fehlend = artikel.filter((a) => !shop.gekauft.has(a.id));
   const fehlt = fehlend.reduce((n, a) => n + a.preis, 0);
   const zahlen = fehlend.length ? (summe === 0 ? b.preis : Math.round((b.preis * fehlt) / summe)) : 0;
-  return { artikel, summe, fehlend, fehlt, zahlen, besitzt: artikel.length - fehlend.length, komplett: artikel.length > 0 && !fehlend.length, spart: Math.max(0, fehlt - zahlen) };
+  return { artikel, alle, slots, summe, fehlend, fehlt, zahlen, besitzt: artikel.length - fehlend.length, komplett: artikel.length > 0 && !fehlend.length, spart: Math.max(0, fehlt - zahlen) };
 }
 const fehlt0042 = (e) => e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42883');
 const MELDUNG_0042 = 'Bundles gibt es erst mit Migration 0042.';
 
-export async function shopBuendelKaufen(id) {
-  const { data, error } = await sb.rpc('shop_buendel_kaufen', { buendel: id });
-  if (error) throw new Error(fehlt0042(error) ? MELDUNG_0042 : /Aura|gekauft|gibt es nicht/.test(error.message ?? '') ? error.message : 'Kaufen hat nicht geklappt.');
+/** wahl = Artikel-IDs der gewählten Varianten (nur nötig, wenn das Bundle eine Auswahl verlangt). */
+export async function shopBuendelKaufen(id, wahl = []) {
+  const { data, error } = await sb.rpc('shop_buendel_kaufen', wahl.length ? { buendel: id, wahl } : { buendel: id });
+  if (error) throw new Error(fehlt0042(error) ? MELDUNG_0042 : /Aura|gekauft|gibt es nicht|wähle|Auswahl/.test(error.message ?? '') ? error.message : 'Kaufen hat nicht geklappt.');
   if (typeof data === 'number') { state.aura.set(state.meId, data); melden('aura'); }
   await ladeShop(); // gekaufte Artikel neu laden
 }
 
 /** Admin: Bundle anlegen (id leer) oder ändern. artikelIds = die enthaltenen Artikel (mindestens zwei). */
-export async function shopBuendelSpeichern(id, { name, beschreibung, preis, artikelIds, kategorie }) {
+export async function shopBuendelSpeichern(id, { name, beschreibung, preis, artikelIds, kategorie, variantenAlle = false }) {
   const n = String(name ?? '').trim();
   if (!n) throw new Error('Bitte einen Namen eingeben.');
   if (n.length > 40) throw new Error('Der Name darf höchstens 40 Zeichen haben.');
@@ -1197,15 +1212,23 @@ export async function shopBuendelSpeichern(id, { name, beschreibung, preis, arti
   if (ids.length < 2) throw new Error('Ein Bundle braucht mindestens zwei Artikel.');
   const satz = { name: n, beschreibung: beschreibung?.trim() || null, preis };
   if (kategorie?.trim()) satz.kategorie = kategorie.trim().slice(0, 30);
-  const ohneKategorie = (e) => e && satz.kategorie && (e.code === 'PGRST204' || e.code === '42703'); // 0043 fehlt: Bundle liegt dann in „Allgemein“
+  if (variantenAlle !== undefined) satz.varianten_alle = !!variantenAlle;
+  // Spalte fehlt (0043: kategorie, 0044: varianten_alle): ohne sie weiter; „alle Varianten“ geht ohne 0044 von selbst, „Auswahl“ nicht
+  const fehltSpalte = (e, spalte) => e && (e.code === 'PGRST204' || e.code === '42703') && new RegExp(spalte).test(e.message ?? '');
+  const ohneKategorie = (e) => fehltSpalte(e, 'kategorie') && satz.kategorie;
+  const ohneAlle = (e) => { if (!fehltSpalte(e, 'varianten_alle')) return false; if (!satz.varianten_alle) { delete satz.varianten_alle; return true; } return false; };
   let bid = id;
   if (id) {
     let { error } = await sb.from('shop_buendel').update(satz).eq('id', id);
     if (ohneKategorie(error)) { delete satz.kategorie; ({ error } = await sb.from('shop_buendel').update(satz).eq('id', id)); }
+    if (ohneAlle(error)) ({ error } = await sb.from('shop_buendel').update(satz).eq('id', id));
+    if (fehltSpalte(error, 'varianten_alle')) throw new Error('„Auswahl bei Varianten“ gibt es erst mit Migration 0044.');
     if (error) throw new Error(fehlt0042(error) ? MELDUNG_0042 : 'Speichern hat nicht geklappt.');
   } else {
     let { data, error } = await sb.from('shop_buendel').insert(satz).select('id').single();
     if (ohneKategorie(error)) { delete satz.kategorie; ({ data, error } = await sb.from('shop_buendel').insert(satz).select('id').single()); }
+    if (ohneAlle(error)) ({ data, error } = await sb.from('shop_buendel').insert(satz).select('id').single());
+    if (fehltSpalte(error, 'varianten_alle')) throw new Error('„Auswahl bei Varianten“ gibt es erst mit Migration 0044.');
     if (error || !data) throw new Error(fehlt0042(error) ? MELDUNG_0042 : 'Speichern hat nicht geklappt.');
     bid = data.id;
   }

@@ -1297,3 +1297,7 @@ button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 .shop2__buendel-liste li { justify-content: space-between; }
 .shop2__als-mitglied { margin: 0; padding: 8px 16px; background: color-mix(in srgb, var(--akzent) 22%, var(--seite)); font-size: .9rem; text-align: center; }
 .knopf-rund--an { background: var(--akzent); color: #fff; }
+
+/* Bundles mit Varianten (Migration 0044): Auswahl je Variantengruppe */
+.shop2__wahl { display: flex; flex-direction: column; gap: 6px; }
+.shop2__wahl-titel { margin: 0; font-weight: 700; }
