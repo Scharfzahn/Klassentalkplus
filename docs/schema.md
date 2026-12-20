@@ -250,4 +250,11 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 * **`admin_tag_zuruecksetzen()`**: Tag, Symbol und Farbe leeren, `tag_frei` wieder auf false; war `tag_frei` true, kommen `private.tag_preis()` (20) Aura zurück (auch wenn die Freischaltung nur aus dem Bestand von 0038 stammte). Das reine ADMN gibt nichts zurück.
 * App: „Mein Konto → Nur für Admins: Zurücksetzen“ (`adminResetAbschnitt()` in `ui-profil.js`, Rückfrage vor jedem Reset).
 
+### Migration 0041 – Shop-Varianten
+* `shop_artikel.gruppe` (≤ 40 Zeichen), `variante` (≤ 20), `variante_farbe` (`#rrggbb`), alle optional. Artikel mit gleicher Gruppe und gleicher Art zeigt die App als **eine** Karte mit Farbpunkten; jede Variante bleibt ein eigener Artikel (eigener Preis, eigener Kauf). Admins pflegen die Felder über „Bearbeiten“ / „Neuer Artikel“.
+
+### Migration 0042 – Shop-Bundles
+* `shop_buendel` (Name, Beschreibung, Preis, `aktiv`, `sichtbar_bis`, `position`) und `shop_buendel_artikel` (Zuordnung, löschen kaskadiert). Lesen: Mitglieder, Schreiben: Admins.
+* **`shop_buendel_kaufen(buendel)`**: Preis = Bundle-Preis, anteilig gekürzt, wenn man Teile schon besitzt (`round(preis * Summe_fehlend / Summe_alle)`). Die fehlenden Artikel landen einzeln in `shop_kaeufe`, der gezahlte Betrag ist anteilig verteilt (Summe stimmt genau), daher gibt der Admin-Reset (0040) alles korrekt zurück. Fehler, wenn schon alles gekauft ist.
+
 **Edge Function `push`, Aktion `schulplaner`** (ohne neue Migration): schlägt `profiles.sp_id` der aufrufenden Person nach und schickt dem Schulplaner eine unterschriebene Anfrage (`erinnerungsAusweis` in `_shared/ausweis.ts`: `typ` erinnerung, 60 s, Einmal-Kennung, HMAC mit `SCHULPLANER_KEY`) an `POST <Schulplaner>/api/partner/klassentalk/erinnerung`. Der Schulplaner schickt die Mitteilung selbst (Tipp öffnet die Schulplaner-App) und antwortet mit `{ geraete, geschickt }`; KlassenTalk+ sendet dabei nichts. Gleiches Tempolimit (5 pro Minute) wie `test`. `ausweisPruefen` lehnt Ausweise mit `typ` ab. Client: `ui-schulplaner.js` (Knopf unter der Kanalliste, Schalter in der Einführung).

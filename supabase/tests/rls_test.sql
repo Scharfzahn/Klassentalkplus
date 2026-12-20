@@ -1212,6 +1212,103 @@ begin
   perform t.root();
 end $$;
 
+\echo == Shop-Varianten (Migration 0041)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+  v1 uuid := '55000000-0000-4000-8000-000000000001';
+begin
+  perform t.login(A);
+  insert into public.shop_artikel (id, name, preis, pfad, gruppe, variante, variante_farbe)
+    values (v1, 'Welle Rot', 10, 'shop/55000000-0000-4000-8000-000000000001.png', 'Welle', 'Rot', '#ff0000');
+  perform t.eq('Variante gespeichert', (select variante_farbe from public.shop_artikel where id = v1), '#ff0000');
+  perform t.fails('Farbe muss #rrggbb sein', format('update public.shop_artikel set variante_farbe = ''rot'' where id = %L', v1), 'check');
+  perform t.fails('Gruppe nicht leer', format('update public.shop_artikel set gruppe = ''   '' where id = %L', v1), 'check');
+  perform t.fails('Variantenname höchstens 20 Zeichen', format('update public.shop_artikel set variante = %L where id = %L', repeat('x', 21), v1), 'check');
+  perform t.login(C);
+  perform t.eq('Mitglieder sehen die Variante', (select variante from public.shop_artikel where id = v1), 'Rot');
+  update public.shop_artikel set variante = 'Blau' where id = v1; -- RLS: 0 Zeilen
+  perform t.eq('Mitglied ändert nichts (0 Zeilen)', (select variante from public.shop_artikel where id = v1), 'Rot');
+  perform t.root();
+end $$;
+
+\echo == Shop-Bundles (Migration 0042)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+  x1 uuid := '56000000-0000-4000-8000-000000000001'; x2 uuid := '56000000-0000-4000-8000-000000000002'; x3 uuid := '56000000-0000-4000-8000-000000000003';
+  b uuid := '56000000-0000-4000-8000-0000000000b1'; b2 uuid := '56000000-0000-4000-8000-0000000000b2';
+  r integer;
+begin
+  perform t.login(A);
+  insert into public.shop_artikel (id, name, preis, pfad, created_at) values
+    (x1, 'B-Eins', 30, 'shop/56000000-0000-4000-8000-000000000001.png', now() - interval '3 days'),
+    (x2, 'B-Zwei', 20, 'shop/56000000-0000-4000-8000-000000000002.png', now() - interval '2 days'),
+    (x3, 'B-Drei', 50, 'shop/56000000-0000-4000-8000-000000000003.png', now() - interval '1 day');
+  insert into public.shop_buendel (id, name, preis) values (b, 'Paket', 70);
+  insert into public.shop_buendel_artikel (buendel_id, artikel_id) values (b, x1), (b, x2), (b, x3);
+  perform t.login(C);
+  perform t.eq('Mitglied sieht das Bundle', (select count(*) from public.shop_buendel where id = b), 1::bigint);
+  perform t.eq('Mitglied sieht die Artikel im Bundle', (select count(*) from public.shop_buendel_artikel where buendel_id = b), 3::bigint);
+  perform t.fails('Mitglied legt kein Bundle an', 'insert into public.shop_buendel (name, preis) values (''Mein'', 1)', 'row-level');
+  update public.shop_buendel set preis = 1 where id = b; -- RLS: 0 Zeilen
+  perform t.eq('Preis blieb 70', (select preis from public.shop_buendel where id = b), 70);
+  perform t.fails('Mitglied fügt keinen Artikel hinzu', format('insert into public.shop_buendel_artikel values (%L, %L)', b, x1), 'row-level');
+  perform t.fails('Direktes Eintragen in shop_kaeufe verboten', format('insert into public.shop_kaeufe (user_id, artikel_id, preis) values (%L, %L, 0)', C, x1), 'permission denied');
+  perform t.login(A); perform public.aura_setzen(C, 60);
+  perform t.login(C);
+  perform t.fails('Zu wenig Aura (60 < 70)', format('select public.shop_buendel_kaufen(%L)', b), 'brauchst du 70');
+  perform t.login(A); perform public.aura_setzen(C, 100);
+  perform t.login(C);
+  r := public.shop_buendel_kaufen(b);
+  perform t.eq('Bundle kostet 70, Rest 30', r, 30);
+  perform t.eq('Alle drei Artikel gehören C', (select count(*) from public.shop_kaeufe where user_id = C and artikel_id in (x1, x2, x3)), 3::bigint);
+  perform t.eq('Verteilter Preis ergibt genau 70', (select sum(preis) from public.shop_kaeufe where user_id = C and artikel_id in (x1, x2, x3)), 70::bigint);
+  perform t.fails('Nochmal kaufen geht nicht', format('select public.shop_buendel_kaufen(%L)', b), 'schon alles');
+  perform t.fails('Einzelkauf eines enthaltenen Artikels geht nicht', format('select public.shop_kaufen(%L)', x1), 'schon gekauft');
+  -- teilweise Besitz: anteilig günstiger
+  perform t.root();
+  delete from public.shop_kaeufe where user_id = C and artikel_id in (x2, x3); -- als Superuser
+  perform t.login(A); perform public.aura_setzen(C, 100); perform t.login(C);
+  r := public.shop_buendel_kaufen(b);
+  -- fehlend: 20 + 50 = 70 von 100 → 70 * 0.7 = 49
+  perform t.eq('Teilbesitz: nur 49 statt 70', r, 51);
+  perform t.eq('Teilbesitz: neu gezahlte Preise 49', (select sum(preis) from public.shop_kaeufe where user_id = C and artikel_id in (x2, x3)), 49::bigint);
+  -- Admin-Reset gibt exakt zurück (hier als A mit eigenem Kauf)
+  perform t.login(A); perform public.aura_setzen(A, 100);
+  r := public.shop_buendel_kaufen(b);
+  perform t.eq('Admin zahlt auch: 100 - 70', r, 30);
+  perform t.eq('Admin-Reset gibt 70 zurück', public.admin_shop_zuruecksetzen(), 100);
+  -- ausgeblendet / abgelaufen
+  update public.shop_buendel set aktiv = false where id = b;
+  perform t.login(C);
+  perform t.fails('Ausgeblendetes Bundle nicht kaufbar', format('select public.shop_buendel_kaufen(%L)', b), 'gibt es nicht');
+  perform t.login(A);
+  update public.shop_buendel set aktiv = true, sichtbar_bis = now() - interval '1 hour' where id = b;
+  perform t.login(C);
+  perform t.fails('Abgelaufenes Bundle nicht kaufbar', format('select public.shop_buendel_kaufen(%L)', b), 'gibt es nicht');
+  -- Preis 0 bei ungleichen Rundungen: 3 Artikel zu 1 Aura, Bundle 1
+  perform t.login(A);
+  insert into public.shop_artikel (id, name, preis, pfad) values
+    ('56000000-0000-4000-8000-000000000011', 'R1', 1, 'shop/56000000-0000-4000-8000-000000000011.png'),
+    ('56000000-0000-4000-8000-000000000012', 'R2', 1, 'shop/56000000-0000-4000-8000-000000000012.png'),
+    ('56000000-0000-4000-8000-000000000013', 'R3', 1, 'shop/56000000-0000-4000-8000-000000000013.png');
+  insert into public.shop_buendel (id, name, preis) values (b2, 'Rundung', 1);
+  insert into public.shop_buendel_artikel select b2, id from public.shop_artikel where name in ('R1', 'R2', 'R3');
+  perform public.aura_setzen(A, 10);
+  perform t.eq('Rundung: Bundle für 1 Aura', public.shop_buendel_kaufen(b2), 9);
+  perform t.eq('Rundung: Summe der Einzelpreise genau 1', (select sum(preis) from public.shop_kaeufe where user_id = A and artikel_id in (select id from public.shop_artikel where name in ('R1', 'R2', 'R3'))), 1::bigint);
+  perform t.eq('Reset gibt genau 1 zurück', public.admin_shop_zuruecksetzen(), 10);
+  -- Löschen: Bundle weg, Artikel bleiben
+  delete from public.shop_buendel where id = b2;
+  perform t.eq('Artikel bleiben nach Bundle-Löschen', (select count(*) from public.shop_artikel where name = 'R1'), 1::bigint);
+  perform t.eq('Verknüpfungen weg', (select count(*) from public.shop_buendel_artikel where buendel_id = b2), 0::bigint);
+  delete from public.shop_artikel where id = x1;
+  perform t.eq('Artikel löschen nimmt ihn aus dem Bundle', (select count(*) from public.shop_buendel_artikel where buendel_id = b), 2::bigint);
+  perform public.aura_setzen(A, 0); perform public.aura_setzen(C, 0);
+  perform t.root();
+end $$;
+
 \echo == Aura-Belohnungen (Migration 0033)
 do $$
 declare

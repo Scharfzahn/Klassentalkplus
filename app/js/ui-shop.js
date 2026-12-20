@@ -99,9 +99,21 @@ export function shopOeffnen() {
   }
 
   // ---- Details (Blatt): große Vorschau, Kaufen / Tragen / Ablegen, Admin: herausnehmen
-  function details(a) {
+  function details(a0, geschwister = [a0]) {
     haptik('tipp');
     let zu = null;
+    const huelle = el('div', { class: 'shop2__detail' }); // Inhalt wird beim Wechsel der Variante neu gebaut
+    const fuell = (a) => { leeren(huelle); huelle.append(...inhalt(a)); };
+    const varianten = (a) => (geschwister.length < 2 ? null : el('div', { class: 'shop2__varianten', role: 'radiogroup', 'aria-label': 'Variante' },
+      geschwister.map((v) => el('button', {
+        class: 'shop2-variante', type: 'button', role: 'radio', 'aria-checked': String(v.id === a.id),
+        onclick: () => { if (v.id === a.id) return; haptik('tipp'); fuell(v); },
+      }, [
+        v.variante_farbe ? el('span', { class: 'shop2-variante__punkt', style: { background: v.variante_farbe }, 'aria-hidden': 'true' }) : null,
+        v.variante || v.name,
+        chat.shop.gekauft.has(v.id) ? el('span', { class: 'nur-vorlesen', text: ', gekauft' }) : null,
+      ].filter(Boolean)))));
+    function inhalt(a) {
     const aura = chat.auraVon(chat.state.meId);
     const deko = istDeko(a);
     const wort = deko ? 'Deko' : 'Schild';
@@ -120,9 +132,10 @@ export function shopOeffnen() {
               () => tu(async () => { await chat.shopKaufen(a.id); await tragen(a.id); }, 'Gekauft und angelegt!'), false);
           },
         }, [`Für ${a.preis} Aura kaufen`]);
-    zu = blatt([
+    return [
       el('div', { class: 'shop2__detail-vorschau' }, [vorschau(a, true)]),
-      el('h2', { text: a.name }),
+      varianten(a),
+      el('h2', { text: geschwister.length > 1 && a.gruppe ? a.gruppe : a.name }),
       el('p', { text: a.beschreibung || katVon(a) }),
       el('p', { class: 'shop2__preis' }, z === 'neu' ? [icon('funke'), `${a.preis} Aura`] : [icon('haken'), z === 'an' ? 'Trägst du gerade' : 'Gekauft']),
       knopf,
@@ -136,25 +149,38 @@ export function shopOeffnen() {
         zu?.();
         bestaetigen('Aus dem Shop nehmen?', 'Wer es gekauft hat, verliert es. Aura gibt es nicht zurück.', 'Entfernen', () => tu(() => chat.shopArtikelLoeschen(a.id), 'Entfernt.'));
       } }, [icon('loeschen'), 'Aus dem Shop nehmen']) : null,
-    ].filter(Boolean), { klasse: 'blatt--shop-detail' });
+    ].filter(Boolean);
+    }
+    zu = blatt([huelle], { klasse: 'blatt--shop-detail' });
+    fuell(a0);
   }
 
-  const karte = (a) => {
+  // Eine Karte = ein Artikel oder eine Gruppe von Varianten (Migration 0041): dann Farbpunkte, Vorschau der getragenen/gekauften/ersten
+  const karte = (k) => {
+    const a = chat.shopHauptArtikel(k);
+    const gruppe = k.artikel.length > 1;
     const z = zustand(a);
-    const aus = !chat.shopSichtbar(a);
+    const aus = k.artikel.every((x) => !chat.shopSichtbar(x));
+    const ab = gruppe && new Set(k.artikel.map((x) => x.preis)).size > 1 ? Math.min(...k.artikel.map((x) => x.preis)) : null;
+    const titel = gruppe && k.gruppe ? k.gruppe : a.name;
     return el('button', {
       class: `shop2-karte${z === 'an' ? ' shop2-karte--an' : ''}${aus ? ' shop2-karte--aus' : ''}`, type: 'button', role: 'listitem',
-      'aria-label': `${a.name}, ${z === 'an' ? 'trägst du' : z === 'gekauft' ? 'gekauft' : `${a.preis} Aura`}${aus ? ', ausgeblendet' : ''}`,
-      onclick: () => details(a),
+      'aria-label': `${titel}${gruppe ? `, ${k.artikel.length} Varianten` : ''}, ${z === 'an' ? 'trägst du' : z === 'gekauft' ? 'gekauft' : `${ab !== null ? 'ab ' : ''}${ab ?? a.preis} Aura`}${aus ? ', ausgeblendet' : ''}`,
+      onclick: () => details(a, k.artikel),
     }, [
       el('span', { class: `shop2-karte__bild${istDeko(a) ? ' shop2-karte__bild--deko' : ''}` }, [vorschau(a)]),
-      el('span', { class: 'shop2-karte__name', text: a.name }),
+      el('span', { class: 'shop2-karte__name', text: titel }),
+      gruppe ? el('span', { class: 'shop2-karte__punkte', 'aria-hidden': 'true' }, [
+        ...k.artikel.slice(0, 6).map((x) => el('span', { class: `shop2-variante__punkt${x.id === a.id ? ' shop2-variante__punkt--da' : ''}`, style: { background: x.variante_farbe || 'var(--text-2)' }, title: x.variante || x.name })),
+        k.artikel.length > 6 ? el('span', { class: 'shop2-karte__mehr', text: `+${k.artikel.length - 6}` }) : null,
+      ].filter(Boolean)) : null,
       el('span', { class: 'shop2-karte__preis' }, [
-        ...(z === 'neu' ? [icon('funke'), String(a.preis)] : [el('span', { class: 'shop2-karte__marke', text: z === 'an' ? 'Trägst du' : 'Gekauft' })]),
+        ...(z === 'neu' ? [icon('funke'), `${ab !== null ? 'ab ' : ''}${ab ?? a.preis}`] : [el('span', { class: 'shop2-karte__marke', text: z === 'an' ? 'Trägst du' : 'Gekauft' })]),
         ...(aus ? [el('span', { class: 'shop2-karte__marke shop2-karte__marke--aus', text: 'Ausgeblendet' })] : []),
       ]),
-    ]);
+    ].filter(Boolean));
   };
+  const einzeln = (liste) => liste.map((a) => ({ gruppe: null, artikel: [a] }));
 
   // Banner einer Kategorie: Hintergrund = Schild des neuesten Artikels, darüber der Name groß; Pfeil öffnet die Kategorie
   // Banner einer Kategorie: eingestelltes Bild/Video (0032), sonst das erste Schild; dazu Name, Untertitel, Pfeil
@@ -228,16 +254,30 @@ export function shopOeffnen() {
         const liste = sortiert(alle.filter((a) => katVon(a) === k));
         inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': k }, [
           banner(k, liste),
-          el('div', { class: 'shop2__reihe', role: 'list' }, liste.map(karte)),
+          el('div', { class: 'shop2__reihe', role: 'list' }, chat.shopKarten(liste).map(karte)),
         ]));
       }
     } else {
       const liste = sortiert(ansicht === MEINE ? meine : alle.filter((a) => katVon(a) === ansicht));
       inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': ansicht === MEINE ? 'Meine Artikel' : ansicht }, [
         el('h2', { class: 'shop2__ueberschrift', text: ansicht === MEINE ? 'Meine Artikel' : ansicht }),
-        el('div', { class: 'shop2__gitter', role: 'list' }, liste.map(karte)),
+        el('div', { class: 'shop2__gitter', role: 'list' }, (ansicht === MEINE ? einzeln(liste) : chat.shopKarten(liste)).map(karte)),
       ]));
     }
+  }
+
+  // Admins: Felder für Varianten (Gruppe, Name der Variante, Farbpunkt). Leere Gruppe = einzelner Artikel.
+  function varianteFelder(a) {
+    const gruppen = [...new Set(chat.shop.artikel.map((x) => x.gruppe).filter(Boolean))];
+    const liste = el('datalist', { id: `shop-gruppen-${a ? 'bearbeiten' : 'neu'}` }, gruppen.map((g) => el('option', { value: g })));
+    const gruppe = el('input', { class: 'feld', type: 'text', maxlength: '40', value: a?.gruppe ?? '', placeholder: 'Gruppe für Varianten (z. B. Welle) – leer = einzeln', 'aria-label': 'Gruppe', list: liste.id });
+    const variante = el('input', { class: 'feld', type: 'text', maxlength: '20', value: a?.variante ?? '', placeholder: 'Name der Variante (z. B. Rot)', 'aria-label': 'Name der Variante' });
+    const farbe = el('input', { class: 'feld shop2__farbe', type: 'color', value: a?.variante_farbe || '#cccccc', 'aria-label': 'Farbpunkt der Variante' });
+    const ohne = el('input', { type: 'checkbox', id: `shop-ohne-farbe-${a ? 'b' : 'n'}`, checked: a ? !a.variante_farbe : true });
+    return {
+      knoten: [gruppe, liste, variante, el('div', { class: 'shop2__zeit-zeile' }, [farbe, el('label', { class: 'shop2__haken', for: ohne.id }, [ohne, 'Ohne Farbpunkt'])])],
+      wert: () => ({ gruppe: gruppe.value, variante: variante.value, farbe: ohne.checked ? '' : farbe.value }),
+    };
   }
 
   // Admins: Name, Beschreibung, Kategorie und Preis eines Schilds ändern
@@ -249,17 +289,18 @@ export function shopOeffnen() {
     const text = el('input', { class: 'feld', type: 'text', maxlength: '120', value: a.beschreibung ?? '', placeholder: 'Beschreibung (optional)', 'aria-label': 'Beschreibung' });
     const kategorie = el('input', { class: 'feld', type: 'text', maxlength: '30', value: katVon(a), 'aria-label': 'Kategorie', list: 'shop-kategorien-bearbeiten' });
     const preis = el('input', { class: 'feld', type: 'number', min: '0', max: '100000', step: '1', value: String(a.preis), 'aria-label': 'Preis in Aura', inputmode: 'numeric' });
+    const vf = varianteFelder(a);
     let zu = null;
     const los = el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: async () => {
       los.disabled = true;
-      const ok = await tu(() => chat.shopArtikelAendern(a.id, { name: name.value, beschreibung: text.value, preis: Number(preis.value), kategorie: kategorie.value }), 'Gespeichert.');
+      const ok = await tu(() => chat.shopArtikelAendern(a.id, { name: name.value, beschreibung: text.value, preis: Number(preis.value), kategorie: kategorie.value, variante: vf.wert() }), 'Gespeichert.');
       los.disabled = false;
       if (ok) zu?.();
     } }, ['Speichern']);
     zu = blatt([
       el('h2', { text: `„${a.name}“ bearbeiten` }),
       el('p', { class: 'verw-hilfe', text: 'Wer das Schild schon gekauft hat, behält es. Ein neuer Preis gilt nur für neue Käufe (es gibt keine Rückerstattung).' }),
-      name, text, kategorie, vorschlag, preis, los,
+      name, text, kategorie, vorschlag, preis, ...vf.knoten, los,
     ]);
   }
 
@@ -284,17 +325,18 @@ export function shopOeffnen() {
     };
     art.addEventListener('change', artGewaehlt);
     artGewaehlt();
+    const vf = varianteFelder(null);
     let zu = null;
     const los = el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: async () => {
       los.disabled = true;
-      const ok = await tu(() => chat.shopArtikelAnlegen({ name: name.value, beschreibung: text.value, preis: Number(preis.value), datei: datei.files?.[0], kategorie: kategorie.value, art: art.value }), 'Im Shop!');
+      const ok = await tu(() => chat.shopArtikelAnlegen({ name: name.value, beschreibung: text.value, preis: Number(preis.value), datei: datei.files?.[0], kategorie: kategorie.value, art: art.value, variante: vf.wert() }), 'Im Shop!');
       los.disabled = false;
       if (ok) zu?.();
     } }, [icon('plus'), 'In den Shop stellen']);
     zu = blatt([
       el('h2', { text: 'Neuer Artikel' }),
       art, hinweis,
-      datei, name, text, kategorie, vorschlag, preis, los,
+      datei, name, text, kategorie, vorschlag, preis, ...vf.knoten, los,
     ]);
   }
 

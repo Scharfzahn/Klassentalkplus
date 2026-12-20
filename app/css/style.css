@@ -1252,3 +1252,15 @@ button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 .deko-wahl__knopf .schild-wahl__text { flex: 1; }
 .deko-wahl .avatar--shop { --groesse: 34px; }
 .deko-wahl .deko-vorschau { padding: 6px; }
+
+/* Shop-Varianten (Migration 0041): Farbpunkte auf der Karte, Auswahl in den Details */
+.shop2__detail { display: contents; }
+.shop2-karte__punkte { display: flex; align-items: center; gap: 5px; padding: 0 12px; }
+.shop2-karte__mehr { font-size: .75rem; color: var(--text-2); font-weight: 600; }
+.shop2-variante__punkt { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.shop2-variante__punkt--da { outline: 2px solid var(--text); outline-offset: 1px; }
+.shop2__varianten { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.shop2-variante { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 14px; border: 1px solid var(--linie); border-radius: 999px; background: var(--flaeche); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.shop2-variante[aria-checked="true"] { border-color: var(--akzent, #5865f2); box-shadow: 0 0 0 2px var(--akzent, #5865f2) inset; }
+.shop2-variante .shop2-variante__punkt { width: 16px; height: 16px; }
+.shop2__farbe { width: 64px; min-height: 44px; padding: 2px; }

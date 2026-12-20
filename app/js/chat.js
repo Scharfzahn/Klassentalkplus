@@ -1182,7 +1182,7 @@ export async function shopDekoTragen(id) {
 }
 
 /** Admin: neues Schild in den Shop stellen (Datei landet in namensschilder/shop/). */
-export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kategorie, art = 'schild' }) {
+export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kategorie, art = 'schild', variante: v }) {
   const endung = SCHILD_TYPEN[datei?.type];
   if (!endung) throw new Error('Bitte ein PNG, JPEG, WebP, GIF oder WebM wählen.');
   if (art === 'deko' && endung === 'jpg') throw new Error('Eine Deko braucht eine transparente Mitte: bitte PNG, WebP, GIF oder WebM.');
@@ -1196,7 +1196,14 @@ export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kat
   const satz = { name: name.trim(), beschreibung: beschreibung?.trim() || null, preis, pfad };
   if (kategorie?.trim()) satz.kategorie = kategorie.trim().slice(0, 30);
   if (art === 'deko') satz.art = 'deko';
+  const vf = varianteFelder(v);
+  Object.assign(satz, vf.satz);
   let { error: e2 } = await sb.from('shop_artikel').insert(satz);
+  if (e2 && fehlt0041(e2)) { // 0041 fehlt: ohne Varianten weiter, wenn keine verlangt waren
+    if (vf.benutzt) { await speicher.remove([pfad]).catch(() => {}); throw new Error(MELDUNG_0041); }
+    for (const k of VARIANTEN_SPALTEN) delete satz[k];
+    ({ error: e2 } = await sb.from('shop_artikel').insert(satz));
+  }
   if (e2 && art === 'deko' && (e2.code === 'PGRST204' || e2.code === '42703')) { await speicher.remove([pfad]).catch(() => {}); throw new Error('Avatar-Dekos gibt es erst mit Migration 0039.'); }
   if (e2 && satz.kategorie && (e2.code === 'PGRST204' || e2.code === '42703')) { delete satz.kategorie; ({ error: e2 } = await sb.from('shop_artikel').insert(satz)); } // 0031 fehlt
   if (e2) { await speicher.remove([pfad]).catch(() => {}); throw new Error('Speichern hat nicht geklappt.'); }
@@ -1204,17 +1211,65 @@ export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kat
 }
 
 /** Admin: Name, Beschreibung, Kategorie und Preis eines Schilds ändern. Wer es schon gekauft hat, behält es; der Preis gilt nur für neue Käufe. */
-export async function shopArtikelAendern(id, { name, beschreibung, preis, kategorie }) {
+export async function shopArtikelAendern(id, { name, beschreibung, preis, kategorie, variante: v }) {
   const n = String(name ?? '').trim();
   if (!n) throw new Error('Bitte einen Namen eingeben.');
   if (n.length > 40) throw new Error('Der Name darf höchstens 40 Zeichen haben.');
   if (!Number.isInteger(preis) || preis < 0 || preis > 100000) throw new Error('Der Preis muss zwischen 0 und 100000 Aura liegen.');
   const satz = { name: n, beschreibung: beschreibung?.trim() || null, preis };
   if (kategorie?.trim()) satz.kategorie = kategorie.trim().slice(0, 30);
+  let vf = { satz: {}, benutzt: false };
+  if (v) { vf = varianteFelder(v); Object.assign(satz, vf.satz); }
   let { error } = await sb.from('shop_artikel').update(satz).eq('id', id);
+  if (error && fehlt0041(error) && v) { // 0041 fehlt
+    if (vf.benutzt) throw new Error(MELDUNG_0041);
+    for (const k of VARIANTEN_SPALTEN) delete satz[k];
+    ({ error } = await sb.from('shop_artikel').update(satz).eq('id', id));
+  }
   if (error && satz.kategorie && (error.code === 'PGRST204' || error.code === '42703')) { delete satz.kategorie; ({ error } = await sb.from('shop_artikel').update(satz).eq('id', id)); } // 0031 fehlt
   if (error) throw new Error('Speichern hat nicht geklappt.');
   await ladeShop();
+}
+
+// ---- Varianten (Migration 0041): Artikel mit gleicher Gruppe zeigt der Shop als eine Karte mit Farbpunkten
+const VARIANTEN_SPALTEN = ['gruppe', 'variante', 'variante_farbe'];
+const MELDUNG_0041 = 'Varianten gibt es erst mit Migration 0041.';
+const fehlt0041 = (e) => e && (e.code === 'PGRST204' || e.code === '42703') && /gruppe|variante/.test(e.message ?? '');
+/** { gruppe, variante, farbe } aus den Formularfeldern → Spalten (leer = null) und ob etwas gesetzt ist. */
+function varianteFelder(v = {}) {
+  const gruppe = String(v.gruppe ?? '').trim();
+  const variante = String(v.variante ?? '').trim();
+  const farbe = String(v.farbe ?? '').trim();
+  if (gruppe.length > 40) throw new Error('Die Gruppe darf höchstens 40 Zeichen haben.');
+  if (variante.length > 20) throw new Error('Der Name der Variante darf höchstens 20 Zeichen haben.');
+  if (farbe && !/^#[0-9a-fA-F]{6}$/.test(farbe)) throw new Error('Die Farbe muss wie #ff0000 aussehen.');
+  if (gruppe && !variante) throw new Error('Bitte einen Namen für die Variante eingeben (z. B. „Rot“).');
+  const satz = { gruppe: gruppe || null, variante: gruppe ? variante : null, variante_farbe: gruppe && farbe ? farbe : null };
+  return { satz, benutzt: !!(gruppe || variante || farbe) };
+}
+/**
+ * Teilt eine Artikelliste in Karten: Artikel mit gleicher Gruppe und Art werden eine Karte (Reihenfolge = erster Treffer).
+ * Gibt [{ gruppe: 'Welle' | null, artikel: [...] }] zurück; eine Gruppe mit nur einem Artikel bleibt eine einzelne Karte.
+ */
+export function shopKarten(liste) {
+  const karten = [];
+  const nachSchluessel = new Map();
+  for (const a of liste) {
+    const k = a.gruppe ? `${a.art ?? 'schild'}|${a.gruppe}` : null;
+    const da = k && nachSchluessel.get(k);
+    if (da) { da.artikel.push(a); continue; }
+    const karte = { gruppe: null, artikel: [a] };
+    karten.push(karte);
+    if (k) { karte.gruppe = a.gruppe; nachSchluessel.set(k, karte); }
+  }
+  for (const k of karten) if (k.artikel.length < 2) k.gruppe = null;
+  return karten;
+}
+/** Bestandene Varianten einer Karte: die getragene, sonst eine gekaufte, sonst die erste. */
+export function shopHauptArtikel(karte) {
+  const m = ich();
+  const traegt = (a) => (a.art === 'deko' ? m?.avatar_deko_artikel : m?.namensschild_artikel) === a.id;
+  return karte.artikel.find(traegt) ?? karte.artikel.find((a) => shop.gekauft.has(a.id)) ?? karte.artikel[0];
 }
 
 export const shopKategorieVon = (a) => a.kategorie || 'Allgemein';
