@@ -1403,6 +1403,49 @@ begin
   perform t.root();
 end $$;
 
+\echo == Aura-Serie gestaffelt (Migration 0045)
+do $$
+declare
+  F uuid := 'a0000000-0000-0000-0000-000000000007';
+  heute date := (now() at time zone 'Europe/Berlin')::date;
+  r jsonb;
+begin
+  -- je Zeile: so viele Tage am Stück bis gestern vorher → erwartete Tagesmenge und Serien-Bonus heute
+  for r in select jsonb_build_object('vorher', v, 'menge', m, 'serie', se) from (values
+    (0, 1, 0), (5, 1, 0), (6, 1, 6), (7, 2, 0), (12, 2, 0), (13, 1, 6), (14, 3, 0), (19, 3, 0), (20, 1, 6),
+    (21, 4, 0), (26, 4, 0), (27, 1, 6), (28, 4, 0), (60, 4, 0), (69, 1, 6)) as x(v, m, se)
+  loop
+    perform t.root();
+    delete from public.aura_belohnungen where profile_id = F and art in ('taeglich', 'serie');
+    insert into public.aura_belohnungen (profile_id, art, bezug, menge)
+      select F, 'taeglich', (heute - k)::text, 1 from generate_series(1, (r ->> 'vorher')::int) k;
+    perform t.login(F);
+    perform t.eq(format('Serie: %s Tage vorher → Tagesmenge', r ->> 'vorher'), (public.aura_taeglich() ->> 'menge')::int, (r ->> 'menge')::int);
+    perform t.root();
+    perform t.eq(format('Serie: %s Tage vorher → Serien-Bonus', r ->> 'vorher'),
+      coalesce((select menge from public.aura_belohnungen where profile_id = F and art = 'serie' and bezug = heute::text), 0), (r ->> 'serie')::int);
+  end loop;
+  -- Gesamtmenge am 7. und 14. Tag: 7 Aura
+  perform t.root();
+  delete from public.aura_belohnungen where profile_id = F and art in ('taeglich', 'serie');
+  insert into public.aura_belohnungen (profile_id, art, bezug, menge) select F, 'taeglich', (heute - k)::text, 1 from generate_series(1, 6) k;
+  perform t.login(F);
+  perform public.aura_taeglich();
+  perform t.root();
+  perform t.eq('Am 7. Tag insgesamt 7 Aura', (select sum(menge) from public.aura_belohnungen where profile_id = F and bezug = heute::text), 7::bigint);
+  perform t.login(F);
+  perform t.eq('Zweimal am Tag: nichts mehr', (public.aura_taeglich() ->> 'menge')::int, 0);
+  -- Lücke setzt die Serie zurück: gestern und vorgestern fehlen nicht, aber vor 4 Tagen schon → Serie 4 → 1 Aura
+  perform t.root();
+  delete from public.aura_belohnungen where profile_id = F and art in ('taeglich', 'serie');
+  insert into public.aura_belohnungen (profile_id, art, bezug, menge) select F, 'taeglich', (heute - k)::text, 1 from generate_series(1, 3) k;
+  insert into public.aura_belohnungen (profile_id, art, bezug, menge) select F, 'taeglich', (heute - k)::text, 1 from generate_series(5, 20) k;
+  perform t.login(F);
+  perform t.eq('Lücke: Serie beginnt neu (Tag 4 = 1 Aura)', (public.aura_taeglich() ->> 'menge')::int, 1);
+  perform t.root();
+  delete from public.aura_belohnungen where profile_id = F and art in ('taeglich', 'serie');
+end $$;
+
 \echo == Shop ausblenden (Migration 0034)
 do $$
 declare

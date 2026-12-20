@@ -341,7 +341,7 @@ export async function belohnungenAbholen() {
   if (!error && data && (data.menge > 0 || data.serie > 0)) {
     await auraNeu();
     belohnung(data.menge, 'Täglicher Bonus');
-    belohnung(data.serie, '7 Tage am Stück – Serien-Bonus');
+    belohnung(data.serie, 'Serien-Bonus: wieder eine Woche am Stück');
   }
   const SCHLUESSEL = `kf_geschenke_${state.meId}`;
   let seit = null;
