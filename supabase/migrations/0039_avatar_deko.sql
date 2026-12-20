@@ -2,7 +2,7 @@
 --   * shop_artikel.art: 'schild' (Namensschild, wie bisher) oder 'deko' (Avatar-Deko).
 --   * Eine Deko ist entweder ein Bild/Video mit transparenter Mitte (Admins laden es hoch, Ordner shop/ im Bucket namensschilder)
 --     oder eine eingebaute CSS-Deko (pfad = 'deko:<schlüssel>'); fünf eingebaute liegen gleich im Shop.
---   * profiles.avatar_deko_artikel: die getragene Deko. Tragen nur, was man besitzt (gekauft; Admins holen gratis, siehe 0038).
+--   * profiles.avatar_deko_artikel: die getragene Deko. Tragen nur, was man besitzt (gekauft; auch Admins zahlen).
 -- Hängt von 0030/0031/0032/0034 und 0038 ab. Nichts Destruktives: neue Spalten, ersetzte Prüfregeln/Funktionen, fünf neue Shop-Zeilen.
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 
