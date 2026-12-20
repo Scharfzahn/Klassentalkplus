@@ -1,5 +1,5 @@
 // Ende-zu-Ende-Test: Tags kosten Aura (Migration 0038). Einmal freischalten (20 Aura), danach frei änderbar.
-// Admins zahlen nie: Tag-Editor sofort da, Shop-Schilder gratis, eigenes Schild ohne 50 Aura.
+// Auch Admins zahlen; gratis ist nur der feste Admin-Tag ADMN (rot, Schild).
 // Start: node tests/e2e/tag-kosten.mjs   (Bildschirmfotos nach $KF_SHOTS, wenn gesetzt)
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
@@ -51,7 +51,7 @@ try {
     await ctx.close();
   }
 
-  // 2) Admin: kein Freischalten nötig, darf ADMN, Shop-Schild gratis
+  // 2) Admin: ADMN gratis (fest rot mit Schild), eigener Tag nur nach Freischalten, Shop und Schilder kosten wie bei allen
   {
     const b = daten(EMANUEL);
     b.leute.find((p) => p.id === EMANUEL.id).tag_frei = false;
@@ -59,28 +59,37 @@ try {
     b.shop.push(artikel());
     const { ctx, page, probleme } = await oeffnen(b, { breit: true });
     await page.getByRole('button', { name: 'Mein Konto' }).click();
-    const feld = page.getByLabel('Tag (2 bis 4 Zeichen)');
-    await feld.waitFor();
-    assert.equal(await page.getByText(/Einmalig 20 Aura/).count(), 0, 'Admins sehen keine Sperre');
-    await feld.fill('ADMN');
-    await page.getByRole('button', { name: 'Tag speichern' }).click();
-    await page.getByText('Tag gespeichert.').waitFor();
-    assert.equal(b.aufrufe.profil.at(-1).daten.tag, 'ADMN');
-    ok('Admin: Tag ohne Freischalten und ohne Aura, „ADMN“ erlaubt');
+    await page.getByText(/Einmalig 20 Aura/).waitFor();
+    assert.equal(await page.getByLabel('Tag (2 bis 4 Zeichen)').isVisible(), false, 'Auch Admins müssen für eigene Tags freischalten');
+    await page.getByRole('button', { name: 'Admin-Tag nehmen' }).click();
+    await page.getByText('Admin-Tag gesetzt.').waitFor();
+    assert.deepEqual(b.aufrufe.profil.at(-1).daten, { tag: 'ADMN', tag_symbol: 'schild', tag_farbe: 'rot' });
+    assert.equal(b.aufrufe.tagFrei ?? 0, 0, 'ADMN braucht kein Freischalten');
+    assert.equal(b.auraKorrektur[EMANUEL.id], 0, 'ADMN kostet keine Aura');
+    await page.getByRole('button', { name: 'Du trägst den Admin-Tag' }).waitFor();
+    await foto(page, 'tag-kosten-admin');
+    ok('Admin: Admin-Tag ADMN gratis (rot, Schild), eigener Tag bleibt gesperrt');
     await page.keyboard.press('Escape');
+    await page.locator('.schleier').waitFor({ state: 'detached' });
 
     await page.getByRole('button', { name: 'Shop', exact: true }).click();
     const shop = page.getByRole('dialog', { name: 'Shop' });
     await shop.getByRole('listitem', { name: /^Teuer/ }).first().click();
-    await page.getByText('500 Aura – für Admins gratis').waitFor();
-    await page.getByRole('button', { name: 'Gratis holen (Admin)' }).click();
-    await page.getByRole('button', { name: 'Holen', exact: true }).click();
-    await page.getByText('Geholt und angelegt!').waitFor();
-    assert.equal(b.kaeufe.find((k) => k.user_id === EMANUEL.id && k.artikel_id === A1).preis, 0);
-    assert.equal(b.auraKorrektur[EMANUEL.id], 0, 'keine Aura abgezogen');
-    ok('Admin holt ein 500-Aura-Schild gratis (Kauf mit Preis 0, Aura bleibt)');
+    await page.getByRole('button', { name: 'Für 500 Aura kaufen' }).click();
+    await page.getByText('Dafür brauchst du 500 Aura').waitFor();
+    ok('Admin: Shop-Schilder kosten den vollen Preis');
     assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
     await ctx.close();
+  }
+  // 3) Mitglied kann ADMN nicht nehmen (auch nicht mit Freischalten)
+  {
+    const b = daten();
+    b.leute.find((p) => p.id === NOAH.id).tag_frei = true;
+    const { ctx, page } = await oeffnen(b, { breit: true });
+    await page.getByRole('button', { name: 'Mein Konto' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Admin-Tag nehmen' }).count(), 0, 'Mitglieder sehen den Admin-Tag nicht');
+    await ctx.close();
+    ok('Mitglieder sehen keinen Admin-Tag-Knopf');
   }
   console.log('\nALLE TAG-KOSTEN-TESTS BESTANDEN');
 } catch (e) {

@@ -9,6 +9,7 @@ import { EIGEN, schildAusPfad, schildFuer, schildVon } from './namensschild.js';
 import { shopOeffnen } from './ui-shop.js';
 import { tagPille } from './tag.js';
 import * as status from './status.js';
+import { dekoVorschau } from './ui-deko.js';
 import { avatarMitStatus, statusPunkt, statusUntertitel } from './ui-status.js';
 import { badgeSymbole, nameFarbe } from './ui-profil-ansicht.js';
 import { append, el, farbeFuer, haptik, leeren, toast } from './util.js';
@@ -205,7 +206,7 @@ export function namensschildAbschnitt() {
     hilfe.textContent = `Ein animierter Hintergrund hinter deinem Namen. Schilder gibt es im Shop – du hast ${aura} Aura.`;
     const optionen = [{ key: null, name: 'Kein Schild', text: 'Schlichte Zeile', tu: async () => { await chat.shopSchildTragen(null); if (ich?.namensschild) await chat.namensschildSetzen(null); } }];
     for (const a of chat.shop.artikel) {
-      if (!chat.shop.gekauft.has(a.id)) continue;
+      if (!chat.shop.gekauft.has(a.id) || chat.shopIstDeko(a)) continue;
       optionen.push({ key: `shop:${a.id}`, name: a.name, text: a.beschreibung || 'Aus dem Shop', pfad: a.pfad, tu: () => chat.shopSchildTragen(a.id) });
     }
     if (ich?.namensschild_bild) {
@@ -245,7 +246,7 @@ export function namensschildAbschnitt() {
   const datei = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/webm', hidden: true });
   const hochladen = el('button', { class: 'btn btn--voll', type: 'button', onclick: () => {
     const aura = chat.auraVon(chat.state.meId);
-    if (!chat.istAdmin() && aura < EIGEN.schwelle) { haptik('fehler'); toast(`Eigene Namensschilder gibt es ab ${EIGEN.schwelle} Aura (du hast ${aura}).`, 'fehler'); return; }
+    if (aura < EIGEN.schwelle) { haptik('fehler'); toast(`Eigene Namensschilder gibt es ab ${EIGEN.schwelle} Aura (du hast ${aura}).`, 'fehler'); return; }
     haptik('tipp');
     datei.click();
   } }, [icon('kamera'), 'Eigenes Namensschild hochladen']);
@@ -263,9 +264,8 @@ export function namensschildAbschnitt() {
   const eigenHilfe = el('p', { class: 'verw-hilfe' });
   const zeichneEigen = () => {
     const aura = chat.auraVon(chat.state.meId);
-    const frei = chat.istAdmin() || aura >= EIGEN.schwelle; // Admins brauchen keine Aura (Migration 0038)
-    hochladen.setAttribute('aria-disabled', frei ? 'false' : 'true');
-    eigenHilfe.textContent = frei
+    hochladen.setAttribute('aria-disabled', aura >= EIGEN.schwelle ? 'false' : 'true');
+    eigenHilfe.textContent = aura >= EIGEN.schwelle
       ? 'Breites Bild (z. B. 600 × 120), PNG, JPEG, WebP, animiertes GIF oder WebM-Video (ohne Ton), höchstens 3 MB. Alle Mitglieder sehen es – bitte nichts Unpassendes.'
       : `Ab ${EIGEN.schwelle} Aura kannst du ein eigenes Bild hochladen.`;
   };
@@ -274,4 +274,47 @@ export function namensschildAbschnitt() {
   zeichneEigen();
   const knoten = el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Namensschild' }), hilfe, wahl, zumShop, hochladen, eigenHilfe, datei]);
   return { knoten, ende: abo };
+}
+
+// ---------------------------------------------------------------- Avatar-Deko (Migration 0039)
+/** Auswahl der Avatar-Deko: Keine, gekaufte Dekos aus dem Shop. Gibt { knoten, ende } zurück. */
+export function dekoAbschnitt() {
+  const wahl = el('div', { class: 'schild-wahl deko-wahl', role: 'radiogroup', 'aria-label': 'Avatar-Deko' });
+  const hilfe = el('p', { class: 'verw-hilfe' });
+  let beschaeftigt = false;
+  const zeichne = () => {
+    const ich = chat.ich();
+    const aura = chat.auraVon(chat.state.meId);
+    const aktuell = ich?.avatar_deko_artikel ?? null;
+    hilfe.textContent = `Ein Rahmen oder Effekt um dein Profilbild – wie bei Discord. Dekos gibt es im Shop (du hast ${aura} Aura).`;
+    const optionen = [{ id: null, name: 'Keine Deko', text: 'Schlichtes Profilbild', pfad: null }];
+    for (const a of chat.shop.artikel) if (chat.shopIstDeko(a) && chat.shop.gekauft.has(a.id)) optionen.push({ id: a.id, name: a.name, text: a.beschreibung || 'Aus dem Shop', pfad: a.pfad });
+    leeren(wahl);
+    for (const o of optionen) {
+      const an = aktuell === o.id;
+      wahl.append(el('button', {
+        class: 'schild-wahl__knopf deko-wahl__knopf', type: 'button', role: 'radio', 'aria-checked': String(an), 'aria-label': o.name,
+        onclick: async () => {
+          if (beschaeftigt || an) return;
+          beschaeftigt = true;
+          haptik('tipp');
+          try { await chat.shopDekoTragen(o.id); haptik('erfolg'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+          beschaeftigt = false;
+          zeichne();
+        },
+      }, [
+        dekoVorschau(o.pfad),
+        el('span', { class: 'schild-wahl__text' }, [el('strong', { text: o.name }), el('small', { text: o.text })]),
+        an && el('span', { class: 'schild-wahl__schloss' }, [icon('haken')]),
+      ].filter(Boolean)));
+    }
+  };
+  const zumShop = el('button', { class: 'btn btn--voll', type: 'button', onclick: (e) => {
+    haptik('tipp');
+    e.currentTarget.closest('.schleier')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); // Konto-Blatt schließen
+    shopOeffnen();
+  } }, [icon('laden'), 'Dekos im Shop ansehen']);
+  const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'shop') zeichne(); });
+  zeichne();
+  return { knoten: el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Avatar-Deko' }), hilfe, wahl, zumShop]), ende: abo };
 }

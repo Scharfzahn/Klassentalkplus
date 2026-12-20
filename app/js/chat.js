@@ -17,9 +17,10 @@ const PERSON_TAG = `${PERSON_SCHILD}, tag, tag_symbol, tag_farbe`; // Migration 
 const PERSON_BILD = `${PERSON_TAG}, namensschild_bild`; // Migration 0028: eigenes Namensschild
 const PERSON_SHOP = `${PERSON_BILD}, namensschild_artikel`; // Migration 0030: Schild aus dem Shop
 const PERSON_TAGFREI = `${PERSON_SHOP}, tag_frei`; // Migration 0038: Tags kosten Aura (einmal freischalten)
+const PERSON_DEKO = `${PERSON_TAGFREI}, avatar_deko_artikel`; // Migration 0039: Avatar-Deko
 // Neueste zuerst: fehlt eine Spalte (Migration noch nicht eingespielt, Fehler 42703), läuft die App mit der nächstälteren Auswahl weiter.
-const PERSON_STUFEN = [PERSON_TAGFREI, PERSON_SHOP, PERSON_BILD, PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
-let PERSON = PERSON_TAGFREI;
+const PERSON_STUFEN = [PERSON_DEKO, PERSON_TAGFREI, PERSON_SHOP, PERSON_BILD, PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
+let PERSON = PERSON_DEKO;
 export const BIO_MAX = 600;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 export const BOT_NAME = 'Klasse8TBot';
@@ -1171,10 +1172,20 @@ export async function shopSchildTragen(id) {
   if (m) { state.leute.set(m.id, { ...m, ...felder }); melden('leute'); }
 }
 
+/** Gekaufte Avatar-Deko tragen (null = ablegen), Migration 0039. */
+export async function shopDekoTragen(id) {
+  const felder = { avatar_deko_artikel: id };
+  const { error } = await sb.from('profiles').update(felder).eq('id', state.meId);
+  if (error) throw new Error(/gekauft/.test(error.message ?? '') ? error.message : error.code === '42703' || error.code === 'PGRST204' ? 'Avatar-Dekos gibt es erst mit Migration 0039.' : 'Speichern hat nicht geklappt.');
+  const m = ich();
+  if (m) { state.leute.set(m.id, { ...m, ...felder }); melden('leute'); }
+}
+
 /** Admin: neues Schild in den Shop stellen (Datei landet in namensschilder/shop/). */
-export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kategorie }) {
+export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kategorie, art = 'schild' }) {
   const endung = SCHILD_TYPEN[datei?.type];
   if (!endung) throw new Error('Bitte ein PNG, JPEG, WebP, GIF oder WebM wählen.');
+  if (art === 'deko' && endung === 'jpg') throw new Error('Eine Deko braucht eine transparente Mitte: bitte PNG, WebP, GIF oder WebM.');
   if (datei.size > SCHILD_BILD_MAX) throw new Error('Die Datei ist zu groß (höchstens 3 MB).');
   if (!name?.trim()) throw new Error('Bitte einen Namen eingeben.');
   if (!Number.isInteger(preis) || preis < 0 || preis > 100000) throw new Error('Der Preis muss zwischen 0 und 100000 Aura liegen.');
@@ -1184,7 +1195,9 @@ export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kat
   if (error) throw new Error('Die Datei konnte nicht hochgeladen werden.');
   const satz = { name: name.trim(), beschreibung: beschreibung?.trim() || null, preis, pfad };
   if (kategorie?.trim()) satz.kategorie = kategorie.trim().slice(0, 30);
+  if (art === 'deko') satz.art = 'deko';
   let { error: e2 } = await sb.from('shop_artikel').insert(satz);
+  if (e2 && art === 'deko' && (e2.code === 'PGRST204' || e2.code === '42703')) { await speicher.remove([pfad]).catch(() => {}); throw new Error('Avatar-Dekos gibt es erst mit Migration 0039.'); }
   if (e2 && satz.kategorie && (e2.code === 'PGRST204' || e2.code === '42703')) { delete satz.kategorie; ({ error: e2 } = await sb.from('shop_artikel').insert(satz)); } // 0031 fehlt
   if (e2) { await speicher.remove([pfad]).catch(() => {}); throw new Error('Speichern hat nicht geklappt.'); }
   await ladeShop();
@@ -1205,6 +1218,7 @@ export async function shopArtikelAendern(id, { name, beschreibung, preis, katego
 }
 
 export const shopKategorieVon = (a) => a.kategorie || 'Allgemein';
+export const shopIstDeko = (a) => a?.art === 'deko';
 
 // ---- Ausblenden (Migration 0034): von Hand (aktiv = false) oder nach Zeit (sichtbar_bis). Admins sehen alles.
 /** Ist das Schild gerade im Shop sichtbar (nicht von Hand ausgeblendet, nicht abgelaufen)? */
@@ -1294,16 +1308,21 @@ export async function shopArtikelLoeschen(id) {
   const a = shopArtikel(id);
   const { error } = await sb.from('shop_artikel').delete().eq('id', id);
   if (error) throw new Error('Löschen hat nicht geklappt.');
-  if (a) sb.storage.from('namensschilder').remove([a.pfad]).catch(() => {});
-  for (const p of state.leute.values()) if (p.namensschild_artikel === id) state.leute.set(p.id, { ...p, namensschild_artikel: null });
+  if (a && !a.pfad.startsWith('deko:')) sb.storage.from('namensschilder').remove([a.pfad]).catch(() => {}); // eingebaute Dekos haben keine Datei
+  for (const p of state.leute.values()) {
+    if (p.namensschild_artikel === id) state.leute.set(p.id, { ...p, namensschild_artikel: null });
+    if (p.avatar_deko_artikel === id) state.leute.set(p.id, { ...state.leute.get(p.id), avatar_deko_artikel: null });
+  }
   await ladeShop();
   melden('leute');
 }
 
-/** Muss ich Tags erst freischalten (Migration 0038)? Admins nie; ohne die Migration (Spalte fehlt) ist alles frei. */
-export const tagGesperrt = () => { const m = ich(); return !!m && m.tag_frei === false && m.role !== 'admin'; };
+/** Muss ich Tags erst freischalten (Migration 0038)? Gilt für alle, auch Admins (nur der Admin-Tag ADMN ist gratis). Ohne die Migration (Spalte fehlt) ist alles frei. */
+export const tagGesperrt = () => { const m = ich(); return !!m && m.tag_frei === false; };
+/** Der feste Admin-Tag: nur Admins, gratis, immer rot mit Schild. */
+export const ADMIN_TAG = { tag: 'ADMN', symbol: 'schild', farbe: 'rot' };
 export const TAG_PREIS = 20; // wie private.tag_preis() in Migration 0038
-/** Tags einmalig freischalten: zieht TAG_PREIS Aura ab (Admins zahlen nichts). */
+/** Tags einmalig freischalten: zieht TAG_PREIS Aura ab (für alle gleich). */
 export async function tagFreischalten() {
   const { data, error } = await sb.rpc('tag_freischalten');
   if (error) throw new Error(/Aura|freigeschaltet/.test(error.message ?? '') ? error.message : 'Freischalten hat nicht geklappt.');
@@ -1314,7 +1333,8 @@ export async function tagFreischalten() {
 
 /** Eigenen Tag setzen (Migration 0027): { tag, symbol, farbe }; tag = null legt ihn ab. Die Datenbank prüft die Form. */
 export async function tagSetzen({ tag, symbol, farbe }) {
-  const felder = { tag: tag ? tag.toUpperCase() : null, tag_symbol: symbol, tag_farbe: farbe };
+  const admin = tag?.toUpperCase() === ADMIN_TAG.tag; // fester Look, die Datenbank setzt ihn ohnehin
+  const felder = { tag: tag ? tag.toUpperCase() : null, tag_symbol: admin ? ADMIN_TAG.symbol : symbol, tag_farbe: admin ? ADMIN_TAG.farbe : farbe };
   if (felder.tag && !TAG_FORM.test(felder.tag)) throw new Error('Ein Tag hat 2 bis 4 Buchstaben oder Ziffern.');
   const { error } = await sb.from('profiles').update(felder).eq('id', state.meId);
   if (error) {

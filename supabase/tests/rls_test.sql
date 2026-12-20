@@ -1072,7 +1072,7 @@ begin
   perform t.root();
 end $$;
 
-\echo == Tags kosten Aura, Admins gratis (Migration 0038)
+\echo == Tags kosten Aura, nur ADMN ist gratis (Migration 0038)
 do $$
 declare
   A uuid := 'a0000000-0000-0000-0000-000000000001'; M uuid := 'a0000000-0000-0000-0000-000000000002';
@@ -1095,7 +1095,7 @@ begin
   perform t.eq('Aura nach dem Freischalten', private.aura_summe(C), 5);
   perform t.fails('ADMN gehört den Admins', format('update public.profiles set tag = ''ADMN'' where id = %L', C), 'reserviert');
   perform t.fails('MOD gehört der Moderation', format('update public.profiles set tag = ''MOD'' where id = %L', C), 'reserviert');
-  -- Moderation: muss auch zahlen, darf dann „MOD“
+  -- Moderation: zahlt wie alle, darf dann „MOD“
   perform t.login(A);
   perform public.aura_setzen(M, 20);
   perform t.login(M);
@@ -1104,23 +1104,28 @@ begin
   update public.profiles set tag = 'MOD', tag_symbol = 'schild', tag_farbe = 'blau' where id = M;
   perform t.eq('Moderation darf MOD', (select tag from public.profiles where id = M), 'MOD');
   perform t.fails('Moderation nicht ADMN', format('update public.profiles set tag = ''ADMN'' where id = %L', M), 'Admins');
-  -- Admin: gratis, auch ohne Freischalten
+  -- Admin: ADMN gratis ohne Freischalten, sonst wie alle
   perform t.login(A);
   perform public.aura_setzen(A, 0);
-  update public.profiles set tag = 'ADMN', tag_symbol = 'schild', tag_farbe = 'rot' where id = A;
-  perform t.eq('Admin setzt ADMN ohne Freischalten und ohne Aura', (select tag from public.profiles where id = A), 'ADMN');
-  perform t.eq('Admin: Freischalten kostet nichts', public.tag_freischalten(), 0);
-  perform t.eq('Admin: Aura bleibt 0', private.aura_summe(A), 0);
-  -- Namensschild und Shop gratis für Admins
-  update public.profiles set namensschild = 'schild' where id = A;
-  perform t.eq('Admin trägt das 50-Aura-Schild ohne Aura', (select namensschild from public.profiles where id = A), 'schild');
-  update public.profiles set namensschild = null where id = A;
+  update public.profiles set tag = 'ADMN', tag_symbol = 'stern', tag_farbe = 'gelb' where id = A;
+  perform t.eq('Admin nimmt ADMN gratis ohne Freischalten', (select tag from public.profiles where id = A), 'ADMN');
+  perform t.eq('ADMN ist fest rot mit Schild', (select tag_symbol || '/' || tag_farbe from public.profiles where id = A), 'schild/rot');
+  update public.profiles set tag_farbe = 'blau' where id = A;
+  perform t.eq('Farbe von ADMN lässt sich nicht ändern', (select tag_farbe from public.profiles where id = A), 'rot');
+  perform t.eq('Aura bleibt 0', private.aura_summe(A), 0);
+  perform t.fails('Admin: eigener Tag ohne Freischalten nicht', format('update public.profiles set tag = ''ICH'' where id = %L', A), 'freischalten');
+  perform t.fails('Admin: Freischalten braucht Aura', 'select public.tag_freischalten()', '20 Aura');
+  update public.profiles set tag = null where id = A;
+  perform t.eq('Admin legt ADMN ab', (select tag from public.profiles where id = A), null::text);
+  perform public.aura_setzen(A, 30);
+  perform t.eq('Admin schaltet für 20 Aura frei', public.tag_freischalten(), 10);
+  update public.profiles set tag = 'ICH', tag_symbol = 'stern', tag_farbe = 'gelb' where id = A;
+  perform t.eq('Danach eigener Tag', (select tag from public.profiles where id = A), 'ICH');
+  -- Namensschild-Schwelle und Shop gelten auch für Admins
+  perform public.aura_setzen(A, 0);
+  perform t.fails('Admin: 50-Aura-Schild braucht 50 Aura', format('update public.profiles set namensschild = ''schild'' where id = %L', A), '50 Aura');
   insert into public.shop_artikel (id, name, preis, pfad) values (s, 'Teuer', 500, 'shop/52000000-0000-4000-8000-000000000001.png');
-  perform t.eq('Admin holt ein 500-Aura-Schild gratis', public.shop_kaufen(s), 0);
-  perform t.eq('Kauf mit Preis 0 eingetragen', (select preis from public.shop_kaeufe where user_id = A and artikel_id = s), 0);
-  perform t.login(C);
-  perform t.fails('Mitglied zahlt den vollen Preis', format('select public.shop_kaufen(%L)', s), '500 Aura');
-  perform t.login(A);
+  perform t.fails('Admin zahlt den vollen Preis', format('select public.shop_kaufen(%L)', s), '500 Aura');
   perform public.aura_setzen(C, 0);
   perform public.aura_setzen(M, 0);
   perform t.root();
@@ -1152,8 +1157,8 @@ begin
   perform t.fails('Mitglied stellt nichts in den Shop', format('insert into public.shop_artikel (name, preis, pfad, art) values (''X'', 1, ''deko:xx'', ''deko'')'), 'row-level security');
   -- Admin: Deko gratis, Pfad-Regeln
   perform t.login(A);
-  perform public.aura_setzen(A, 0);
-  perform t.eq('Admin holt Deko gratis', public.shop_kaufen(neon), 0);
+  perform public.aura_setzen(A, 20);
+  perform t.eq('Admin zahlt für die Deko wie alle (20 Aura)', public.shop_kaufen(neon), 0);
   update public.profiles set avatar_deko_artikel = neon where id = A;
   perform t.eq('Admin trägt sie', (select avatar_deko_artikel from public.profiles where id = A), neon);
   perform t.fails('Deko als JPEG (keine Transparenz)', format('insert into public.shop_artikel (id, name, preis, pfad, art) values (%L, ''J'', 1, ''shop/53000000-0000-4000-8000-000000000001.jpg'', ''deko'')', s), 'shop_artikel_pfad_check');

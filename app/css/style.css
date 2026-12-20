@@ -1067,6 +1067,8 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .tag-wahl__knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
 .tag-wahl__editor { display: grid; gap: 10px; }
 .tag-wahl__sperre { display: grid; gap: 8px; padding: 12px; border-radius: var(--radius); background: var(--flaeche-2); animation: aufsteigen .25s var(--ease) both; }
+.tag-wahl__admin { display: grid; gap: 8px; padding: 12px; border-radius: var(--radius); background: var(--flaeche-2); }
+.tag-wahl__admin[hidden] { display: none; }
 .tag-wahl__preis { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; font-size: .95rem; }
 .tag-wahl__sperre [aria-disabled="true"] { opacity: .6; }
 
@@ -1218,3 +1220,35 @@ button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 .push, .push__einst, .push__geraet { display: flex; flex-direction: column; gap: 8px; }
 .push__titel { margin: 8px 0 0; font-size: .85rem; color: var(--text-2); }
 .push__einst > *, .push__geraet > * { animation: aufsteigen .25s var(--ease) both; }
+
+/* ---------- Avatar-Deko (Migration 0039, deko.js): Rahmen/Effekt um das Profilbild ----------
+   Der Knoten sitzt im .avatar (hinter dem Statuspunkt) und ragt rund 9 % über den Rand; das Bild liegt in der Mitte (rund 85 %).
+   Eingebaute Dekos sind Ringe (Maske schneidet die Mitte aus), eigene sind Bild/Video mit transparenter Mitte. */
+.deko { position: absolute; inset: -9%; z-index: 1; pointer-events: none; border-radius: 50%; }
+.avatar--klein .deko, .avatar--faden .deko { display: none; } /* zu klein für Dekos */
+.deko--bild { border-radius: 0; }
+.deko--bild .nschild__bild { object-fit: contain; object-position: center; }
+.deko--gold, .deko--regenbogen, .deko--neon, .deko--flammen, .deko--eis {
+  -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 85%); mask: radial-gradient(closest-side, transparent 84%, #000 85%);
+}
+.deko--gold { background: conic-gradient(#f7d774, #b8860b, #fff1b5, #b8860b, #f7d774); animation: deko-drehen 7s linear infinite; }
+.deko--regenbogen { background: conic-gradient(#ff3b30, #ffcc00, #34c759, #00c7be, #0a84ff, #bf5af2, #ff3b30); animation: deko-drehen 4s linear infinite; }
+.deko--neon { background: conic-gradient(#00f0ff, #ff2bd6, #00f0ff); animation: deko-puls 1.8s ease-in-out infinite alternate; }
+.deko--flammen { background: conic-gradient(#ff3d00, #ffb300, #ff6d00, #d50000, #ffb300, #ff3d00); animation: deko-drehen 2.6s linear infinite, deko-flackern .9s ease-in-out infinite alternate; }
+.deko--eis { background: conic-gradient(#e6f9ff, #4fc3f7, #ffffff, #81d4fa, #e6f9ff); animation: deko-drehen 9s linear infinite, deko-funkeln 2.4s ease-in-out infinite alternate; }
+@keyframes deko-drehen { to { transform: rotate(1turn); } }
+@keyframes deko-puls { from { filter: drop-shadow(0 0 2px #00f0ff) brightness(.9); } to { filter: drop-shadow(0 0 7px #ff2bd6) brightness(1.2); } }
+@keyframes deko-flackern { from { filter: drop-shadow(0 0 3px #ff6d00); } to { filter: drop-shadow(0 0 8px #ffb300); } }
+@keyframes deko-funkeln { from { filter: drop-shadow(0 0 2px #81d4fa); } to { filter: drop-shadow(0 0 7px #e6f9ff); } }
+@media (prefers-reduced-motion: reduce) { .deko--gold, .deko--regenbogen, .deko--neon, .deko--flammen, .deko--eis { animation: none; } }
+/* Vorschau (Shop-Karten, Details, Konto) */
+.avatar--shop { --groesse: 64px; }
+.deko-vorschau { flex: none; display: grid; place-items: center; padding: 10px; }
+.deko-vorschau--gross { padding: 14px; }
+.avatar--vorschau { box-shadow: none; }
+.shop2-karte__bild--deko { justify-content: center; padding: 14px 8px; }
+.shop2-banner__deko { position: absolute; inset: 0; z-index: -1; display: flex; align-items: center; justify-content: flex-end; padding-right: 76px; background: linear-gradient(120deg, var(--primaer), #7c3aed); }
+.deko-wahl__knopf { overflow: visible; justify-content: flex-start; }
+.deko-wahl__knopf .schild-wahl__text { flex: 1; }
+.deko-wahl .avatar--shop { --groesse: 34px; }
+.deko-wahl .deko-vorschau { padding: 6px; }

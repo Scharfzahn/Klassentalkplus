@@ -27,7 +27,7 @@ for (const art of ['visibilitychange', 'pageshow', 'hashchange', 'focus']) addEv
 document.addEventListener('visibilitychange', () => setTimeout(anwerfen, 50));
 
 /** Stummes Video in Schleife. iOS startet nur, wenn muted/playsinline schon VOR der Quelle gesetzt sind. */
-function schildVideo(src) {
+export function schildVideo(src) {
   const v = document.createElement('video');
   v.className = 'nschild__bild';
   v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true;

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { sb } from './auth.js';
 import * as chat from './chat.js';
+import { dekoEinsetzen, dekoPfadVon } from './deko.js';
 import { icon } from './icons.js';
 import { el, farbeFuer, initiale } from './util.js';
 
@@ -26,13 +27,17 @@ function bildEinsetzen(knoten, pfad) {
  * Rundes Profilbild der Person `id`. Fremde Elemente (Statuspunkt o. Ä.) kommen als `kinder` hinein.
  * Zeigt das Bild, sonst den Anfangsbuchstaben; `punkteAktualisieren`/`avatareAbgleichen` halten es aktuell.
  */
-export function avatarKnoten(id, name, { klasse = '', bot = false, tag = 'div', kinder = [], eigen = {} } = {}) {
+export function avatarKnoten(id, name, { klasse = '', bot = false, tag = 'div', kinder = [], eigen = {}, deko } = {}) {
   const p = id && !bot ? chat.person(id) : null;
   const n = el(tag, {
     class: `avatar${klasse ? ` ${klasse}` : ''}`, style: { '--farbe': farbeFuer(id ?? name) }, 'aria-hidden': 'true',
     ...(p ? { 'data-avatar-id': id } : {}), ...eigen,
   }, [bot ? icon('roboter') : el('span', { class: 'avatar__buchstabe', text: initiale(name) }), ...kinder]);
   if (p?.avatar_path) bildEinsetzen(n, p.avatar_path);
+  // Deko (Migration 0039): `deko` erzwingt einen Pfad (Vorschau im Shop; '' = keine), sonst die der Person
+  const dekoPfad = deko !== undefined ? deko || null : dekoPfadVon(p);
+  if (dekoPfad) dekoEinsetzen(n, dekoPfad);
+  if (deko !== undefined) n.removeAttribute('data-avatar-id'); // Vorschau bleibt, wie sie ist
   if (bot) { // Klasse8TBot: festes Bild aus der App; fehlt es, bleibt das Roboter-Symbol stehen
     const b = el('img', { class: 'avatar__bild', src: 'img/klasse8t-bot.jpg', alt: '', decoding: 'async', draggable: 'false' });
     b.addEventListener('error', () => b.remove());
@@ -46,8 +51,12 @@ export function avatareAbgleichen(wurzel = document) {
   wurzel.querySelectorAll('[data-avatar-id]').forEach((n) => {
     const pfad = chat.person(n.dataset.avatarId)?.avatar_path ?? '';
     if ((n.dataset.pfad ?? '') !== pfad) bildEinsetzen(n, pfad || null);
+    const deko = dekoPfadVon(chat.person(n.dataset.avatarId)) ?? '';
+    if ((n.dataset.deko ?? '') !== deko) dekoEinsetzen(n, deko || null);
   });
 }
+// Der Shop lädt oft erst nach den ersten Avataren (oder ändert sich): Dekos nachtragen
+chat.beobachten((art) => { if (art === 'shop') avatareAbgleichen(); });
 
 // ---------------------------------------------------------------- Bild vorbereiten und speichern
 /** Datei → quadratisches Bild (mittig zugeschnitten, 256×256), als webp (sonst jpeg). Wirft verständliche Fehler. */

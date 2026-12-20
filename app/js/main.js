@@ -9,7 +9,7 @@ import * as sprache from './sprache.js';
 import * as sprachraum from './sprachraum.js';
 import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
-import { namensschildAbschnitt, profilKopf } from './ui-profil.js';
+import { dekoAbschnitt, namensschildAbschnitt, profilKopf } from './ui-profil.js';
 import { einstellungenOeffnen } from './ui-einstellungen.js';
 import { einfuehrungZeigen } from './ui-einfuehrung.js';
 import * as push from './push.js';
@@ -89,6 +89,7 @@ function kontoBlatt() {
   const kopf = profilKopf();
   const schild = namensschildAbschnitt();
   const tag = tagAbschnitt();
+  const deko = dekoAbschnitt();
   return blatt([
     el('h2', { class: 'nur-vorlesen', text: 'Mein Konto' }),
     kopf.knoten,
@@ -96,7 +97,8 @@ function kontoBlatt() {
     statusAbschnitt(),
     tag.knoten,
     schild.knoten,
-  ], { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); schild.ende(); tag.ende(); } });
+    deko.knoten,
+  ], { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); schild.ende(); tag.ende(); deko.ende(); } });
 }
 
 /** Einstellungen: eigener Screen (ui-einstellungen.js). Abmelden und der Lösch-Dialog liegen hier. */

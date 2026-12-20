@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createECDH, randomUUID } from 'node:crypto';
 
+// 1×1-Bild für öffentliche Dateien, die kein Test hochgeladen hat (Schild- und Deko-Bilder im Shop)
+const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const ECDH_PUB = createECDH('prime256v1').generateKeys().toString('base64url'); // Attrappe für den öffentlichen VAPID-Schlüssel
 export const jwt = (sub) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
@@ -326,6 +328,20 @@ export async function installieren(ctx, sbHost, b) {
         b.speicher.set(`avatars:${pfad}`, { daten, mime });
         return json(200, { Key: `avatars/${pfad}`, Id: randomUUID() });
       }
+      // ---- Bucket namensschilder: Ordner shop/ nur Admins (Migration 0030)
+      if (req.method() === 'POST' && rest.startsWith('namensschilder/')) {
+        const pfad = rest.slice('namensschilder/'.length);
+        const { daten, mime } = multipartDatei(req.postDataBuffer() ?? Buffer.alloc(0), req.headers()['content-type']);
+        b.aufrufe.schildUpload = [...(b.aufrufe.schildUpload ?? []), { pfad, mime, size: daten.length }];
+        if (pfad.split('/')[0] === 'shop' && b.ich.role !== 'admin') return storageFehler(403, 'new row violates row-level security policy');
+        b.speicher.set(`namensschilder:${pfad}`, { daten, mime });
+        return json(200, { Key: `namensschilder/${pfad}`, Id: randomUUID() });
+      }
+      if (req.method() === 'GET' && rest.startsWith('public/namensschilder/')) {
+        const datei = b.speicher.get(`namensschilder:${rest.slice('public/namensschilder/'.length)}`);
+        if (!datei) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'image/png' }, body: PNG_1x1 });
+        return route.fulfill({ status: 200, headers: { ...cors, 'content-type': datei.mime }, body: datei.daten });
+      }
       // ---- Bucket stickers: öffentlich lesbar, Upload/Löschen nur Admins, png/webp/gif, 512 KB
       if (req.method() === 'GET' && rest.startsWith('public/stickers/')) {
         const datei = b.speicher.get(`stickers:${rest.slice('public/stickers/'.length)}`);
@@ -381,7 +397,7 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
       if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
       // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
-      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'namensschild_artikel', 'tag', 'tag_symbol', 'tag_farbe', 'shop_ping', 'einfuehrung', ...(b.pushDa ? ['push_erwaehnungen', 'push_ankuendigungen'] : [])].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'namensschild_artikel', 'avatar_deko_artikel', 'tag', 'tag_symbol', 'tag_farbe', 'shop_ping', 'einfuehrung', ...(b.pushDa ? ['push_erwaehnungen', 'push_ankuendigungen'] : [])].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
       // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
       if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
       if (typeof aenderung.bio === 'string' && aenderung.bio.length > 600) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });
@@ -389,12 +405,17 @@ export async function installieren(ctx, sbHost, b) {
       if (aenderung.tag != null && !/^[A-Z0-9ÄÖÜ]{2,4}$/.test(aenderung.tag)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_tag_form"' });
       if (aenderung.tag_symbol != null && !['stern', 'herz', 'funke', 'schild', 'spiel', 'kopfhoerer', 'wuerfel', 'glocke'].includes(aenderung.tag_symbol)) return json(400, { code: '23514', message: 'profiles_tag_symbol_check' });
       if (aenderung.tag_farbe != null && !['rot', 'orange', 'gelb', 'gruen', 'tuerkis', 'blau', 'violett', 'pink'].includes(aenderung.tag_farbe)) return json(400, { code: '23514', message: 'profiles_tag_farbe_check' });
-      // wie Migration 0038: Tags erst nach dem Freischalten (tag_frei === false); Admins nie; ADMN/MOD reserviert
-      if (b.ich.tag_frei === false && b.ich.role !== 'admin' && (aenderung.tag != null || 'tag_symbol' in aenderung || 'tag_farbe' in aenderung) && !(aenderung.tag === null && aenderung.tag_symbol === b.ich.tag_symbol && aenderung.tag_farbe === b.ich.tag_farbe)) {
+      // wie Migration 0038: Tags erst nach dem Freischalten (tag_frei === false), für alle; nur ADMN (Admins) ist gratis und fest rot/Schild; MOD reserviert
+      if (aenderung.tag === 'ADMN' && b.ich.role !== 'admin') return json(403, { code: '42501', message: 'Der Tag ADMN ist für Admins reserviert.' });
+      if (aenderung.tag === 'ADMN' && b.ich.role === 'admin') { aenderung.tag_symbol = 'schild'; aenderung.tag_farbe = 'rot'; }
+      else if (b.ich.tag_frei === false && (aenderung.tag != null || 'tag_symbol' in aenderung || 'tag_farbe' in aenderung) && !(aenderung.tag === null && aenderung.tag_symbol === b.ich.tag_symbol && aenderung.tag_farbe === b.ich.tag_farbe)) {
         return json(403, { code: '42501', message: 'Für Tags musst du sie erst für 20 Aura freischalten.' });
       }
-      if (aenderung.tag === 'ADMN' && b.ich.role !== 'admin') return json(403, { code: '42501', message: 'Der Tag ADMN ist für Admins reserviert.' });
       if (aenderung.tag === 'MOD' && b.ich.role === 'member') return json(403, { code: '42501', message: 'Der Tag MOD ist für die Moderation reserviert.' });
+      // wie Migration 0039: nur gekaufte Dekos tragen (Art deko); ein Schild nur, wenn es art schild ist
+      if (aenderung.avatar_deko_artikel != null && !b.kaeufe.some((k) => k.user_id === b.ich.id && k.artikel_id === aenderung.avatar_deko_artikel && b.shop.find((x) => x.id === k.artikel_id)?.art === 'deko')) {
+        return json(403, { code: '42501', message: 'Diese Deko hast du nicht gekauft.' });
+      }
       // wie Migration 0026: Check-Liste und Aura-Schwelle je Namensschild (Trigger)
       if (aenderung.namensschild != null) {
         const schwelle = { usa: 10, stadt: 25, schild: 50, eigen: 50 }[aenderung.namensschild];
@@ -601,6 +622,15 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.shopPatch = [...(b.aufrufe.shopPatch ?? []), aenderung];
       return antwort(ziele.map((z) => spalten(z, auswahl)));
     }
+    if (u.pathname === '/rest/v1/shop_artikel' && req.method() === 'POST') { // nur Admins (RLS); Migration 0039: art, Pfad-Regel
+      const satz = req.postDataJSON();
+      b.aufrufe.shopNeu = [...(b.aufrufe.shopNeu ?? []), satz];
+      if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'new row violates row-level security policy for table "shop_artikel"' });
+      const art = satz.art ?? 'schild';
+      if (art === 'deko' && !/^shop\/[0-9a-f-]{36}\.(png|webp|gif|webm)$/.test(satz.pfad)) return json(400, { code: '23514', message: 'violates check constraint "shop_artikel_pfad_check"' });
+      b.shop.push({ aktiv: true, position: 0, kategorie: 'Allgemein', beschreibung: null, ...satz, art, id: randomUUID(), created_at: new Date().toISOString() });
+      return route.fulfill({ status: 201, headers: cors });
+    }
     if (u.pathname === '/rest/v1/shop_kaeufe' && req.method() === 'GET') return antwort(filtern(b.kaeufe, u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/rpc/shop_kaufen') {
       const { artikel } = req.postDataJSON();
@@ -608,22 +638,20 @@ export async function installieren(ctx, sbHost, b) {
       if (!a) return json(404, { code: 'P0002', message: 'Dieses Schild gibt es nicht (mehr).' });
       if (b.kaeufe.some((k) => k.user_id === b.ich.id && k.artikel_id === artikel)) return json(409, { code: '23505', message: 'Hast du schon gekauft.' });
       const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));
-      const kostet = b.ich.role === 'admin' ? 0 : a.preis; // Migration 0038: Admins holen gratis
-      if (summe < kostet) return json(403, { code: '42501', message: `Dafür brauchst du ${kostet} Aura.` });
-      b.kaeufe.push({ user_id: b.ich.id, artikel_id: artikel, preis: kostet });
-      b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) - kostet;
-      return json(200, summe - kostet);
+      if (summe < a.preis) return json(403, { code: '42501', message: `Dafür brauchst du ${a.preis} Aura.` });
+      b.kaeufe.push({ user_id: b.ich.id, artikel_id: artikel, preis: a.preis });
+      b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) - a.preis;
+      return json(200, summe - a.preis);
     }
     if (u.pathname === '/rest/v1/rpc/tag_freischalten') { // Migration 0038
       b.aufrufe.tagFrei = (b.aufrufe.tagFrei ?? 0) + 1;
       const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));
       if (b.ich.tag_frei) return json(409, { code: '23505', message: 'Tags sind schon freigeschaltet.' });
-      const kostet = b.ich.role === 'admin' ? 0 : 20;
-      if (summe < kostet) return json(403, { code: '42501', message: 'Dafür brauchst du 20 Aura.' });
-      b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) - kostet;
+      if (summe < 20) return json(403, { code: '42501', message: 'Dafür brauchst du 20 Aura.' });
+      b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) - 20;
       b.ich.tag_frei = true;
       b.push('profiles', 'UPDATE', b.leute.find((x) => x.id === b.ich.id));
-      return json(200, summe - kostet);
+      return json(200, summe - 20);
     }
     if (u.pathname === '/rest/v1/rpc/tag_entfernen') {
       const { ziel } = req.postDataJSON();

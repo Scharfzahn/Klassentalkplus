@@ -32,9 +32,10 @@ export function tagAbschnitt() {
   const zeichneVorschau = () => {
     const tag = feld.value.toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g, '').slice(0, 4);
     if (feld.value !== tag) feld.value = tag;
+    const adm = tag === chat.ADMIN_TAG.tag && chat.istAdmin(); // fester Look des Admin-Tags
     leeren(vorschau).append(
       el('strong', { class: 'tag-wahl__name', text: ich?.display_name ?? 'Du' }),
-      tag.length >= 2 ? tagPille({ tag, tag_symbol: symbol, tag_farbe: farbe }) : el('small', { class: 'verw-hilfe', text: 'Noch kein Tag' }),
+      tag.length >= 2 ? tagPille({ tag, tag_symbol: adm ? chat.ADMIN_TAG.symbol : symbol, tag_farbe: adm ? chat.ADMIN_TAG.farbe : farbe }) : el('small', { class: 'verw-hilfe', text: 'Noch kein Tag' }),
     );
   };
   const reihe = (titel, eintraege, aktuell, setzen, bau) => {
@@ -93,7 +94,7 @@ export function tagAbschnitt() {
     sperre.hidden = !gesperrt;
     hilfe.textContent = gesperrt
       ? 'Ein kurzes Kürzel neben deinem Namen, mit Symbol und Farbe – wie die Server-Tags bei Discord.'
-      : 'Ein kurzes Kürzel neben deinem Namen (2–4 Buchstaben oder Ziffern), mit Symbol und Farbe. „ADMN“ ist für Admins, „MOD“ für die Moderation reserviert. Moderation kann unpassende Tags entfernen.';
+      : 'Ein kurzes Kürzel neben deinem Namen (2–4 Buchstaben oder Ziffern), mit Symbol und Farbe. „ADMN“ ist für Admins, „MOD“ für die Moderation reserviert (Admins nehmen ADMN über den Admin-Tag oben). Moderation kann unpassende Tags entfernen.';
     if (!gesperrt) { leeren(sperre); return; }
     const reicht = aura >= chat.TAG_PREIS;
     leeren(sperre).append(
@@ -110,8 +111,32 @@ export function tagAbschnitt() {
       }, [`Für ${chat.TAG_PREIS} Aura freischalten`]),
     );
   };
+  // Admins: der feste Tag „ADMN“ (rot, mit Schild) ist gratis, auch ohne Freischalten
+  const adminTag = el('div', { class: 'tag-wahl__admin' });
+  const zeichneAdmin = () => {
+    leeren(adminTag);
+    adminTag.hidden = !chat.istAdmin();
+    if (adminTag.hidden) return;
+    const traegt = chat.ich()?.tag === chat.ADMIN_TAG.tag;
+    adminTag.append(
+      el('div', { class: 'tag-wahl__zeile' }, [
+        el('strong', { class: 'tag-wahl__name', text: 'Admin-Tag' }),
+        tagPille({ tag: chat.ADMIN_TAG.tag, tag_symbol: chat.ADMIN_TAG.symbol, tag_farbe: chat.ADMIN_TAG.farbe }),
+      ]),
+      el('p', { class: 'verw-hilfe', text: 'Nur für Admins und gratis – ohne Freischalten. Aussehen fest: rot mit Schild.' }),
+      el('button', {
+        class: `btn ${traegt ? '' : 'btn--primaer'} btn--voll`.replace('  ', ' '), type: 'button', disabled: traegt, text: traegt ? 'Du trägst den Admin-Tag' : 'Admin-Tag nehmen',
+        onclick: async (e) => {
+          const knopf = e.currentTarget;
+          knopf.disabled = true;
+          try { await chat.tagSetzen({ tag: chat.ADMIN_TAG.tag, symbol: chat.ADMIN_TAG.symbol, farbe: chat.ADMIN_TAG.farbe }); haptik('erfolg'); toast('Admin-Tag gesetzt.', 'ok'); } catch (err) { haptik('fehler'); toast(err.message, 'fehler'); knopf.disabled = false; }
+        },
+      }),
+    );
+  };
   zeichneSperre();
-  const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'aura') zeichneSperre(); });
-  const knoten = el('section', { class: 'verw-abschnitt tag-wahl' }, [el('h4', { text: 'Tag' }), hilfe, sperre, editor]);
+  zeichneAdmin();
+  const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'aura') { zeichneSperre(); zeichneAdmin(); } });
+  const knoten = el('section', { class: 'verw-abschnitt tag-wahl' }, [el('h4', { text: 'Tag' }), hilfe, adminTag, sperre, editor]);
   return { knoten, ende: abo };
 }

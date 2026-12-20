@@ -15,7 +15,7 @@ const schilder = () => [
 ];
 let fehler = 0;
 try {
-  // ---- Mitglied: sieht nur „Meer“, aber ein gekauftes ausgeblendetes Schild bleibt unter „Meine Schilder“
+  // ---- Mitglied: sieht nur „Meer“, aber ein gekauftes ausgeblendetes Schild bleibt unter „Meine Artikel“
   {
     const b = daten();
     b.shop.push(...schilder());
@@ -27,7 +27,7 @@ try {
     await shop.getByRole('listitem', { name: /^Meer, 5 Aura/ }).waitFor();
     assert.equal(await shop.getByRole('listitem', { name: /^Abgelaufen/ }).count(), 0, 'abgelaufenes Schild ist weg');
     assert.equal(await shop.getByRole('listitem', { name: /^Versteckt/ }).count(), 0, 'ausgeblendetes Schild ist weg (Filme)');
-    await shop.getByRole('tab', { name: 'Meine Schilder' }).click();
+    await shop.getByRole('tab', { name: 'Meine Artikel' }).click();
     await shop.getByRole('listitem', { name: /^Versteckt, gekauft/ }).click();
     await page.getByRole('button', { name: 'Tragen' }).click();
     await page.getByText('Schild angelegt.').waitFor();
