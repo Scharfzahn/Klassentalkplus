@@ -1065,6 +1065,10 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 .tag-wahl__knopf[aria-checked="true"] { border-color: var(--primaer); }
 .tag-wahl__farbe { width: 20px; height: 20px; border-radius: 50%; background: var(--tf); }
 .tag-wahl__knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
+.tag-wahl__editor { display: grid; gap: 10px; }
+.tag-wahl__sperre { display: grid; gap: 8px; padding: 12px; border-radius: var(--radius); background: var(--flaeche-2); animation: aufsteigen .25s var(--ease) both; }
+.tag-wahl__preis { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; font-size: .95rem; }
+.tag-wahl__sperre [aria-disabled="true"] { opacity: .6; }
 
 /* ---------- Alle Emojis (Blatt mit Suche und Kategorien) ---------- */
 .blatt--emoji { height: min(82dvh, 640px); overflow: hidden; gap: 10px; }

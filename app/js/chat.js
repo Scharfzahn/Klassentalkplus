@@ -16,9 +16,10 @@ const PERSON_SCHILD = `${PERSON_NEU}, namensschild`; // Migration 0026: Namenssc
 const PERSON_TAG = `${PERSON_SCHILD}, tag, tag_symbol, tag_farbe`; // Migration 0027: Tag neben dem Namen
 const PERSON_BILD = `${PERSON_TAG}, namensschild_bild`; // Migration 0028: eigenes Namensschild
 const PERSON_SHOP = `${PERSON_BILD}, namensschild_artikel`; // Migration 0030: Schild aus dem Shop
+const PERSON_TAGFREI = `${PERSON_SHOP}, tag_frei`; // Migration 0038: Tags kosten Aura (einmal freischalten)
 // Neueste zuerst: fehlt eine Spalte (Migration noch nicht eingespielt, Fehler 42703), läuft die App mit der nächstälteren Auswahl weiter.
-const PERSON_STUFEN = [PERSON_SHOP, PERSON_BILD, PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
-let PERSON = PERSON_SHOP;
+const PERSON_STUFEN = [PERSON_TAGFREI, PERSON_SHOP, PERSON_BILD, PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
+let PERSON = PERSON_TAGFREI;
 export const BIO_MAX = 600;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 export const BOT_NAME = 'Klasse8TBot';
@@ -1299,6 +1300,18 @@ export async function shopArtikelLoeschen(id) {
   melden('leute');
 }
 
+/** Muss ich Tags erst freischalten (Migration 0038)? Admins nie; ohne die Migration (Spalte fehlt) ist alles frei. */
+export const tagGesperrt = () => { const m = ich(); return !!m && m.tag_frei === false && m.role !== 'admin'; };
+export const TAG_PREIS = 20; // wie private.tag_preis() in Migration 0038
+/** Tags einmalig freischalten: zieht TAG_PREIS Aura ab (Admins zahlen nichts). */
+export async function tagFreischalten() {
+  const { data, error } = await sb.rpc('tag_freischalten');
+  if (error) throw new Error(/Aura|freigeschaltet/.test(error.message ?? '') ? error.message : 'Freischalten hat nicht geklappt.');
+  if (typeof data === 'number') { state.aura.set(state.meId, data); melden('aura'); }
+  const m = ich();
+  if (m) { state.leute.set(m.id, { ...m, tag_frei: true }); melden('leute'); }
+}
+
 /** Eigenen Tag setzen (Migration 0027): { tag, symbol, farbe }; tag = null legt ihn ab. Die Datenbank prüft die Form. */
 export async function tagSetzen({ tag, symbol, farbe }) {
   const felder = { tag: tag ? tag.toUpperCase() : null, tag_symbol: symbol, tag_farbe: farbe };
@@ -1306,7 +1319,8 @@ export async function tagSetzen({ tag, symbol, farbe }) {
   const { error } = await sb.from('profiles').update(felder).eq('id', state.meId);
   if (error) {
     throw new Error(error.code === '42703' || error.code === 'PGRST204' ? 'Tags sind noch nicht freigeschaltet (Migration 0027 fehlt).'
-      : error.code === '23514' ? 'Ein Tag hat 2 bis 4 Buchstaben oder Ziffern.' : 'Tag speichern hat nicht geklappt.');
+      : error.code === '23514' ? 'Ein Tag hat 2 bis 4 Buchstaben oder Ziffern.'
+        : /freischalten|reserviert/.test(error.message ?? '') ? error.message : 'Tag speichern hat nicht geklappt.');
   }
   const m = ich();
   if (m) { state.leute.set(m.id, { ...m, ...felder }); melden('leute'); }

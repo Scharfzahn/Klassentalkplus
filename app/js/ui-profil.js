@@ -245,7 +245,7 @@ export function namensschildAbschnitt() {
   const datei = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/webm', hidden: true });
   const hochladen = el('button', { class: 'btn btn--voll', type: 'button', onclick: () => {
     const aura = chat.auraVon(chat.state.meId);
-    if (aura < EIGEN.schwelle) { haptik('fehler'); toast(`Eigene Namensschilder gibt es ab ${EIGEN.schwelle} Aura (du hast ${aura}).`, 'fehler'); return; }
+    if (!chat.istAdmin() && aura < EIGEN.schwelle) { haptik('fehler'); toast(`Eigene Namensschilder gibt es ab ${EIGEN.schwelle} Aura (du hast ${aura}).`, 'fehler'); return; }
     haptik('tipp');
     datei.click();
   } }, [icon('kamera'), 'Eigenes Namensschild hochladen']);
@@ -263,8 +263,9 @@ export function namensschildAbschnitt() {
   const eigenHilfe = el('p', { class: 'verw-hilfe' });
   const zeichneEigen = () => {
     const aura = chat.auraVon(chat.state.meId);
-    hochladen.setAttribute('aria-disabled', aura >= EIGEN.schwelle ? 'false' : 'true');
-    eigenHilfe.textContent = aura >= EIGEN.schwelle
+    const frei = chat.istAdmin() || aura >= EIGEN.schwelle; // Admins brauchen keine Aura (Migration 0038)
+    hochladen.setAttribute('aria-disabled', frei ? 'false' : 'true');
+    eigenHilfe.textContent = frei
       ? 'Breites Bild (z. B. 600 × 120), PNG, JPEG, WebP, animiertes GIF oder WebM-Video (ohne Ton), höchstens 3 MB. Alle Mitglieder sehen es – bitte nichts Unpassendes.'
       : `Ab ${EIGEN.schwelle} Aura kannst du ein eigenes Bild hochladen.`;
   };

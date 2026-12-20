@@ -30,6 +30,7 @@ try {
     ok('Konto: Tag eingeben (groß, max. 4), Symbol und Farbe wählen, Vorschau, speichern');
 
     await page.keyboard.press('Escape');
+    await page.locator('.schleier').waitFor({ state: 'detached' }); // Blatt ist ganz weg, bevor es unten wieder geöffnet wird
     await page.locator('.nutzer .tag-pille[aria-label="Tag PRME"]').waitFor();
     assert.doesNotMatch(await page.locator('.nutzer').innerText(), /null/, 'kein „null“ in der eigenen Leiste (ohne Namensschild)');
     await page.locator(`.mitglieder-spalte [data-person="${NOAH.id}"] .tag-pille[aria-label="Tag PRME"]`).waitFor({ state: 'attached' });

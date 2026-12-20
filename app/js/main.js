@@ -96,7 +96,7 @@ function kontoBlatt() {
     statusAbschnitt(),
     tag.knoten,
     schild.knoten,
-  ], { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); schild.ende(); } });
+  ], { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); schild.ende(); tag.ende(); } });
 }
 
 /** Einstellungen: eigener Screen (ui-einstellungen.js). Abmelden und der Lösch-Dialog liegen hier. */

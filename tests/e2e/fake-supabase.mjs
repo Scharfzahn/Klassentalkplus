@@ -389,6 +389,12 @@ export async function installieren(ctx, sbHost, b) {
       if (aenderung.tag != null && !/^[A-Z0-9ÄÖÜ]{2,4}$/.test(aenderung.tag)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_tag_form"' });
       if (aenderung.tag_symbol != null && !['stern', 'herz', 'funke', 'schild', 'spiel', 'kopfhoerer', 'wuerfel', 'glocke'].includes(aenderung.tag_symbol)) return json(400, { code: '23514', message: 'profiles_tag_symbol_check' });
       if (aenderung.tag_farbe != null && !['rot', 'orange', 'gelb', 'gruen', 'tuerkis', 'blau', 'violett', 'pink'].includes(aenderung.tag_farbe)) return json(400, { code: '23514', message: 'profiles_tag_farbe_check' });
+      // wie Migration 0038: Tags erst nach dem Freischalten (tag_frei === false); Admins nie; ADMN/MOD reserviert
+      if (b.ich.tag_frei === false && b.ich.role !== 'admin' && (aenderung.tag != null || 'tag_symbol' in aenderung || 'tag_farbe' in aenderung) && !(aenderung.tag === null && aenderung.tag_symbol === b.ich.tag_symbol && aenderung.tag_farbe === b.ich.tag_farbe)) {
+        return json(403, { code: '42501', message: 'Für Tags musst du sie erst für 20 Aura freischalten.' });
+      }
+      if (aenderung.tag === 'ADMN' && b.ich.role !== 'admin') return json(403, { code: '42501', message: 'Der Tag ADMN ist für Admins reserviert.' });
+      if (aenderung.tag === 'MOD' && b.ich.role === 'member') return json(403, { code: '42501', message: 'Der Tag MOD ist für die Moderation reserviert.' });
       // wie Migration 0026: Check-Liste und Aura-Schwelle je Namensschild (Trigger)
       if (aenderung.namensschild != null) {
         const schwelle = { usa: 10, stadt: 25, schild: 50, eigen: 50 }[aenderung.namensschild];
@@ -602,10 +608,22 @@ export async function installieren(ctx, sbHost, b) {
       if (!a) return json(404, { code: 'P0002', message: 'Dieses Schild gibt es nicht (mehr).' });
       if (b.kaeufe.some((k) => k.user_id === b.ich.id && k.artikel_id === artikel)) return json(409, { code: '23505', message: 'Hast du schon gekauft.' });
       const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));
-      if (summe < a.preis) return json(403, { code: '42501', message: `Dafür brauchst du ${a.preis} Aura.` });
-      b.kaeufe.push({ user_id: b.ich.id, artikel_id: artikel, preis: a.preis });
-      b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) - a.preis;
-      return json(200, summe - a.preis);
+      const kostet = b.ich.role === 'admin' ? 0 : a.preis; // Migration 0038: Admins holen gratis
+      if (summe < kostet) return json(403, { code: '42501', message: `Dafür brauchst du ${kostet} Aura.` });
+      b.kaeufe.push({ user_id: b.ich.id, artikel_id: artikel, preis: kostet });
+      b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) - kostet;
+      return json(200, summe - kostet);
+    }
+    if (u.pathname === '/rest/v1/rpc/tag_freischalten') { // Migration 0038
+      b.aufrufe.tagFrei = (b.aufrufe.tagFrei ?? 0) + 1;
+      const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));
+      if (b.ich.tag_frei) return json(409, { code: '23505', message: 'Tags sind schon freigeschaltet.' });
+      const kostet = b.ich.role === 'admin' ? 0 : 20;
+      if (summe < kostet) return json(403, { code: '42501', message: 'Dafür brauchst du 20 Aura.' });
+      b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) - kostet;
+      b.ich.tag_frei = true;
+      b.push('profiles', 'UPDATE', b.leute.find((x) => x.id === b.ich.id));
+      return json(200, summe - kostet);
     }
     if (u.pathname === '/rest/v1/rpc/tag_entfernen') {
       const { ziel } = req.postDataJSON();

@@ -1052,7 +1052,10 @@ declare
   A uuid := 'a0000000-0000-0000-0000-000000000001'; M uuid := 'a0000000-0000-0000-0000-000000000002';
   C uuid := 'a0000000-0000-0000-0000-000000000004';
 begin
+  perform t.login(A);
+  perform public.aura_setzen(C, 25);
   perform t.login(C);
+  perform t.eq('Freischalten kostet 20 Aura', public.tag_freischalten(), 5);
   update public.profiles set tag = 'PRME', tag_symbol = 'stern', tag_farbe = 'violett' where id = auth.uid();
   perform t.eq('Eigenen Tag setzen', (select tag || '/' || tag_symbol || '/' || tag_farbe from public.profiles where id = C), 'PRME/stern/violett');
   perform t.fails('Tag zu lang', 'update public.profiles set tag = ''ABCDE'' where id = auth.uid()', 'profiles_tag_form');
@@ -1066,6 +1069,60 @@ begin
   perform public.tag_entfernen(C);
   perform t.eq('Moderation entfernt den Tag', (select tag from public.profiles where id = C), null::text);
   perform t.eq('Symbol bleibt', (select tag_symbol from public.profiles where id = C), 'stern');
+  perform t.root();
+end $$;
+
+\echo == Tags kosten Aura, Admins gratis (Migration 0038)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; M uuid := 'a0000000-0000-0000-0000-000000000002';
+  B uuid := 'a0000000-0000-0000-0000-000000000007'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+  s uuid := '52000000-0000-4000-8000-000000000001';
+begin
+  -- Fritz (neu): weder Aura noch freigeschaltet
+  insert into auth.users (id, email) values (B, 'f@x');
+  insert into public.profiles (id, sp_id, display_name, role) values (B, 'sp7', 'Fritz', 'member');
+  perform t.login(B);
+  perform t.eq('Ohne Freischalten: tag_frei ist false', (select tag_frei from public.profiles where id = B), false);
+  perform t.fails('Ohne Freischalten kein Tag', format('update public.profiles set tag = ''B8'' where id = %L', B), 'freischalten');
+  perform t.fails('Ohne Freischalten keine Farbe', format('update public.profiles set tag_farbe = ''rot'' where id = %L', B), 'freischalten');
+  perform t.fails('Freischalten ohne Aura', 'select public.tag_freischalten()', '20 Aura');
+  perform t.fails('tag_frei selbst setzen verboten', format('update public.profiles set tag_frei = true where id = %L', B), 'permission denied');
+  update public.profiles set tag = null where id = B; -- Ablegen geht immer
+  -- Carlo hat schon freigeschaltet
+  perform t.login(C);
+  perform t.fails('Zweites Freischalten', 'select public.tag_freischalten()', 'schon freigeschaltet');
+  perform t.eq('Aura nach dem Freischalten', private.aura_summe(C), 5);
+  perform t.fails('ADMN gehört den Admins', format('update public.profiles set tag = ''ADMN'' where id = %L', C), 'reserviert');
+  perform t.fails('MOD gehört der Moderation', format('update public.profiles set tag = ''MOD'' where id = %L', C), 'reserviert');
+  -- Moderation: muss auch zahlen, darf dann „MOD“
+  perform t.login(A);
+  perform public.aura_setzen(M, 20);
+  perform t.login(M);
+  perform t.fails('Moderation: ohne Freischalten kein Tag', format('update public.profiles set tag = ''MOD'' where id = %L', M), 'freischalten');
+  perform t.eq('Moderation schaltet frei', public.tag_freischalten(), 0);
+  update public.profiles set tag = 'MOD', tag_symbol = 'schild', tag_farbe = 'blau' where id = M;
+  perform t.eq('Moderation darf MOD', (select tag from public.profiles where id = M), 'MOD');
+  perform t.fails('Moderation nicht ADMN', format('update public.profiles set tag = ''ADMN'' where id = %L', M), 'Admins');
+  -- Admin: gratis, auch ohne Freischalten
+  perform t.login(A);
+  perform public.aura_setzen(A, 0);
+  update public.profiles set tag = 'ADMN', tag_symbol = 'schild', tag_farbe = 'rot' where id = A;
+  perform t.eq('Admin setzt ADMN ohne Freischalten und ohne Aura', (select tag from public.profiles where id = A), 'ADMN');
+  perform t.eq('Admin: Freischalten kostet nichts', public.tag_freischalten(), 0);
+  perform t.eq('Admin: Aura bleibt 0', private.aura_summe(A), 0);
+  -- Namensschild und Shop gratis für Admins
+  update public.profiles set namensschild = 'schild' where id = A;
+  perform t.eq('Admin trägt das 50-Aura-Schild ohne Aura', (select namensschild from public.profiles where id = A), 'schild');
+  update public.profiles set namensschild = null where id = A;
+  insert into public.shop_artikel (id, name, preis, pfad) values (s, 'Teuer', 500, 'shop/52000000-0000-4000-8000-000000000001.png');
+  perform t.eq('Admin holt ein 500-Aura-Schild gratis', public.shop_kaufen(s), 0);
+  perform t.eq('Kauf mit Preis 0 eingetragen', (select preis from public.shop_kaeufe where user_id = A and artikel_id = s), 0);
+  perform t.login(C);
+  perform t.fails('Mitglied zahlt den vollen Preis', format('select public.shop_kaufen(%L)', s), '500 Aura');
+  perform t.login(A);
+  perform public.aura_setzen(C, 0);
+  perform public.aura_setzen(M, 0);
   perform t.root();
 end $$;
 

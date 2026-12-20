@@ -98,6 +98,7 @@ export function shopOeffnen() {
     haptik('tipp');
     let zu = null;
     const aura = chat.auraVon(chat.state.meId);
+    const gratis = chat.istAdmin(); // Admins zahlen nie (Migration 0038)
     const z = zustand(a);
     const knopf = z === 'an'
       ? el('button', { class: 'btn btn--voll', type: 'button', onclick: async () => { if (await tu(() => chat.shopSchildTragen(null), 'Schild abgelegt.')) zu?.(); } }, ['Ablegen'])
@@ -106,17 +107,17 @@ export function shopOeffnen() {
         : el('button', {
           class: 'btn btn--primaer btn--voll', type: 'button',
           onclick: () => {
-            if (aura < a.preis) { haptik('fehler'); toast(`Dafür brauchst du ${a.preis} Aura (du hast ${aura}).`, 'fehler'); return; }
+            if (!gratis && aura < a.preis) { haptik('fehler'); toast(`Dafür brauchst du ${a.preis} Aura (du hast ${aura}).`, 'fehler'); return; }
             zu?.();
-            bestaetigen(`„${a.name}“ kaufen?`, `Kostet ${a.preis} Aura. Danach hast du noch ${aura - a.preis}.`, 'Kaufen',
-              () => tu(async () => { await chat.shopKaufen(a.id); await chat.shopSchildTragen(a.id); }, 'Gekauft und angelegt!'), false);
+            bestaetigen(`„${a.name}“ ${gratis ? 'holen' : 'kaufen'}?`, gratis ? 'Für Admins kostenlos – es wird keine Aura abgezogen.' : `Kostet ${a.preis} Aura. Danach hast du noch ${aura - a.preis}.`, gratis ? 'Holen' : 'Kaufen',
+              () => tu(async () => { await chat.shopKaufen(a.id); await chat.shopSchildTragen(a.id); }, gratis ? 'Geholt und angelegt!' : 'Gekauft und angelegt!'), false);
           },
-        }, [`Für ${a.preis} Aura kaufen`]);
+        }, [gratis ? 'Gratis holen (Admin)' : `Für ${a.preis} Aura kaufen`]);
     zu = blatt([
       el('div', { class: 'shop2__detail-vorschau' }, [mitgliedVorschau(a.pfad)]),
       el('h2', { text: a.name }),
       el('p', { text: a.beschreibung || katVon(a) }),
-      el('p', { class: 'shop2__preis' }, z === 'neu' ? [icon('funke'), `${a.preis} Aura`] : [icon('haken'), z === 'an' ? 'Trägst du gerade' : 'Gekauft']),
+      el('p', { class: 'shop2__preis' }, z === 'neu' ? [icon('funke'), gratis ? `${a.preis} Aura – für Admins gratis` : `${a.preis} Aura`] : [icon('haken'), z === 'an' ? 'Trägst du gerade' : 'Gekauft']),
       knopf,
       chat.istAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { zu?.(); schildBearbeiten(a); } }, [icon('bearbeiten'), 'Bearbeiten (Preis, Name …)']) : null,
       chat.istAdmin() ? ausblenden(a, () => zu?.()) : null,

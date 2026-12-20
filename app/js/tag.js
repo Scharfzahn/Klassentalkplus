@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
 import { icon } from './icons.js';
+import { bestaetigen } from './ui.js';
 import { el, haptik, leeren, toast } from './util.js';
 
 export const TAG_SYMBOLE = [['stern', 'Stern'], ['herz', 'Herz'], ['funke', 'Funke'], ['schild', 'Schild'], ['spiel', 'Controller'], ['kopfhoerer', 'Kopfhörer'], ['wuerfel', 'Würfel'], ['glocke', 'Glocke']];
@@ -75,13 +76,42 @@ export function tagAbschnitt() {
     },
   });
   zeichneAlle();
-  const knoten = el('section', { class: 'verw-abschnitt tag-wahl' }, [
-    el('h4', { text: 'Tag' }),
-    el('p', { class: 'verw-hilfe', id: 'konto-tag-hilfe', text: 'Ein kurzes Kürzel neben deinem Namen (2–4 Buchstaben oder Ziffern), mit Symbol und Farbe. Moderation kann unpassende Tags entfernen.' }),
+
+  // Gesperrt (Migration 0038): Tags kosten einmalig Aura, Admins zahlen nichts. Erst danach erscheint der Editor.
+  const hilfe = el('p', { class: 'verw-hilfe', id: 'konto-tag-hilfe' });
+  const sperre = el('div', { class: 'tag-wahl__sperre' });
+  const editor = el('div', { class: 'tag-wahl__editor' }, [
     el('label', { class: 'nur-vorlesen', for: 'konto-tag', text: 'Tag (2 bis 4 Zeichen)' }),
     el('div', { class: 'tag-wahl__zeile' }, [feld, vorschau]),
     symbole.gruppe, farben.gruppe,
     el('div', { class: 'tag-wahl__knoepfe' }, [speichern, weg]),
   ]);
-  return { knoten, ende: () => {} };
+  const zeichneSperre = () => {
+    const gesperrt = chat.tagGesperrt();
+    const aura = chat.auraVon(chat.state.meId);
+    editor.hidden = gesperrt;
+    sperre.hidden = !gesperrt;
+    hilfe.textContent = gesperrt
+      ? 'Ein kurzes Kürzel neben deinem Namen, mit Symbol und Farbe – wie die Server-Tags bei Discord.'
+      : 'Ein kurzes Kürzel neben deinem Namen (2–4 Buchstaben oder Ziffern), mit Symbol und Farbe. „ADMN“ ist für Admins, „MOD“ für die Moderation reserviert. Moderation kann unpassende Tags entfernen.';
+    if (!gesperrt) { leeren(sperre); return; }
+    const reicht = aura >= chat.TAG_PREIS;
+    leeren(sperre).append(
+      el('p', { class: 'tag-wahl__preis' }, [icon('funke'), `Einmalig ${chat.TAG_PREIS} Aura – danach änderst du Kürzel, Symbol und Farbe, so oft du willst.`]),
+      el('p', { class: 'verw-hilfe', text: reicht ? `Du hast ${aura} Aura.` : `Du hast ${aura} Aura – dir fehlen noch ${chat.TAG_PREIS - aura}.` }),
+      el('button', {
+        class: 'btn btn--primaer btn--voll', type: 'button', 'aria-disabled': String(!reicht),
+        onclick: () => {
+          if (!reicht) { haptik('fehler'); toast(`Dafür brauchst du ${chat.TAG_PREIS} Aura (du hast ${aura}).`, 'fehler'); return; }
+          haptik('tipp');
+          bestaetigen('Tags freischalten?', `Kostet einmalig ${chat.TAG_PREIS} Aura. Danach hast du noch ${aura - chat.TAG_PREIS}.`, 'Freischalten',
+            async () => { try { await chat.tagFreischalten(); haptik('erfolg'); toast('Tags freigeschaltet!', 'ok'); } catch (err) { haptik('fehler'); toast(err.message, 'fehler'); throw err; } }, false);
+        },
+      }, [`Für ${chat.TAG_PREIS} Aura freischalten`]),
+    );
+  };
+  zeichneSperre();
+  const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'aura') zeichneSperre(); });
+  const knoten = el('section', { class: 'verw-abschnitt tag-wahl' }, [el('h4', { text: 'Tag' }), hilfe, sperre, editor]);
+  return { knoten, ende: abo };
 }
