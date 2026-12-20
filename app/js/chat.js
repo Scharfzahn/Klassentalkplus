@@ -1139,7 +1139,10 @@ export async function eigenesSchildHochladen(datei) {
 }
 
 // ---- Shop (Migration 0030): Admins stellen Namensschilder ein, Mitglieder kaufen mit Aura
-export const shop = { da: false, artikel: [], gekauft: new Set(), kategorien: new Map(), buendel: [] };
+export const shop = { da: false, artikel: [], gekauft: new Set(), kategorien: new Map(), buendel: [], alsMitglied: false };
+/** Admin-Ansicht im Shop? Admins können auf „wie ein Mitglied“ umschalten (nur Anzeige, nur auf diesem Gerät, bis die Seite neu lädt). */
+export const shopAdmin = () => istAdmin() && !shop.alsMitglied;
+export function shopMitgliederAnsicht(an) { shop.alsMitglied = !!an && istAdmin(); melden('shop'); }
 export async function ladeShop() {
   const [a, k, kat, bu, bua] = await Promise.all([
     sb.from('shop_artikel').select('*').order('created_at', { ascending: false }),
@@ -1164,7 +1167,7 @@ export const shopArtikel = (id) => shop.artikel.find((a) => a.id === id) ?? null
 // ---- Bundles (Migration 0042): mehrere Artikel zu einem günstigeren Gesamtpreis
 export const shopBuendelSichtbar = (b) => b.aktiv !== false && (!b.sichtbar_bis || new Date(b.sichtbar_bis) > new Date());
 /** Bundles, die ich im Shop sehe: Admins alle, alle anderen nur die sichtbaren (mit mindestens einem noch vorhandenen Artikel). */
-export const shopBuendelImShop = () => (istAdmin() ? shop.buendel : shop.buendel.filter((b) => shopBuendelSichtbar(b) && b.artikel_ids.some((id) => shopArtikel(id))));
+export const shopBuendelImShop = () => (shopAdmin() ? shop.buendel : shop.buendel.filter((b) => shopBuendelSichtbar(b) && b.artikel_ids.some((id) => shopArtikel(id))));
 /** Rechnung zu einem Bundle wie in der Datenbank: Einzelpreise, was mir fehlt und was ich jetzt zahle (anteilig, wenn ich Teile besitze). */
 export function shopBuendelRechnung(b) {
   const artikel = b.artikel_ids.map(shopArtikel).filter(Boolean);
@@ -1185,7 +1188,7 @@ export async function shopBuendelKaufen(id) {
 }
 
 /** Admin: Bundle anlegen (id leer) oder ändern. artikelIds = die enthaltenen Artikel (mindestens zwei). */
-export async function shopBuendelSpeichern(id, { name, beschreibung, preis, artikelIds }) {
+export async function shopBuendelSpeichern(id, { name, beschreibung, preis, artikelIds, kategorie }) {
   const n = String(name ?? '').trim();
   if (!n) throw new Error('Bitte einen Namen eingeben.');
   if (n.length > 40) throw new Error('Der Name darf höchstens 40 Zeichen haben.');
@@ -1193,12 +1196,16 @@ export async function shopBuendelSpeichern(id, { name, beschreibung, preis, arti
   const ids = [...new Set(artikelIds ?? [])];
   if (ids.length < 2) throw new Error('Ein Bundle braucht mindestens zwei Artikel.');
   const satz = { name: n, beschreibung: beschreibung?.trim() || null, preis };
+  if (kategorie?.trim()) satz.kategorie = kategorie.trim().slice(0, 30);
+  const ohneKategorie = (e) => e && satz.kategorie && (e.code === 'PGRST204' || e.code === '42703'); // 0043 fehlt: Bundle liegt dann in „Allgemein“
   let bid = id;
   if (id) {
-    const { error } = await sb.from('shop_buendel').update(satz).eq('id', id);
+    let { error } = await sb.from('shop_buendel').update(satz).eq('id', id);
+    if (ohneKategorie(error)) { delete satz.kategorie; ({ error } = await sb.from('shop_buendel').update(satz).eq('id', id)); }
     if (error) throw new Error(fehlt0042(error) ? MELDUNG_0042 : 'Speichern hat nicht geklappt.');
   } else {
-    const { data, error } = await sb.from('shop_buendel').insert(satz).select('id').single();
+    let { data, error } = await sb.from('shop_buendel').insert(satz).select('id').single();
+    if (ohneKategorie(error)) { delete satz.kategorie; ({ data, error } = await sb.from('shop_buendel').insert(satz).select('id').single()); }
     if (error || !data) throw new Error(fehlt0042(error) ? MELDUNG_0042 : 'Speichern hat nicht geklappt.');
     bid = data.id;
   }
@@ -1354,7 +1361,7 @@ export const shopIstDeko = (a) => a?.art === 'deko';
 /** Ist das Schild gerade im Shop sichtbar (nicht von Hand ausgeblendet, nicht abgelaufen)? */
 export const shopSichtbar = (a) => a.aktiv !== false && (!a.sichtbar_bis || new Date(a.sichtbar_bis) > new Date());
 /** Schilder, die ich im Shop sehe: Admins alle (auch ausgeblendete), alle anderen nur die sichtbaren. */
-export const shopImShop = () => (istAdmin() ? shop.artikel : shop.artikel.filter(shopSichtbar));
+export const shopImShop = () => (shopAdmin() ? shop.artikel : shop.artikel.filter(shopSichtbar));
 /** Schilder, die ich besitze (auch ausgeblendete: tragen geht weiter, nur neu kaufen nicht). */
 export const shopMeine = () => shop.artikel.filter((a) => shop.gekauft.has(a.id));
 const fehlt0034 = (e) => e && (e.code === '42703' || e.code === 'PGRST204');
@@ -1376,7 +1383,7 @@ export async function shopArtikelSichtbarBis(id, bis) {
 }
 /** Kategorien in der festgelegten Reihenfolge (ohne Einstellung: alphabetisch dahinter). */
 export function shopKategorien() {
-  const namen = [...new Set(shopImShop().map(shopKategorieVon))];
+  const namen = [...new Set([...shopImShop(), ...shopBuendelImShop()].map(shopKategorieVon))]; // auch Kategorien, in denen nur Bundles liegen
   const pos = (n) => shop.kategorien.get(n)?.position ?? 100000;
   return namen.sort((x, y) => pos(x) - pos(y) || x.localeCompare(y, 'de'));
 }

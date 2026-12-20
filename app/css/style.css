@@ -1278,3 +1278,22 @@ button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 .shop2__auswahl { display: flex; flex-direction: column; gap: 4px; max-height: 38vh; overflow-y: auto; padding: 4px; border: 1px solid var(--linie); border-radius: 10px; }
 .shop2__auswahl-zeile { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .shop2__auswahl-zeile small { margin-left: auto; color: var(--text-2); }
+
+/* Bundle-Vorschau (Karte und Details), Kategorie-Reihe mit Bundles, Mitglieder-Ansicht für Admins */
+.shop2-karte__bild--buendel { position: relative; flex-direction: column; justify-content: center; align-items: stretch; gap: 6px; padding: 30px 8px 10px; background: linear-gradient(160deg, color-mix(in srgb, var(--akzent) 28%, var(--seite)), var(--seite) 70%); }
+.shop2-karte--buendel { border-color: color-mix(in srgb, var(--akzent) 55%, var(--linie)); }
+.shop2-karte__bild--buendel .shop2-karte__stapel { position: absolute; top: 8px; left: 8px; margin: 0; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.buendel-vorschau { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.buendel-vorschau__schild { display: block; width: 100%; }
+.buendel-vorschau__dekos { display: flex; justify-content: center; align-items: center; }
+.buendel-vorschau__deko { display: block; margin-inline: -8px; }
+.buendel-vorschau__deko .avatar--shop { --groesse: 44px; }
+.buendel-vorschau__deko .deko-vorschau { padding: 5px; }
+.buendel-vorschau__mehr { padding: 1px 9px; border-radius: 999px; background: var(--flaeche); color: var(--text-2); font-size: .75rem; font-weight: 700; }
+.buendel-vorschau--gross { gap: 10px; }
+.buendel-vorschau--gross .buendel-vorschau__deko .avatar--shop { --groesse: 64px; }
+.buendel-vorschau--gross .buendel-vorschau__deko .deko-vorschau { padding: 8px; }
+.shop2__detail-vorschau--buendel { background: linear-gradient(160deg, color-mix(in srgb, var(--akzent) 26%, var(--seite)), var(--seite) 70%); }
+.shop2__buendel-liste li { justify-content: space-between; }
+.shop2__als-mitglied { margin: 0; padding: 8px 16px; background: color-mix(in srgb, var(--akzent) 22%, var(--seite)); font-size: .9rem; text-align: center; }
+.knopf-rund--an { background: var(--akzent); color: #fff; }

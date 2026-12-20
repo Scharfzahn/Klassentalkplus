@@ -15,7 +15,6 @@ import { el, haptik, leeren, toast } from './util.js';
 
 const ALLE = '__alle';
 const MEINE = '__meine';
-const BUENDEL = '__buendel';
 const katVon = chat.shopKategorieVon;
 const istDeko = chat.shopIstDeko;
 // Sortierung (nur auf diesem Gerät): Empfohlen = Reihenfolge der Admins
@@ -31,6 +30,17 @@ function sortiert(liste) {
 let offen = null;
 
 /** Eine Zeile wie in der Mitgliederliste, mit dem Schild dahinter (dekorativ). */
+/** Vorschau eines Bundles: das erste Schild als Zeile, darunter bis zu drei Dekos nebeneinander, dazu „+n“ für den Rest. Dekorativ. */
+export function buendelVorschau(artikel, gross = false) {
+  const schilder = artikel.filter((a) => !istDeko(a));
+  const dekos = artikel.filter(istDeko);
+  const gezeigt = (schilder.length ? 1 : 0) + Math.min(dekos.length, 3);
+  return el('span', { class: `buendel-vorschau${gross ? ' buendel-vorschau--gross' : ''}`, 'aria-hidden': 'true' }, [
+    schilder[0] ? el('span', { class: 'buendel-vorschau__schild' }, [mitgliedVorschau(schilder[0].pfad)]) : null,
+    dekos.length ? el('span', { class: 'buendel-vorschau__dekos' }, dekos.slice(0, 3).map((d) => el('span', { class: 'buendel-vorschau__deko' }, [dekoVorschau(d.pfad)]))) : null,
+    artikel.length > gezeigt ? el('span', { class: 'buendel-vorschau__mehr', text: `+${artikel.length - gezeigt}` }) : null,
+  ].filter(Boolean));
+}
 export function mitgliedVorschau(pfad) {
   const ich = chat.ich();
   const f = nameFarbe(ich?.id);
@@ -65,6 +75,17 @@ export function shopOeffnen() {
   sortWahl.value = sorte;
   sortWahl.addEventListener('change', () => { haptik('tipp'); sorte = sortWahl.value; zeichne(); });
   const inhalt = el('main', { class: 'shop2__inhalt' });
+  // Admins: „so sehen andere den Shop“ (blendet alle Admin-Knöpfe und ausgeblendete Artikel/Bundles aus; nur Anzeige)
+  const mitgliedKnopf = chat.istAdmin() ? el('button', {
+    class: 'knopf-rund', type: 'button', 'aria-label': 'Als Mitglied ansehen', title: 'Shop so ansehen, wie ihn Mitglieder sehen',
+    onclick: () => { haptik('tipp'); chat.shopMitgliederAnsicht(!chat.shop.alsMitglied); toast(chat.shop.alsMitglied ? 'Du siehst den Shop jetzt wie ein Mitglied.' : 'Admin-Ansicht.', 'ok'); },
+  }, [icon('auge')]) : null;
+  const plusKnopf = chat.istAdmin() ? el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Hinzufügen', title: 'Neuer Artikel oder neues Bundle', onclick: () => aktionsBlatt('Hinzufügen', [
+    { text: 'Neuer Artikel', symbol: icon('plus'), tu: neuesSchild },
+    { text: 'Neues Bundle', symbol: icon('laden'), tu: () => buendelBearbeiten(null) },
+  ]) }, [icon('plus')]) : null;
+  const mitgliedHinweis = el('p', { class: 'shop2__als-mitglied', role: 'status', text: 'Mitglieder-Ansicht: So sehen alle anderen den Shop. Mit dem Auge oben kommst du zurück.' });
+  mitgliedHinweis.hidden = true;
 
   const tu = async (fn, ok) => {
     if (beschaeftigt) return false;
@@ -140,13 +161,13 @@ export function shopOeffnen() {
       el('p', { text: a.beschreibung || katVon(a) }),
       el('p', { class: 'shop2__preis' }, z === 'neu' ? [icon('funke'), `${a.preis} Aura`] : [icon('haken'), z === 'an' ? 'Trägst du gerade' : 'Gekauft']),
       knopf,
-      chat.istAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { zu?.(); schildBearbeiten(a); } }, [icon('bearbeiten'), 'Bearbeiten (Preis, Name …)']) : null,
-      chat.istAdmin() ? ausblenden(a, () => zu?.()) : null,
-      chat.istAdmin() ? el('div', { class: 'shop2__reihenfolge', role: 'group', 'aria-label': 'Reihenfolge in der Kategorie' }, [
+      chat.shopAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { zu?.(); schildBearbeiten(a); } }, [icon('bearbeiten'), 'Bearbeiten (Preis, Name …)']) : null,
+      chat.shopAdmin() ? ausblenden(a, () => zu?.()) : null,
+      chat.shopAdmin() ? el('div', { class: 'shop2__reihenfolge', role: 'group', 'aria-label': 'Reihenfolge in der Kategorie' }, [
         el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopArtikelVerschieben(a.id, -1)) }, [icon('zurueck'), 'Nach vorne']),
         el('button', { class: 'btn', type: 'button', onclick: () => tu(() => chat.shopArtikelVerschieben(a.id, 1)) }, ['Nach hinten', icon('weiter')]),
       ]) : null,
-      chat.istAdmin() ? el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', onclick: () => {
+      chat.shopAdmin() ? el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', onclick: () => {
         zu?.();
         bestaetigen('Aus dem Shop nehmen?', 'Wer es gekauft hat, verliert es. Aura gibt es nicht zurück.', 'Entfernen', () => tu(() => chat.shopArtikelLoeschen(a.id), 'Entfernt.'));
       } }, [icon('loeschen'), 'Aus dem Shop nehmen']) : null,
@@ -185,14 +206,14 @@ export function shopOeffnen() {
 
   // Banner einer Kategorie: Hintergrund = Schild des neuesten Artikels, darüber der Name groß; Pfeil öffnet die Kategorie
   // Banner einer Kategorie: eingestelltes Bild/Video (0032), sonst das erste Schild; dazu Name, Untertitel, Pfeil
-  const banner = (kat, artikel) => {
+  const banner = (kat, erster, anzahl) => {
     const e = chat.shop.kategorien.get(kat);
     const knopf = el('button', {
-      class: `shop2-banner${e?.banner_pfad ? ' shop2-banner--eigen' : ''}`, type: 'button', 'aria-label': `${kat}, alle ${artikel.length} anzeigen`,
+      class: `shop2-banner${e?.banner_pfad ? ' shop2-banner--eigen' : ''}`, type: 'button', 'aria-label': `${kat}, alle ${anzahl} anzeigen`,
       onclick: () => { haptik('tipp'); ansicht = kat; zeichne(); inhalt.scrollTop = 0; },
     }, [
-      e?.banner_pfad || !istDeko(artikel[0]) ? schildAusPfad(e?.banner_pfad || artikel[0].pfad, 'banner')
-        : el('span', { class: 'shop2-banner__deko', 'aria-hidden': 'true' }, [dekoVorschau(artikel[0].pfad)]), // Deko-Kategorie ohne Banner: Farbverlauf mit der ersten Deko
+      e?.banner_pfad || (erster && !istDeko(erster)) ? schildAusPfad(e?.banner_pfad || erster.pfad, 'banner')
+        : el('span', { class: 'shop2-banner__deko', 'aria-hidden': 'true' }, [erster ? dekoVorschau(erster.pfad) : null].filter(Boolean)), // Deko-Kategorie ohne Banner: Farbverlauf mit der ersten Deko
       el('span', { class: 'shop2-banner__text' }, [
         el('span', { class: 'shop2-banner__name', text: kat }),
         e?.untertitel ? el('span', { class: 'shop2-banner__unter', text: e.untertitel }) : null,
@@ -201,7 +222,7 @@ export function shopOeffnen() {
     ]);
     return el('div', { class: 'shop2-banner-huelle' }, [
       knopf,
-      chat.istAdmin() ? el('button', { class: 'shop2-banner__bearbeiten', type: 'button', 'aria-label': `Kategorie ${kat} bearbeiten`, title: 'Banner und Reihenfolge', onclick: () => kategorieBearbeiten(kat) }, [icon('bearbeiten')]) : null,
+      chat.shopAdmin() ? el('button', { class: 'shop2-banner__bearbeiten', type: 'button', 'aria-label': `Kategorie ${kat} bearbeiten`, title: 'Banner und Reihenfolge', onclick: () => kategorieBearbeiten(kat) }, [icon('bearbeiten')]) : null,
     ].filter(Boolean));
   };
 
@@ -238,7 +259,6 @@ export function shopOeffnen() {
   const artName = (a) => (a.gruppe && a.variante ? `${a.gruppe} (${a.variante})` : a.name);
   const buendelKarte = (b) => {
     const r = chat.shopBuendelRechnung(b);
-    const erster = r.artikel[0];
     const aus = !chat.shopBuendelSichtbar(b);
     const prozent = r.summe > 0 && b.preis < r.summe ? Math.round((1 - b.preis / r.summe) * 100) : 0;
     return el('button', {
@@ -246,8 +266,10 @@ export function shopOeffnen() {
       'aria-label': `Bundle ${b.name}, ${r.artikel.length} Artikel, ${r.komplett ? 'alles gekauft' : `${r.zahlen} Aura`}${aus ? ', ausgeblendet' : ''}`,
       onclick: () => buendelDetails(b),
     }, [
-      el('span', { class: `shop2-karte__bild${erster && istDeko(erster) ? ' shop2-karte__bild--deko' : ''}` }, [erster ? vorschau(erster) : null].filter(Boolean)),
-      el('span', { class: 'shop2-karte__stapel', 'aria-hidden': 'true', text: `${r.artikel.length} in 1${prozent ? ` · −${prozent} %` : ''}` }),
+      el('span', { class: 'shop2-karte__bild shop2-karte__bild--buendel' }, [
+        buendelVorschau(r.artikel),
+        el('span', { class: 'shop2-karte__stapel', 'aria-hidden': 'true', text: `${r.artikel.length} in 1${prozent ? ` · −${prozent} %` : ''}` }),
+      ]),
       el('span', { class: 'shop2-karte__name', text: b.name }),
       el('span', { class: 'shop2-karte__preis' }, [
         ...(r.komplett ? [el('span', { class: 'shop2-karte__marke', text: 'Alles gekauft' })]
@@ -275,20 +297,21 @@ export function shopOeffnen() {
     }, [`Für ${r.zahlen} Aura kaufen`]);
     const aus = b.aktiv === false || (!!b.sichtbar_bis && new Date(b.sichtbar_bis) <= new Date());
     zu = blatt([
+      el('div', { class: 'shop2__detail-vorschau shop2__detail-vorschau--buendel' }, [buendelVorschau(r.artikel, true)]),
       el('h2', { text: b.name }),
       el('p', { text: b.beschreibung || `${r.artikel.length} Artikel zum Vorteilspreis` }),
       el('ul', { class: 'shop2__buendel-liste', 'aria-label': 'Enthaltene Artikel' }, r.artikel.map((a) => el('li', {}, [
-        el('span', { class: 'shop2__buendel-bild' }, [vorschau(a)]),
         el('span', { class: 'shop2__buendel-text' }, [
           el('strong', { text: artName(a) }),
           el('small', { text: `${istDeko(a) ? 'Avatar-Deko' : 'Namensschild'} · ${chat.shop.gekauft.has(a.id) ? 'hast du schon' : `einzeln ${a.preis} Aura`}` }),
         ]),
-      ]))),
+        chat.shop.gekauft.has(a.id) ? icon('haken') : null,
+      ].filter(Boolean)))),
       el('p', { class: 'shop2__preis' }, preisZeile),
       knopf,
-      chat.istAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { zu?.(); buendelBearbeiten(b); } }, [icon('bearbeiten'), 'Bundle bearbeiten']) : null,
-      chat.istAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: async () => { if (await tu(() => chat.shopBuendelAusblenden(b.id, !aus), aus ? 'Eingeblendet.' : 'Ausgeblendet.')) zu?.(); } }, [aus ? 'Wieder einblenden' : 'Ausblenden']) : null,
-      chat.istAdmin() ? el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', onclick: () => {
+      chat.shopAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { zu?.(); buendelBearbeiten(b); } }, [icon('bearbeiten'), 'Bundle bearbeiten']) : null,
+      chat.shopAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: async () => { if (await tu(() => chat.shopBuendelAusblenden(b.id, !aus), aus ? 'Eingeblendet.' : 'Ausgeblendet.')) zu?.(); } }, [aus ? 'Wieder einblenden' : 'Ausblenden']) : null,
+      chat.shopAdmin() ? el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', onclick: () => {
         zu?.();
         bestaetigen('Bundle löschen?', 'Die Artikel bleiben im Shop; wer das Bundle schon gekauft hat, behält seine Artikel.', 'Löschen', () => tu(() => chat.shopBuendelLoeschen(b.id), 'Bundle gelöscht.'));
       } }, [icon('loeschen'), 'Bundle löschen']) : null,
@@ -301,6 +324,9 @@ export function shopOeffnen() {
     const name = el('input', { class: 'feld', type: 'text', maxlength: '40', value: b?.name ?? '', placeholder: 'Name des Bundles', 'aria-label': 'Name' });
     const text = el('input', { class: 'feld', type: 'text', maxlength: '120', value: b?.beschreibung ?? '', placeholder: 'Beschreibung (optional)', 'aria-label': 'Beschreibung' });
     const preis = el('input', { class: 'feld', type: 'number', min: '0', max: '100000', step: '1', value: b ? String(b.preis) : '', placeholder: 'Bundle-Preis in Aura', 'aria-label': 'Bundle-Preis in Aura', inputmode: 'numeric' });
+    const kats = [...new Set([...chat.shop.artikel, ...chat.shop.buendel].map(katVon))];
+    const vorschlag = el('datalist', { id: 'shop-kategorien-buendel' }, kats.map((k) => el('option', { value: k })));
+    const kategorie = el('input', { class: 'feld', type: 'text', maxlength: '30', value: b ? katVon(b) : (ansicht !== ALLE && ansicht !== MEINE ? ansicht : ''), placeholder: 'Kategorie (z. B. Filme, Länder)', 'aria-label': 'Kategorie', list: 'shop-kategorien-buendel' });
     const gewaehlt = new Set(b?.artikel_ids ?? []);
     const summe = el('p', { class: 'verw-hilfe', 'aria-live': 'polite' });
     const rechne = () => {
@@ -317,14 +343,14 @@ export function shopOeffnen() {
     let zu = null;
     const los = el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: async () => {
       los.disabled = true;
-      const ok = await tu(() => chat.shopBuendelSpeichern(b?.id ?? null, { name: name.value, beschreibung: text.value, preis: Number(preis.value), artikelIds: [...gewaehlt] }), b ? 'Gespeichert.' : 'Bundle ist im Shop!');
+      const ok = await tu(() => chat.shopBuendelSpeichern(b?.id ?? null, { name: name.value, beschreibung: text.value, preis: Number(preis.value), artikelIds: [...gewaehlt], kategorie: kategorie.value }), b ? 'Gespeichert.' : 'Bundle ist im Shop!');
       los.disabled = false;
       if (ok) zu?.();
     } }, [b ? 'Speichern' : [icon('plus'), 'Bundle anlegen']].flat());
     zu = blatt([
       el('h2', { text: b ? `Bundle „${b.name}“ bearbeiten` : 'Neues Bundle' }),
       el('p', { class: 'verw-hilfe', text: 'Wer schon einen Teil besitzt, zahlt nur anteilig (Bundle-Preis im Verhältnis zu den noch fehlenden Einzelpreisen).' }),
-      name, text, preis,
+      name, text, kategorie, vorschlag, preis,
       el('div', { class: 'shop2__auswahl', role: 'group', 'aria-label': 'Artikel im Bundle' }, zeilen),
       summe, los,
     ]);
@@ -332,13 +358,19 @@ export function shopOeffnen() {
 
   function zeichne() {
     auraChip.replaceChildren(icon('funke'), String(chat.auraVon(chat.state.meId)));
+    if (mitgliedKnopf) {
+      mitgliedKnopf.setAttribute('aria-pressed', String(chat.shop.alsMitglied));
+      mitgliedKnopf.classList.toggle('knopf-rund--an', chat.shop.alsMitglied);
+      plusKnopf.hidden = chat.shop.alsMitglied;
+    }
+    mitgliedHinweis.hidden = !chat.shop.alsMitglied;
     const alle = chat.shopImShop(); // Mitglieder: ohne ausgeblendete; Admins: alle
     const kats = chat.shopKategorien();
     const meine = chat.shopMeine(); // Besitz bleibt immer sichtbar
     const buendel = chat.shopBuendelImShop();
-    if (![ALLE, MEINE, BUENDEL, ...kats].includes(ansicht) || (ansicht === MEINE && !meine.length) || (ansicht === BUENDEL && !buendel.length)) ansicht = ALLE;
+    if (![ALLE, MEINE, ...kats].includes(ansicht) || (ansicht === MEINE && !meine.length)) ansicht = ALLE;
     leeren(reiter);
-    for (const [wert, text] of [[ALLE, 'Startseite'], ...(buendel.length ? [[BUENDEL, 'Bundles']] : []), ...kats.map((k) => [k, k]), ...(meine.length ? [[MEINE, 'Meine Artikel']] : [])]) {
+    for (const [wert, text] of [[ALLE, 'Startseite'], ...kats.map((k) => [k, k]), ...(meine.length ? [[MEINE, 'Meine Artikel']] : [])]) {
       reiter.append(el('button', {
         class: 'shop2__tab', type: 'button', role: 'tab', 'aria-selected': String(ansicht === wert), text,
         onclick: () => { if (ansicht === wert) return; haptik('tipp'); ansicht = wert; zeichne(); inhalt.scrollTop = 0; },
@@ -346,31 +378,22 @@ export function shopOeffnen() {
     }
     leeren(inhalt);
     if (!chat.shop.da) { inhalt.append(el('p', { class: 'leer-hinweis', text: 'Der Shop ist noch nicht freigeschaltet (Migration 0030 fehlt).' })); return; }
-    if (!alle.length && !meine.length) { inhalt.append(el('p', { class: 'leer-hinweis', text: chat.istAdmin() ? 'Noch leer – oben auf „+“ tippen.' : 'Noch leer – bald gibt es hier Namensschilder und Avatar-Dekos.' })); return; }
-    if (ansicht === BUENDEL) {
-      inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': 'Bundles' }, [
-        el('h2', { class: 'shop2__ueberschrift', text: 'Bundles' }),
-        el('div', { class: 'shop2__gitter', role: 'list' }, buendel.map(buendelKarte)),
-      ]));
-    } else if (ansicht === ALLE) {
-      if (buendel.length) {
-        inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': 'Bundles' }, [
-          el('button', { class: 'shop2__ueberschrift shop2__ueberschrift--knopf', type: 'button', 'aria-label': `Bundles, alle ${buendel.length} anzeigen`, onclick: () => { haptik('tipp'); ansicht = BUENDEL; zeichne(); inhalt.scrollTop = 0; } }, [el('span', { text: 'Bundles' }), icon('weiter')]),
-          el('div', { class: 'shop2__reihe', role: 'list' }, buendel.map(buendelKarte)),
-        ]));
-      }
+    if (!alle.length && !meine.length && !buendel.length) { inhalt.append(el('p', { class: 'leer-hinweis', text: chat.shopAdmin() ? 'Noch leer – oben auf „+“ tippen.' : 'Noch leer – bald gibt es hier Namensschilder und Avatar-Dekos.' })); return; }
+    // Je Kategorie zuerst die Bundles, dann die Artikel (Varianten zusammengefasst) – in einer Reihe
+    const karten = (k) => [...buendel.filter((x) => katVon(x) === k).map(buendelKarte), ...chat.shopKarten(sortiert(alle.filter((x) => katVon(x) === k))).map(karte)];
+    const ersterArtikel = (k) => alle.find((x) => katVon(x) === k) ?? chat.shopArtikel(buendel.find((x) => katVon(x) === k)?.artikel_ids[0]);
+    if (ansicht === ALLE) {
       for (const k of kats) {
-        const liste = sortiert(alle.filter((a) => katVon(a) === k));
         inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': k }, [
-          banner(k, liste),
-          el('div', { class: 'shop2__reihe', role: 'list' }, chat.shopKarten(liste).map(karte)),
+          banner(k, ersterArtikel(k), karten(k).length),
+          el('div', { class: 'shop2__reihe', role: 'list' }, karten(k)),
         ]));
       }
     } else {
-      const liste = sortiert(ansicht === MEINE ? meine : alle.filter((a) => katVon(a) === ansicht));
+      const kartenListe = ansicht === MEINE ? einzeln(sortiert(meine)).map(karte) : karten(ansicht);
       inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': ansicht === MEINE ? 'Meine Artikel' : ansicht }, [
         el('h2', { class: 'shop2__ueberschrift', text: ansicht === MEINE ? 'Meine Artikel' : ansicht }),
-        el('div', { class: 'shop2__gitter', role: 'list' }, (ansicht === MEINE ? einzeln(liste) : chat.shopKarten(liste)).map(karte)),
+        el('div', { class: 'shop2__gitter', role: 'list' }, kartenListe),
       ]));
     }
   }
@@ -454,11 +477,10 @@ export function shopOeffnen() {
       el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Shop schließen', onclick: () => schliessen() }, [icon('schliessen')]),
       el('h1', { class: 'shop2__titel' }, [icon('laden'), 'Shop']),
       auraChip,
-      chat.istAdmin() ? el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Hinzufügen', title: 'Neuer Artikel oder neues Bundle', onclick: () => aktionsBlatt('Hinzufügen', [
-        { text: 'Neuer Artikel', symbol: icon('plus'), tu: neuesSchild },
-        { text: 'Neues Bundle', symbol: icon('laden'), tu: () => buendelBearbeiten(null) },
-      ]) }, [icon('plus')]) : null,
+      mitgliedKnopf,
+      plusKnopf,
     ].filter(Boolean)),
+    mitgliedHinweis,
     el('div', { class: 'shop2__leiste' }, [reiter, sortWahl]),
     inhalt,
   ]);
@@ -468,6 +490,7 @@ export function shopOeffnen() {
   function schliessen() {
     if (!offen) return;
     offen = null;
+    if (chat.shop.alsMitglied) { chat.shop.alsMitglied = false; } // Mitglieder-Ansicht gilt nur, solange der Shop offen ist
     abo();
     document.removeEventListener('keydown', esc);
     removeEventListener('hashchange', schliessen);

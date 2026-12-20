@@ -1309,6 +1309,27 @@ begin
   perform t.root();
 end $$;
 
+\echo == Bundle-Kategorie (Migration 0043)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+  b uuid := '57000000-0000-4000-8000-0000000000b1';
+begin
+  perform t.login(A);
+  insert into public.shop_buendel (id, name, preis) values (b, 'Kat-Paket', 5);
+  perform t.eq('Standard-Kategorie Allgemein', (select kategorie from public.shop_buendel where id = b), 'Allgemein');
+  update public.shop_buendel set kategorie = 'Filme' where id = b;
+  perform t.eq('Admin ändert die Kategorie', (select kategorie from public.shop_buendel where id = b), 'Filme');
+  perform t.fails('Kategorie nicht leer', format('update public.shop_buendel set kategorie = ''  '' where id = %L', b), 'check');
+  perform t.fails('Kategorie höchstens 30 Zeichen', format('update public.shop_buendel set kategorie = %L where id = %L', repeat('x', 31), b), 'check');
+  perform t.login(C);
+  update public.shop_buendel set kategorie = 'Fremd' where id = b; -- RLS: 0 Zeilen
+  perform t.eq('Mitglied ändert nichts', (select kategorie from public.shop_buendel where id = b), 'Filme');
+  perform t.login(A);
+  delete from public.shop_buendel where id = b;
+  perform t.root();
+end $$;
+
 \echo == Aura-Belohnungen (Migration 0033)
 do $$
 declare
