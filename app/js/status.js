@@ -28,13 +28,22 @@ const lauscher = new Set();
 export function beobachten(fn) { lauscher.add(fn); return () => lauscher.delete(fn); }
 const melden = () => { for (const fn of lauscher) { try { fn(); } catch (e) { console.error('Status:', e); } } };
 
-/** Wirksamer Status einer Person: manuell gewählt, sonst automatisch aus Presence. */
-export function statusVon(id) {
+/** Status ohne die Spiel-Automatik: manuell gewählt, sonst automatisch aus Presence. */
+function grundStatus(id) {
   const p = chat.person(id);
   if (!p) return 'offline';
   const manuell = p.status_manual;
   if (manuell && manuell !== 'online') return manuell; // in_class, studying, gaming, dnd, offline (= unsichtbar)
   return id === chat.state.meId || online.has(id) ? 'online' : 'offline';
+}
+
+/**
+ * Wirksamer Status einer Person. Wer nichts gewählt hat ("automatisch") und gerade ein Spiel spielt (Desktop-App meldet es,
+ * die Person zeigt es an), steht automatisch auf "Zocken". Eine eigene Wahl (Schule, Lernen, Nicht stören, Unsichtbar) gilt immer.
+ */
+export function statusVon(id) {
+  const st = grundStatus(id);
+  return st === 'online' && aktivitaetVon(id) ? 'gaming' : st;
 }
 export const istDa = (status) => status !== 'offline';
 
@@ -43,7 +52,7 @@ const teilt = () => chat.ich()?.share_activity !== false;
 
 /** Was spielt die Person gerade? { art: 'spielt', name } oder null. Offline/Unsichtbare spielen "nichts". */
 export function aktivitaetVon(id) {
-  if (!chat.person(id) || statusVon(id) === 'offline') return null;
+  if (!chat.person(id) || grundStatus(id) === 'offline') return null;
   if (id === chat.state.meId) return teilt() ? aktivitaet.meine() : null;
   return online.get(id) ?? null;
 }
