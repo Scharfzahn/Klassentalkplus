@@ -1093,6 +1093,11 @@ video.nschild__bild::-webkit-media-controls, video.nschild__bild::-webkit-media-
 button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 /* In scrollenden Listen hält der Schalter sonst den Finger fest: dort geht der Klick direkt an den Knopf. */
 .treffer > .haptik-ueber, .std-reaktion__knopf > .haptik-ueber { pointer-events: none; }
+/* Shop: Karten, Banner und Kategorie-Reiter liegen in scrollenden Bereichen. Der Schalter (und Bilder/Videos in den Karten)
+   würden den Finger festhalten – scrollen ginge nur am Rand. Darum trifft der Finger direkt den Knopf. */
+.shop2__inhalt button > *, .shop2__reiter button > * { pointer-events: none; }
+.shop2__inhalt, .shop2__reiter, .shop2__reihe { -webkit-overflow-scrolling: touch; }
+.shop2__reiter, .shop2__reihe, .shop2-karte, .shop2-banner, .shop2__tab { touch-action: pan-x pan-y; }
 /* Langes Drücken auf Kanäle/Knöpfe: kein iOS-Link-Menü (Vorschau + Adresse) und keine Textauswahl */
 .kanal, .zurueck, .kanalliste__kategorie, button, .haptik-ueber { -webkit-touch-callout: none; }
 .kanal, .zurueck, .haptik-ueber { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
