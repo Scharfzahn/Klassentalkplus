@@ -7,7 +7,7 @@ import * as chat from './chat.js';
 import { icon } from './icons.js';
 import { schildAusPfad } from './namensschild.js';
 import { tagPille } from './tag.js';
-import { bestaetigen, blatt } from './ui.js';
+import { aktionsBlatt, bestaetigen, blatt } from './ui.js';
 import { dekoVorschau } from './ui-deko.js';
 import { nameFarbe } from './ui-profil-ansicht.js';
 import { avatarMitStatus, statusUntertitel } from './ui-status.js';
@@ -15,6 +15,7 @@ import { el, haptik, leeren, toast } from './util.js';
 
 const ALLE = '__alle';
 const MEINE = '__meine';
+const BUENDEL = '__buendel';
 const katVon = chat.shopKategorieVon;
 const istDeko = chat.shopIstDeko;
 // Sortierung (nur auf diesem Gerät): Empfohlen = Reihenfolge der Admins
@@ -233,14 +234,111 @@ export function shopOeffnen() {
     ].filter(Boolean));
   }
 
+  // ---- Bundles (Migration 0042): mehrere Artikel zu einem günstigeren Gesamtpreis
+  const artName = (a) => (a.gruppe && a.variante ? `${a.gruppe} (${a.variante})` : a.name);
+  const buendelKarte = (b) => {
+    const r = chat.shopBuendelRechnung(b);
+    const erster = r.artikel[0];
+    const aus = !chat.shopBuendelSichtbar(b);
+    const prozent = r.summe > 0 && b.preis < r.summe ? Math.round((1 - b.preis / r.summe) * 100) : 0;
+    return el('button', {
+      class: `shop2-karte shop2-karte--buendel${r.komplett ? ' shop2-karte--an' : ''}${aus ? ' shop2-karte--aus' : ''}`, type: 'button', role: 'listitem',
+      'aria-label': `Bundle ${b.name}, ${r.artikel.length} Artikel, ${r.komplett ? 'alles gekauft' : `${r.zahlen} Aura`}${aus ? ', ausgeblendet' : ''}`,
+      onclick: () => buendelDetails(b),
+    }, [
+      el('span', { class: `shop2-karte__bild${erster && istDeko(erster) ? ' shop2-karte__bild--deko' : ''}` }, [erster ? vorschau(erster) : null].filter(Boolean)),
+      el('span', { class: 'shop2-karte__stapel', 'aria-hidden': 'true', text: `${r.artikel.length} in 1${prozent ? ` · −${prozent} %` : ''}` }),
+      el('span', { class: 'shop2-karte__name', text: b.name }),
+      el('span', { class: 'shop2-karte__preis' }, [
+        ...(r.komplett ? [el('span', { class: 'shop2-karte__marke', text: 'Alles gekauft' })]
+          : [icon('funke'), String(r.zahlen), ...(r.spart > 0 ? [el('s', { class: 'shop2-karte__alt', text: String(r.fehlt) })] : [])]),
+        ...(aus ? [el('span', { class: 'shop2-karte__marke shop2-karte__marke--aus', text: 'Ausgeblendet' })] : []),
+      ]),
+    ]);
+  };
+
+  function buendelDetails(b) {
+    haptik('tipp');
+    let zu = null;
+    const r = chat.shopBuendelRechnung(b);
+    const aura = chat.auraVon(chat.state.meId);
+    const preisZeile = r.komplett ? [icon('haken'), 'Alles gekauft']
+      : [icon('funke'), `${r.zahlen} Aura`, ...(r.spart > 0 ? [el('s', { class: 'shop2-karte__alt', text: `${r.fehlt}` }), el('span', { class: 'shop2__spart', text: `Du sparst ${r.spart}` })] : [])];
+    const knopf = r.komplett ? null : el('button', {
+      class: 'btn btn--primaer btn--voll', type: 'button',
+      onclick: () => {
+        if (aura < r.zahlen) { haptik('fehler'); toast(`Dafür brauchst du ${r.zahlen} Aura (du hast ${aura}).`, 'fehler'); return; }
+        zu?.();
+        bestaetigen(`Bundle „${b.name}“ kaufen?`, `Kostet ${r.zahlen} Aura${r.besitzt ? ` (du hast schon ${r.besitzt} von ${r.artikel.length})` : ''}. Danach hast du noch ${aura - r.zahlen}.`, 'Kaufen',
+          () => tu(() => chat.shopBuendelKaufen(b.id), 'Gekauft! Du findest alles unter „Meine Artikel“.'), false);
+      },
+    }, [`Für ${r.zahlen} Aura kaufen`]);
+    const aus = b.aktiv === false || (!!b.sichtbar_bis && new Date(b.sichtbar_bis) <= new Date());
+    zu = blatt([
+      el('h2', { text: b.name }),
+      el('p', { text: b.beschreibung || `${r.artikel.length} Artikel zum Vorteilspreis` }),
+      el('ul', { class: 'shop2__buendel-liste', 'aria-label': 'Enthaltene Artikel' }, r.artikel.map((a) => el('li', {}, [
+        el('span', { class: 'shop2__buendel-bild' }, [vorschau(a)]),
+        el('span', { class: 'shop2__buendel-text' }, [
+          el('strong', { text: artName(a) }),
+          el('small', { text: `${istDeko(a) ? 'Avatar-Deko' : 'Namensschild'} · ${chat.shop.gekauft.has(a.id) ? 'hast du schon' : `einzeln ${a.preis} Aura`}` }),
+        ]),
+      ]))),
+      el('p', { class: 'shop2__preis' }, preisZeile),
+      knopf,
+      chat.istAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { zu?.(); buendelBearbeiten(b); } }, [icon('bearbeiten'), 'Bundle bearbeiten']) : null,
+      chat.istAdmin() ? el('button', { class: 'btn btn--voll', type: 'button', onclick: async () => { if (await tu(() => chat.shopBuendelAusblenden(b.id, !aus), aus ? 'Eingeblendet.' : 'Ausgeblendet.')) zu?.(); } }, [aus ? 'Wieder einblenden' : 'Ausblenden']) : null,
+      chat.istAdmin() ? el('button', { class: 'btn btn--gefahr btn--voll', type: 'button', onclick: () => {
+        zu?.();
+        bestaetigen('Bundle löschen?', 'Die Artikel bleiben im Shop; wer das Bundle schon gekauft hat, behält seine Artikel.', 'Löschen', () => tu(() => chat.shopBuendelLoeschen(b.id), 'Bundle gelöscht.'));
+      } }, [icon('loeschen'), 'Bundle löschen']) : null,
+    ].filter(Boolean), { klasse: 'blatt--shop-detail' });
+  }
+
+  // Admins: Bundle anlegen (b = null) oder ändern
+  function buendelBearbeiten(b) {
+    haptik('tipp');
+    const name = el('input', { class: 'feld', type: 'text', maxlength: '40', value: b?.name ?? '', placeholder: 'Name des Bundles', 'aria-label': 'Name' });
+    const text = el('input', { class: 'feld', type: 'text', maxlength: '120', value: b?.beschreibung ?? '', placeholder: 'Beschreibung (optional)', 'aria-label': 'Beschreibung' });
+    const preis = el('input', { class: 'feld', type: 'number', min: '0', max: '100000', step: '1', value: b ? String(b.preis) : '', placeholder: 'Bundle-Preis in Aura', 'aria-label': 'Bundle-Preis in Aura', inputmode: 'numeric' });
+    const gewaehlt = new Set(b?.artikel_ids ?? []);
+    const summe = el('p', { class: 'verw-hilfe', 'aria-live': 'polite' });
+    const rechne = () => {
+      const s = [...gewaehlt].map(chat.shopArtikel).filter(Boolean).reduce((n, a) => n + a.preis, 0);
+      summe.textContent = gewaehlt.size ? `${gewaehlt.size} Artikel, einzeln zusammen ${s} Aura.${preis.value !== '' && Number(preis.value) < s ? ` Ersparnis: ${s - Number(preis.value)} Aura.` : ''}` : 'Noch nichts ausgewählt.';
+    };
+    preis.addEventListener('input', rechne);
+    const zeilen = [...chat.shop.artikel].sort((x, y) => katVon(x).localeCompare(katVon(y), 'de') || artName(x).localeCompare(artName(y), 'de')).map((a) => {
+      const haken = el('input', { type: 'checkbox', id: `bu-${a.id}`, checked: gewaehlt.has(a.id) });
+      haken.addEventListener('change', () => { if (haken.checked) gewaehlt.add(a.id); else gewaehlt.delete(a.id); rechne(); });
+      return el('label', { class: 'shop2__haken shop2__auswahl-zeile', for: haken.id }, [haken, `${artName(a)} · ${a.preis} Aura`, el('small', { text: katVon(a) })]);
+    });
+    rechne();
+    let zu = null;
+    const los = el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: async () => {
+      los.disabled = true;
+      const ok = await tu(() => chat.shopBuendelSpeichern(b?.id ?? null, { name: name.value, beschreibung: text.value, preis: Number(preis.value), artikelIds: [...gewaehlt] }), b ? 'Gespeichert.' : 'Bundle ist im Shop!');
+      los.disabled = false;
+      if (ok) zu?.();
+    } }, [b ? 'Speichern' : [icon('plus'), 'Bundle anlegen']].flat());
+    zu = blatt([
+      el('h2', { text: b ? `Bundle „${b.name}“ bearbeiten` : 'Neues Bundle' }),
+      el('p', { class: 'verw-hilfe', text: 'Wer schon einen Teil besitzt, zahlt nur anteilig (Bundle-Preis im Verhältnis zu den noch fehlenden Einzelpreisen).' }),
+      name, text, preis,
+      el('div', { class: 'shop2__auswahl', role: 'group', 'aria-label': 'Artikel im Bundle' }, zeilen),
+      summe, los,
+    ]);
+  }
+
   function zeichne() {
     auraChip.replaceChildren(icon('funke'), String(chat.auraVon(chat.state.meId)));
     const alle = chat.shopImShop(); // Mitglieder: ohne ausgeblendete; Admins: alle
     const kats = chat.shopKategorien();
     const meine = chat.shopMeine(); // Besitz bleibt immer sichtbar
-    if (![ALLE, MEINE, ...kats].includes(ansicht) || (ansicht === MEINE && !meine.length)) ansicht = ALLE;
+    const buendel = chat.shopBuendelImShop();
+    if (![ALLE, MEINE, BUENDEL, ...kats].includes(ansicht) || (ansicht === MEINE && !meine.length) || (ansicht === BUENDEL && !buendel.length)) ansicht = ALLE;
     leeren(reiter);
-    for (const [wert, text] of [[ALLE, 'Startseite'], ...kats.map((k) => [k, k]), ...(meine.length ? [[MEINE, 'Meine Artikel']] : [])]) {
+    for (const [wert, text] of [[ALLE, 'Startseite'], ...(buendel.length ? [[BUENDEL, 'Bundles']] : []), ...kats.map((k) => [k, k]), ...(meine.length ? [[MEINE, 'Meine Artikel']] : [])]) {
       reiter.append(el('button', {
         class: 'shop2__tab', type: 'button', role: 'tab', 'aria-selected': String(ansicht === wert), text,
         onclick: () => { if (ansicht === wert) return; haptik('tipp'); ansicht = wert; zeichne(); inhalt.scrollTop = 0; },
@@ -249,7 +347,18 @@ export function shopOeffnen() {
     leeren(inhalt);
     if (!chat.shop.da) { inhalt.append(el('p', { class: 'leer-hinweis', text: 'Der Shop ist noch nicht freigeschaltet (Migration 0030 fehlt).' })); return; }
     if (!alle.length && !meine.length) { inhalt.append(el('p', { class: 'leer-hinweis', text: chat.istAdmin() ? 'Noch leer – oben auf „+“ tippen.' : 'Noch leer – bald gibt es hier Namensschilder und Avatar-Dekos.' })); return; }
-    if (ansicht === ALLE) {
+    if (ansicht === BUENDEL) {
+      inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': 'Bundles' }, [
+        el('h2', { class: 'shop2__ueberschrift', text: 'Bundles' }),
+        el('div', { class: 'shop2__gitter', role: 'list' }, buendel.map(buendelKarte)),
+      ]));
+    } else if (ansicht === ALLE) {
+      if (buendel.length) {
+        inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': 'Bundles' }, [
+          el('button', { class: 'shop2__ueberschrift shop2__ueberschrift--knopf', type: 'button', 'aria-label': `Bundles, alle ${buendel.length} anzeigen`, onclick: () => { haptik('tipp'); ansicht = BUENDEL; zeichne(); inhalt.scrollTop = 0; } }, [el('span', { text: 'Bundles' }), icon('weiter')]),
+          el('div', { class: 'shop2__reihe', role: 'list' }, buendel.map(buendelKarte)),
+        ]));
+      }
       for (const k of kats) {
         const liste = sortiert(alle.filter((a) => katVon(a) === k));
         inhalt.append(el('section', { class: 'shop2__abschnitt', 'aria-label': k }, [
@@ -345,7 +454,10 @@ export function shopOeffnen() {
       el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Shop schließen', onclick: () => schliessen() }, [icon('schliessen')]),
       el('h1', { class: 'shop2__titel' }, [icon('laden'), 'Shop']),
       auraChip,
-      chat.istAdmin() ? el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Neuer Artikel', title: 'Neuer Artikel', onclick: neuesSchild }, [icon('plus')]) : null,
+      chat.istAdmin() ? el('button', { class: 'knopf-rund', type: 'button', 'aria-label': 'Hinzufügen', title: 'Neuer Artikel oder neues Bundle', onclick: () => aktionsBlatt('Hinzufügen', [
+        { text: 'Neuer Artikel', symbol: icon('plus'), tu: neuesSchild },
+        { text: 'Neues Bundle', symbol: icon('laden'), tu: () => buendelBearbeiten(null) },
+      ]) }, [icon('plus')]) : null,
     ].filter(Boolean)),
     el('div', { class: 'shop2__leiste' }, [reiter, sortWahl]),
     inhalt,

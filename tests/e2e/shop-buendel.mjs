@@ -1,0 +1,150 @@
+// Ende-zu-Ende-Test: Shop-Bundles (Migration 0042). Admins fassen Artikel zu einem günstigeren Paket zusammen; Mitglieder kaufen es
+// (bei Teilbesitz anteilig günstiger), die Artikel landen einzeln in „Meine Artikel“. Admins ändern, blenden aus und löschen Bundles.
+// Start: node tests/e2e/shop-buendel.mjs   (Bildschirmfotos nach $KF_SHOTS, wenn gesetzt)
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import assert from 'node:assert/strict';
+import { EMANUEL, NOAH, csp, daten, foto, ok, oeffnen, beenden } from './umgebung.mjs';
+
+const X1 = 'f0000000-0000-4000-8000-000000000001', X2 = 'f0000000-0000-4000-8000-000000000002', X3 = 'f0000000-0000-4000-8000-000000000003', BU = 'f0000000-0000-4000-8000-0000000000b1';
+const jetzt = () => new Date().toISOString();
+const shopDaten = (b, mitBundle = true) => {
+  b.shop.push(
+    { id: X1, name: 'Meer', preis: 30, pfad: `shop/${X1}.png`, art: 'schild', kategorie: 'Filme', aktiv: true, created_at: jetzt() },
+    { id: X2, name: 'Wald', preis: 20, pfad: `shop/${X2}.png`, art: 'schild', kategorie: 'Filme', aktiv: true, created_at: jetzt() },
+    { id: X3, name: 'Goldring', preis: 50, pfad: 'deko:gold', art: 'deko', kategorie: 'Avatar-Deko', aktiv: true, created_at: jetzt() },
+  );
+  if (mitBundle) {
+    b.buendel.push({ id: BU, name: 'Starterpaket', beschreibung: 'Alles für den Anfang.', preis: 70, aktiv: true, sichtbar_bis: null, position: 0, created_at: jetzt() });
+    b.buendelArtikel.push({ buendel_id: BU, artikel_id: X1 }, { buendel_id: BU, artikel_id: X2 }, { buendel_id: BU, artikel_id: X3 });
+  }
+};
+let fehler = 0;
+try {
+  // 1) Mitglied: Bundle sehen, kaufen, alle Artikel gehören ihm
+  {
+    const b = daten();
+    shopDaten(b);
+    b.auraKorrektur[NOAH.id] = 100;
+    const { ctx, page, probleme } = await oeffnen(b, { breit: true, dunkel: true });
+    await page.getByRole('button', { name: 'Shop', exact: true }).click();
+    const shop = page.getByRole('dialog', { name: 'Shop' });
+    await shop.getByRole('listitem', { name: /^Bundle Starterpaket, 3 Artikel, 70 Aura/ }).waitFor();
+    await foto(page, 'buendel-start');
+    await shop.getByRole('tab', { name: 'Bundles' }).click();
+    await shop.getByRole('listitem', { name: /^Bundle Starterpaket/ }).click();
+    const blatt = page.locator('.blatt').last();
+    await blatt.getByRole('heading', { name: 'Starterpaket' }).waitFor();
+    assert.equal(await blatt.getByRole('list', { name: 'Enthaltene Artikel' }).getByRole('listitem').count(), 3);
+    await blatt.getByText('Du sparst 30').waitFor();
+    await foto(page, 'buendel-details');
+    ok('Bundle: Liste der Artikel, 100 einzeln → 70, „Du sparst 30“');
+    await blatt.getByRole('button', { name: 'Für 70 Aura kaufen' }).click();
+    await page.getByRole('button', { name: 'Kaufen', exact: true }).click();
+    await page.getByText(/Gekauft! Du findest alles/).waitFor();
+    assert.equal(b.auraKorrektur[NOAH.id], 30, '100 − 70 = 30 Aura');
+    assert.equal(b.kaeufe.filter((k) => k.user_id === NOAH.id).length, 3, 'drei einzelne Käufe');
+    assert.equal(b.kaeufe.reduce((n, k) => n + k.preis, 0), 70, 'verteilter Preis = gezahlt');
+    await shop.getByRole('listitem', { name: /^Bundle Starterpaket, 3 Artikel, alles gekauft/ }).waitFor();
+    await shop.getByRole('tab', { name: 'Meine Artikel' }).click();
+    await shop.getByRole('listitem', { name: /^Meer, gekauft/ }).waitFor();
+    await shop.getByRole('listitem', { name: /^Goldring, gekauft/ }).waitFor();
+    ok('Bundle kaufen: Aura −70, alle drei Artikel in „Meine Artikel“, Bundle zeigt „alles gekauft“');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
+    await ctx.close();
+  }
+  // 2) Teilbesitz: anteilig günstiger; zu wenig Aura
+  {
+    const b = daten();
+    shopDaten(b);
+    b.kaeufe.push({ user_id: NOAH.id, artikel_id: X3, preis: 50 });
+    b.auraKorrektur[NOAH.id] = 30;
+    const { ctx, page } = await oeffnen(b, { breit: true });
+    await page.getByRole('button', { name: 'Shop', exact: true }).click();
+    const shop = page.getByRole('dialog', { name: 'Shop' });
+    // fehlend 30 + 20 = 50 von 100 → 35 Aura
+    await shop.getByRole('listitem', { name: /^Bundle Starterpaket, 3 Artikel, 35 Aura/ }).click();
+    const blatt = page.locator('.blatt').last();
+    await blatt.getByRole('button', { name: 'Für 35 Aura kaufen' }).click();
+    await page.getByText('Dafür brauchst du 35 Aura (du hast 30).').waitFor();
+    assert.equal(b.kaeufe.length, 1, 'nichts gekauft');
+    ok('Teilbesitz: nur 35 statt 70 Aura; zu wenig Aura → Hinweis, nichts passiert');
+    await ctx.close();
+  }
+  // 3) Admin: Bundle anlegen, ändern, ausblenden, löschen; Mitglieder sehen Ausgeblendetes nicht
+  {
+    const b = daten(EMANUEL);
+    shopDaten(b, false);
+    const { ctx, page, probleme } = await oeffnen(b, { breit: true });
+    await page.getByRole('button', { name: 'Shop', exact: true }).click();
+    const shop = page.getByRole('dialog', { name: 'Shop' });
+    assert.equal(await shop.getByRole('tab', { name: 'Bundles' }).count(), 0, 'ohne Bundles kein Tab');
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Neues Bundle' }).click();
+    const blatt = page.locator('.blatt').last();
+    await blatt.getByLabel('Name', { exact: true }).fill('Duo');
+    await blatt.getByLabel('Bundle-Preis in Aura').fill('40');
+    await blatt.getByRole('button', { name: 'Bundle anlegen' }).click();
+    await page.getByText('Ein Bundle braucht mindestens zwei Artikel.').waitFor();
+    await blatt.getByLabel(/^Meer/).check();
+    await blatt.getByLabel(/^Wald/).check();
+    await blatt.getByText(/2 Artikel, einzeln zusammen 50 Aura\. Ersparnis: 10 Aura/).waitFor();
+    await foto(page, 'buendel-admin');
+    await blatt.getByRole('button', { name: 'Bundle anlegen' }).click();
+    await page.getByText('Bundle ist im Shop!').waitFor();
+    assert.equal(b.buendel.length, 1);
+    assert.deepEqual(b.buendelArtikel.map((z) => z.artikel_id).sort(), [X1, X2].sort());
+    await shop.getByRole('listitem', { name: /^Bundle Duo, 2 Artikel, 40 Aura/ }).waitFor();
+    ok('Admin: Bundle anlegen (mindestens zwei Artikel, Ersparnis wird angezeigt)');
+
+    await shop.getByRole('tab', { name: 'Bundles' }).click();
+    await shop.getByRole('listitem', { name: /^Bundle Duo/ }).click();
+    await page.getByRole('button', { name: 'Bundle bearbeiten' }).click();
+    const e = page.locator('.blatt').last();
+    await e.getByLabel(/^Goldring/).check();
+    await e.getByLabel(/^Wald/).uncheck();
+    await e.getByLabel('Bundle-Preis in Aura').fill('60');
+    await e.getByRole('button', { name: 'Speichern' }).click();
+    await page.getByText('Gespeichert.').waitFor();
+    assert.equal(b.buendel[0].preis, 60);
+    assert.deepEqual(b.buendelArtikel.map((z) => z.artikel_id).sort(), [X1, X3].sort());
+    ok('Admin: Artikel tauschen und Preis ändern');
+
+    await shop.getByRole('listitem', { name: /^Bundle Duo/ }).click();
+    await page.locator('.blatt').last().getByRole('button', { name: 'Ausblenden' }).click();
+    await page.getByText('Ausgeblendet.').waitFor();
+    assert.equal(b.buendel[0].aktiv, false);
+    await shop.getByRole('listitem', { name: /^Bundle Duo.*ausgeblendet/ }).waitFor();
+    ok('Admin: Bundle ausblenden (Admins sehen es weiter, markiert)');
+
+    await shop.getByRole('listitem', { name: /^Bundle Duo/ }).click();
+    await page.locator('.blatt').last().getByRole('button', { name: 'Bundle löschen' }).click();
+    await page.getByRole('button', { name: 'Löschen', exact: true }).click();
+    await page.getByText('Bundle gelöscht.').waitFor();
+    assert.equal(b.buendel.length, 0);
+    assert.equal(b.shop.length, 3, 'Artikel bleiben');
+    ok('Admin: Bundle löschen, Artikel bleiben im Shop');
+    assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
+    await ctx.close();
+  }
+  // 4) Mitglied sieht ausgeblendete Bundles nicht
+  {
+    const b = daten();
+    shopDaten(b);
+    b.buendel[0].aktiv = false;
+    const { ctx, page } = await oeffnen(b, { breit: true });
+    await page.getByRole('button', { name: 'Shop', exact: true }).click();
+    const shop = page.getByRole('dialog', { name: 'Shop' });
+    await shop.getByRole('listitem', { name: /^Meer/ }).waitFor();
+    assert.equal(await shop.getByRole('tab', { name: 'Bundles' }).count(), 0);
+    assert.equal(await shop.getByRole('listitem', { name: /^Bundle/ }).count(), 0);
+    ok('Mitglied: ausgeblendete Bundles sind weg');
+    await ctx.close();
+  }
+  console.log('\nALLE SHOP-BUNDLE-TESTS BESTANDEN');
+} catch (e) {
+  fehler++;
+  console.error('\nFEHLER:', e.stack?.split('\n').slice(0, 9).join('\n') ?? e.message);
+} finally {
+  await beenden(fehler);
+}

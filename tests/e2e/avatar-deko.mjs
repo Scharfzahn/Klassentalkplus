@@ -84,6 +84,7 @@ try {
     await page.keyboard.press('Escape');
     await page.locator('.schleier').waitFor({ state: 'detached' });
 
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
     await page.getByRole('button', { name: 'Neuer Artikel' }).click();
     const blatt = page.locator('.blatt').last();
     await blatt.getByLabel('Art').selectOption('deko');

@@ -1139,21 +1139,96 @@ export async function eigenesSchildHochladen(datei) {
 }
 
 // ---- Shop (Migration 0030): Admins stellen Namensschilder ein, Mitglieder kaufen mit Aura
-export const shop = { da: false, artikel: [], gekauft: new Set(), kategorien: new Map() };
+export const shop = { da: false, artikel: [], gekauft: new Set(), kategorien: new Map(), buendel: [] };
 export async function ladeShop() {
-  const [a, k, kat] = await Promise.all([
+  const [a, k, kat, bu, bua] = await Promise.all([
     sb.from('shop_artikel').select('*').order('created_at', { ascending: false }),
     sb.from('shop_kaeufe').select('artikel_id').eq('user_id', state.meId),
     sb.from('shop_kategorien').select('*'), // Migration 0032; fehlt sie, gibt es einfach keine Einstellungen
+    sb.from('shop_buendel').select('*'), // Migration 0042; fehlt sie, gibt es keine Bundles
+    sb.from('shop_buendel_artikel').select('buendel_id, artikel_id'),
   ]);
   shop.da = !a.error;
   // Reihenfolge von Hand (0032: position), sonst neueste zuerst
   shop.artikel = (a.data ?? []).map((x, i) => ({ ...x, position: x.position ?? 0, _neu: i })).sort((x, y) => x.position - y.position || x._neu - y._neu);
   shop.kategorien = new Map((kat.error ? [] : kat.data ?? []).map((z) => [z.name, z]));
   shop.gekauft = new Set((k.data ?? []).map((x) => x.artikel_id));
+  const ids = new Map();
+  for (const z of bua.error ? [] : bua.data ?? []) ids.set(z.buendel_id, [...(ids.get(z.buendel_id) ?? []), z.artikel_id]);
+  shop.buendel = (bu.error ? [] : bu.data ?? []).map((x, i) => ({ ...x, position: x.position ?? 0, artikel_ids: ids.get(x.id) ?? [], _neu: i }))
+    .sort((x, y) => x.position - y.position || String(y.created_at).localeCompare(String(x.created_at)) || x._neu - y._neu);
   melden('shop');
 }
 export const shopArtikel = (id) => shop.artikel.find((a) => a.id === id) ?? null;
+
+// ---- Bundles (Migration 0042): mehrere Artikel zu einem günstigeren Gesamtpreis
+export const shopBuendelSichtbar = (b) => b.aktiv !== false && (!b.sichtbar_bis || new Date(b.sichtbar_bis) > new Date());
+/** Bundles, die ich im Shop sehe: Admins alle, alle anderen nur die sichtbaren (mit mindestens einem noch vorhandenen Artikel). */
+export const shopBuendelImShop = () => (istAdmin() ? shop.buendel : shop.buendel.filter((b) => shopBuendelSichtbar(b) && b.artikel_ids.some((id) => shopArtikel(id))));
+/** Rechnung zu einem Bundle wie in der Datenbank: Einzelpreise, was mir fehlt und was ich jetzt zahle (anteilig, wenn ich Teile besitze). */
+export function shopBuendelRechnung(b) {
+  const artikel = b.artikel_ids.map(shopArtikel).filter(Boolean);
+  const summe = artikel.reduce((n, a) => n + a.preis, 0);
+  const fehlend = artikel.filter((a) => !shop.gekauft.has(a.id));
+  const fehlt = fehlend.reduce((n, a) => n + a.preis, 0);
+  const zahlen = fehlend.length ? (summe === 0 ? b.preis : Math.round((b.preis * fehlt) / summe)) : 0;
+  return { artikel, summe, fehlend, fehlt, zahlen, besitzt: artikel.length - fehlend.length, komplett: artikel.length > 0 && !fehlend.length, spart: Math.max(0, fehlt - zahlen) };
+}
+const fehlt0042 = (e) => e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42883');
+const MELDUNG_0042 = 'Bundles gibt es erst mit Migration 0042.';
+
+export async function shopBuendelKaufen(id) {
+  const { data, error } = await sb.rpc('shop_buendel_kaufen', { buendel: id });
+  if (error) throw new Error(fehlt0042(error) ? MELDUNG_0042 : /Aura|gekauft|gibt es nicht/.test(error.message ?? '') ? error.message : 'Kaufen hat nicht geklappt.');
+  if (typeof data === 'number') { state.aura.set(state.meId, data); melden('aura'); }
+  await ladeShop(); // gekaufte Artikel neu laden
+}
+
+/** Admin: Bundle anlegen (id leer) oder ändern. artikelIds = die enthaltenen Artikel (mindestens zwei). */
+export async function shopBuendelSpeichern(id, { name, beschreibung, preis, artikelIds }) {
+  const n = String(name ?? '').trim();
+  if (!n) throw new Error('Bitte einen Namen eingeben.');
+  if (n.length > 40) throw new Error('Der Name darf höchstens 40 Zeichen haben.');
+  if (!Number.isInteger(preis) || preis < 0 || preis > 100000) throw new Error('Der Preis muss zwischen 0 und 100000 Aura liegen.');
+  const ids = [...new Set(artikelIds ?? [])];
+  if (ids.length < 2) throw new Error('Ein Bundle braucht mindestens zwei Artikel.');
+  const satz = { name: n, beschreibung: beschreibung?.trim() || null, preis };
+  let bid = id;
+  if (id) {
+    const { error } = await sb.from('shop_buendel').update(satz).eq('id', id);
+    if (error) throw new Error(fehlt0042(error) ? MELDUNG_0042 : 'Speichern hat nicht geklappt.');
+  } else {
+    const { data, error } = await sb.from('shop_buendel').insert(satz).select('id').single();
+    if (error || !data) throw new Error(fehlt0042(error) ? MELDUNG_0042 : 'Speichern hat nicht geklappt.');
+    bid = data.id;
+  }
+  const alt = new Set(shopBuendelVon(bid)?.artikel_ids ?? []);
+  const weg = [...alt].filter((x) => !ids.includes(x));
+  const neu = ids.filter((x) => !alt.has(x));
+  if (weg.length) {
+    const { error } = await sb.from('shop_buendel_artikel').delete().eq('buendel_id', bid).in('artikel_id', weg);
+    if (error) throw new Error('Speichern hat nicht geklappt.');
+  }
+  if (neu.length) {
+    const { error } = await sb.from('shop_buendel_artikel').insert(neu.map((artikel_id) => ({ buendel_id: bid, artikel_id })));
+    if (error) throw new Error('Speichern hat nicht geklappt.');
+  }
+  await ladeShop();
+}
+export const shopBuendelVon = (id) => shop.buendel.find((b) => b.id === id) ?? null;
+
+/** Admin: Bundle von Hand aus- (aus = true) oder wieder einblenden (hebt auch ein abgelaufenes Datum auf). */
+export async function shopBuendelAusblenden(id, aus) {
+  const { error } = await sb.from('shop_buendel').update(aus ? { aktiv: false } : { aktiv: true, sichtbar_bis: null }).eq('id', id);
+  if (error) throw new Error('Speichern hat nicht geklappt.');
+  await ladeShop();
+}
+/** Admin: Bundle löschen. Die Artikel bleiben im Shop, auch schon gekaufte Bundles bleiben im Besitz. */
+export async function shopBuendelLoeschen(id) {
+  const { error } = await sb.from('shop_buendel').delete().eq('id', id);
+  if (error) throw new Error('Löschen hat nicht geklappt.');
+  await ladeShop();
+}
 
 export async function shopKaufen(id) {
   const { data, error } = await sb.rpc('shop_kaufen', { artikel: id });

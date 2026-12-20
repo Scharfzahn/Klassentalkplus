@@ -21,6 +21,8 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
     badges: [],            // Tabelle badges (Migration 0012); leer = Migration noch nicht eingespielt → die App läuft ohne Badges
     shop: [],              // Tabelle shop_artikel: { id, name, beschreibung, preis, pfad, aktiv, created_at }
     kaeufe: [],            // Tabelle shop_kaeufe: { user_id, artikel_id, preis }
+    buendel: [],           // Tabelle shop_buendel (Migration 0042): { id, name, beschreibung, preis, aktiv, sichtbar_bis, position, created_at }
+    buendelArtikel: [],    // Tabelle shop_buendel_artikel: { buendel_id, artikel_id }
     reaktionen: [],        // Tabelle message_reactions: { message_id, user_id, emoji, created_at }
     auraKorrektur: {},     // Tabelle aura_korrektur (Migration 0024): Personen-ID → delta
     aura: [],              // Tabelle aura_gifts (Migrationen 0016/0017): { giver_id, receiver_id, message_id, thanks_id? }
@@ -630,6 +632,55 @@ export async function installieren(ctx, sbHost, b) {
       if (art === 'deko' && !/^shop\/[0-9a-f-]{36}\.(png|webp|gif|webm)$/.test(satz.pfad)) return json(400, { code: '23514', message: 'violates check constraint "shop_artikel_pfad_check"' });
       b.shop.push({ aktiv: true, position: 0, kategorie: 'Allgemein', beschreibung: null, ...satz, art, id: randomUUID(), created_at: new Date().toISOString() });
       return route.fulfill({ status: 201, headers: cors });
+    }
+    // Bundles (Migration 0042): lesen alle, schreiben nur Admins
+    if (u.pathname === '/rest/v1/shop_buendel' && req.method() === 'GET') return antwort(b.buendel.map((z) => spalten(z, auswahl)));
+    if (u.pathname === '/rest/v1/shop_buendel_artikel' && req.method() === 'GET') return antwort(b.buendelArtikel.map((z) => spalten(z, auswahl)));
+    if (u.pathname.startsWith('/rest/v1/shop_buendel') && req.method() !== 'GET' && b.ich.role !== 'admin') return json(403, { code: '42501', message: 'new row violates row-level security policy for table "shop_buendel"' });
+    if (u.pathname === '/rest/v1/shop_buendel' && req.method() === 'POST') {
+      const satz = req.postDataJSON();
+      b.aufrufe.buendelNeu = [...(b.aufrufe.buendelNeu ?? []), satz];
+      const neu = { aktiv: true, sichtbar_bis: null, position: 0, beschreibung: null, ...satz, id: randomUUID(), created_at: new Date().toISOString() };
+      b.buendel.push(neu);
+      return antwort([spalten(neu, auswahl)]);
+    }
+    if (u.pathname === '/rest/v1/shop_buendel' && req.method() === 'PATCH') {
+      const aenderung = req.postDataJSON();
+      for (const z of filtern(b.buendel, u.searchParams)) Object.assign(z, aenderung);
+      return route.fulfill({ status: 204, headers: cors });
+    }
+    if (u.pathname === '/rest/v1/shop_buendel' && req.method() === 'DELETE') {
+      const weg = filtern(b.buendel, u.searchParams).map((z) => z.id);
+      b.buendel = b.buendel.filter((z) => !weg.includes(z.id));
+      b.buendelArtikel = b.buendelArtikel.filter((z) => !weg.includes(z.buendel_id));
+      return route.fulfill({ status: 204, headers: cors });
+    }
+    if (u.pathname === '/rest/v1/shop_buendel_artikel' && req.method() === 'POST') {
+      b.buendelArtikel.push(...[].concat(req.postDataJSON()));
+      return route.fulfill({ status: 201, headers: cors });
+    }
+    if (u.pathname === '/rest/v1/shop_buendel_artikel' && req.method() === 'DELETE') {
+      const weg = filtern(b.buendelArtikel, u.searchParams);
+      b.buendelArtikel = b.buendelArtikel.filter((z) => !weg.includes(z));
+      return route.fulfill({ status: 204, headers: cors });
+    }
+    if (u.pathname === '/rest/v1/rpc/shop_buendel_kaufen') { // wie die Datenbank: anteiliger Preis, Verteilung, Fehlertexte
+      const { buendel } = req.postDataJSON();
+      const bu = b.buendel.find((x) => x.id === buendel && x.aktiv && (!x.sichtbar_bis || new Date(x.sichtbar_bis) > new Date()));
+      if (!bu) return json(404, { code: 'P0002', message: 'Dieses Bundle gibt es nicht (mehr).' });
+      const alle = b.buendelArtikel.filter((z) => z.buendel_id === buendel).map((z) => b.shop.find((a) => a.id === z.artikel_id)).filter(Boolean);
+      const fehlend = alle.filter((a) => !b.kaeufe.some((k) => k.user_id === b.ich.id && k.artikel_id === a.id));
+      if (!fehlend.length) return json(409, { code: '23505', message: 'Du hast schon alles aus diesem Bundle gekauft.' });
+      const summeAlle = alle.reduce((n, a) => n + a.preis, 0), fehlt = fehlend.reduce((n, a) => n + a.preis, 0);
+      const zahlen = summeAlle === 0 ? bu.preis : Math.round((bu.preis * fehlt) / summeAlle);
+      const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));
+      if (summe < zahlen) return json(403, { code: '42501', message: `Dafür brauchst du ${zahlen} Aura.` });
+      let verteilt = 0;
+      fehlend.forEach((a) => { const anteil = fehlt === 0 ? 0 : Math.floor((zahlen * a.preis) / fehlt); verteilt += anteil; b.kaeufe.push({ user_id: b.ich.id, artikel_id: a.id, preis: anteil }); });
+      if (zahlen > verteilt) b.kaeufe.find((k) => k.user_id === b.ich.id && k.artikel_id === fehlend[0].id).preis += zahlen - verteilt;
+      b.auraKorrektur[b.ich.id] = (b.auraKorrektur[b.ich.id] ?? 0) - zahlen;
+      b.aufrufe.buendelKauf = [...(b.aufrufe.buendelKauf ?? []), { buendel, zahlen }];
+      return json(200, summe - zahlen);
     }
     if (u.pathname === '/rest/v1/shop_kaeufe' && req.method() === 'GET') return antwort(filtern(b.kaeufe, u.searchParams).map((z) => spalten(z, auswahl)));
     if (u.pathname === '/rest/v1/rpc/shop_kaufen') {
