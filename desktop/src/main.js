@@ -37,7 +37,7 @@ async function abtasten() {
   if (abtastLaeuft || !einst.daten.spielErkennung) return;
   abtastLaeuft = true;
   try {
-    const treffer = erkenneAlle(await prozesseLesen(), { eigene: einst.daten.eigeneSpiele, ignoriert: einst.daten.ignorierteProgramme });
+    const treffer = erkenneAlle(await prozesseLesen(), { eigene: einst.daten.eigeneSpiele, ignoriert: einst.daten.ignorierteProgramme, ignorierteSpiele: einst.daten.ignorierteSpiele });
     const aenderung = waechter.schritt(treffer);
     if (aenderung) spielSetzen(aenderung.name);
   } catch (e) {
@@ -48,6 +48,14 @@ function spielSetzen(name) {
   spiel = name;
   fenster?.webContents.send('kt:spiel', name);
   trayAktualisieren();
+}
+/** Spiel ignorieren (oder wieder erlauben): das nächste laufende Spiel zählt, sonst gar keins. */
+function spielIgnorieren(name, ignorieren) {
+  const liste = einst.daten.ignorierteSpiele.filter((n) => n.toLowerCase() !== name.toLowerCase());
+  einst.setzen({ ignorierteSpiele: ignorieren ? [...liste, name] : liste });
+  if (ignorieren && spiel?.toLowerCase() === name.toLowerCase()) { waechter.zuruecksetzen(); spielSetzen(null); }
+  trayAktualisieren();
+  abtasten();
 }
 function erkennungUmschalten(an) {
   einst.setzen({ spielErkennung: an });
@@ -150,6 +158,8 @@ function trayAktualisieren() {
     { type: 'separator' },
     { label: spiel ? `Erkannt: ${spiel}` : (d.spielErkennung ? 'Kein Spiel erkannt' : 'Spiel-Erkennung ist aus'), enabled: false },
     { label: 'Laufende Spiele erkennen (Status „Zocken“)', type: 'checkbox', checked: d.spielErkennung, click: (m) => { erkennungUmschalten(m.checked); trayAktualisieren(); } },
+    ...(spiel ? [{ label: `„${spiel.slice(0, 40)}“ nicht mehr anzeigen`, click: () => spielIgnorieren(spiel, true) }] : []),
+    ...(d.ignorierteSpiele.length ? [{ label: `Ignorierte Spiele (${d.ignorierteSpiele.length})`, submenu: [{ label: 'Anklicken = wieder anzeigen', enabled: false }, { type: 'separator' }, ...d.ignorierteSpiele.map((n) => ({ label: n.slice(0, 50), click: () => spielIgnorieren(n, false) }))] }] : []),
     { label: 'Eigene Spiele bearbeiten …', click: () => { einst.sofortSpeichern(); shell.openPath(einst.datei); } },
     { type: 'separator' },
     { label: 'Beim Anmelden an Windows starten', type: 'checkbox', checked: d.mitWindowsStarten, click: (m) => autostart(m.checked) },

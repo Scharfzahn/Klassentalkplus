@@ -8,7 +8,8 @@ export const STANDARD = Object.freeze({
   imTrayBleiben: true,         // Fenster schließen = in den Infobereich verkleinern (Sprachkanal und Erinnerungen laufen weiter)
   mitWindowsStarten: false,    // beim Anmelden automatisch starten (versteckt im Infobereich)
   eigeneSpiele: {},            // { 'meinspiel.exe': 'Mein Spiel' }
-  ignorierteProgramme: [],     // Programmnamen, die nie als Spiel zählen
+  ignorierteProgramme: [],     // Programmnamen, die nie als Spiel zählen (von Hand)
+  ignorierteSpiele: [],        // Spielnamen, die der Nutzer im Infobereich-Menü ignoriert hat
   fenster: { breite: 1280, hoehe: 820, maximiert: false }, // x/y kommen dazu, sobald das Fenster bewegt wurde
   zoom: 0,
   trayHinweisGezeigt: false,   // der einmalige Hinweis „läuft im Infobereich weiter“
@@ -34,6 +35,7 @@ export function bereinigen(roh) {
     mitWindowsStarten: r.mitWindowsStarten === true,
     eigeneSpiele: woerterbuch(r.eigeneSpiele),
     ignorierteProgramme: Array.isArray(r.ignorierteProgramme) ? r.ignorierteProgramme.filter((s) => typeof s === 'string').slice(0, 200).map((s) => s.toLowerCase().slice(0, 120)) : [],
+    ignorierteSpiele: [...new Set((Array.isArray(r.ignorierteSpiele) ? r.ignorierteSpiele : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 64)))].slice(0, 200),
     fenster,
     zoom: zahl(r.zoom, -3, 5, 0),
     trayHinweisGezeigt: r.trayHinweisGezeigt === true,

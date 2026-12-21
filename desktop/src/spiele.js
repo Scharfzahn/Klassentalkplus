@@ -40,14 +40,16 @@ const dateiName = (p) => String(p ?? '').split(/[\\/]/).pop().toLowerCase();
 
 /**
  * @param {{name:string,pfad?:string,befehl?:string}[]} prozesse
- * @param {{eigene?:Record<string,string>, ignoriert?:string[]}} optionen eigene = { 'meinspiel.exe': 'Mein Spiel' }
+ * @param {{eigene?:Record<string,string>, ignoriert?:string[], ignorierteSpiele?:string[]}} optionen eigene = { 'meinspiel.exe': 'Mein Spiel' };
+ *   ignoriert = Programmnamen, ignorierteSpiele = Anzeigenamen (der Nutzer hat „ignorieren“ gewählt)
  * @returns {string[]} alle erkannten Spiele (ohne Doppelte), in Reihenfolge der Prozesse
  */
-export function erkenneAlle(prozesse, { eigene = {}, ignoriert = [] } = {}) {
+export function erkenneAlle(prozesse, { eigene = {}, ignoriert = [], ignorierteSpiele = [] } = {}) {
   const eig = new Map(Object.entries(eigene).map(([k, v]) => [k.toLowerCase(), bereinigen(v)]));
   const weg = new Set(ignoriert.map((n) => n.toLowerCase()));
+  const wegNamen = new Set(ignorierteSpiele.map((n) => String(n).toLowerCase())); // nach Spielname: gilt für alle Programme des Spiels
   const treffer = [];
-  const merke = (n) => { if (n && !treffer.includes(n)) treffer.push(n); };
+  const merke = (n) => { if (n && !wegNamen.has(n.toLowerCase()) && !treffer.includes(n)) treffer.push(n); };
   for (const p of prozesse) {
     const name = String(p?.name ?? '').toLowerCase();
     if (!name || weg.has(name)) continue;

@@ -15,6 +15,10 @@ test('Standardwerte und Begrenzung', () => {
   assert.deepEqual(s.ignorierteProgramme, ['x.exe']);
 });
 
+test('ignorierte Spiele: Doppelte und Leeres fliegen raus', () => {
+  assert.deepEqual(bereinigen({ ignorierteSpiele: ['A', 'A', ' ', 5, ' B '] }).ignorierteSpiele, ['A', 'B']);
+});
+
 test('speichern und wieder lesen; kaputte Datei → Standard', () => {
   const ordner = mkdtempSync(join(tmpdir(), 'kt-'));
   const a = oeffnen(ordner);

@@ -37,6 +37,16 @@ test('eigene Spiele gewinnen, ignorierte Programme werden übersprungen', () => 
   assert.deepEqual(erkenneAlle([p('mein.exe'), p('cs2.exe')], { eigene: { 'MEIN.exe': 'Mein  Spiel' }, ignoriert: ['cs2.exe'] }), ['Mein Spiel']);
 });
 
+test('ignorierte Spiele (nach Namen) fallen weg, das nächste läuft weiter', () => {
+  const l = [p('cs2.exe'), p('Hades.exe', 'C:\\Steam\\steamapps\\common\\Hades\\Hades.exe')];
+  assert.deepEqual(erkenneAlle(l, { ignorierteSpiele: ['counter-strike 2'] }), ['Hades']);
+  assert.deepEqual(erkenneAlle(l, { ignorierteSpiele: ['Counter-Strike 2', 'HADES'] }), []);
+  const w = wachter();
+  assert.deepEqual(w.schritt(['Counter-Strike 2']), { name: 'Counter-Strike 2' });
+  assert.deepEqual(w.zuruecksetzen(), { name: null });
+  assert.deepEqual(w.schritt(['Hades']), { name: 'Hades' });
+});
+
 test('Namen werden bereinigt', () => {
   assert.equal(ordnerName('Foo_Bar\u0007  Baz'), 'Foo Bar Baz');
   assert.equal(ordnerName('x'.repeat(100)).length, 64);

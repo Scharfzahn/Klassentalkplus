@@ -38,6 +38,10 @@ Austauschen einfach die Dateien in `build/` ersetzen (Seitenleiste 164×314 BMP,
 Hinweis: Der Installer ist nicht code-signiert, Windows SmartScreen zeigt beim ersten Start „Unbekannter Herausgeber“ → „Weitere
 Informationen“ → „Trotzdem ausführen“.
 
+## Spiele ignorieren
+
+Läuft ein Spiel, das niemand sehen soll: Infobereich → Rechtsklick → **„<Spiel> nicht mehr anzeigen“**. Dann zählt das nächste laufende Spiel, und läuft keins, wird nichts gemeldet (Status bleibt „Online“). Unter **„Ignorierte Spiele“** im selben Menü holt ein Klick es zurück. Ganz abschalten: „Laufende Spiele erkennen“ ausschalten.
+
 ## Eigene Spiele
 
 Erkannt werden (1) bekannte Spiele (`src/spiele-liste.json`), (2) alles, was in einem Ordner der Launcher liegt (Steam `steamapps\common`,
