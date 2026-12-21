@@ -87,3 +87,10 @@ export function wachter({ verzoegerung = 2 } = {}) {
     zuruecksetzen() { const hatte = aktuell !== null; aktuell = null; fehlt = 0; return hatte ? { name: null } : null; },
   };
 }
+
+/** Datei aus der Auswahl → { programm: 'meinspiel.exe', name: 'Mein Spiel' } (Name aus dem Dateinamen, ohne .exe, _ - . → Leerzeichen). */
+export function eigenesSpielAusDatei(pfad) {
+  const datei = String(pfad ?? '').split(/[\\/]/).pop();
+  const name = ordnerName(datei.replace(/\.(exe|app|bat|x86_64|appimage)$/i, '').replace(/[._-]+/g, ' '));
+  return datei && name ? { programm: datei.toLowerCase(), name } : null;
+}

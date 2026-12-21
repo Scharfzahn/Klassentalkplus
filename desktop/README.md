@@ -45,8 +45,10 @@ Läuft ein Spiel, das niemand sehen soll: Infobereich → Rechtsklick → **„<
 ## Eigene Spiele
 
 Erkannt werden (1) bekannte Spiele (`src/spiele-liste.json`), (2) alles, was in einem Ordner der Launcher liegt (Steam `steamapps\common`,
-Epic, GOG, Riot, Xbox, EA, Ubisoft, Rockstar – der Ordnername ist der Spielname). Für alles andere: Infobereich → „Eigene Spiele bearbeiten …“
-und in `eigeneSpiele` eintragen, z. B. `"meinspiel.exe": "Mein Spiel"`; Programme, die nie zählen sollen, kommen in `ignorierteProgramme`.
+Epic, GOG, Riot, Xbox, EA, Ubisoft, Rockstar – der Ordnername ist der Spielname). Für alles andere: Infobereich → Rechtsklick →
+**„Eigenes Spiel hinzufügen …“**, die `.exe` des Spiels auswählen – der Name kommt aus dem Dateinamen (`Mein_Spiel.exe` → „Mein Spiel“).
+Unter **„Eigene Spiele“** im selben Menü entfernt ein Klick einen Eintrag wieder. Anderen Namen gewünscht: „Einstellungsdatei öffnen“ und
+in `eigeneSpiele` den Wert ändern (`"meinspiel.exe": "Mein Spiel"`).
 
 ## Entwickeln
 

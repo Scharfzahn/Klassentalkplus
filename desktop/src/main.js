@@ -3,10 +3,10 @@
 // Installation). Die Desktop-App ergänzt, was ein Browser nicht kann: laufende Spiele erkennen (Status „Zocken“), Infobereich,
 // Autostart, Ungelesen-Symbol in der Taskleiste, Bildschirm teilen. Sie braucht keine Admin-Rechte.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { app, BrowserWindow, Menu, Tray, nativeImage, session, shell, ipcMain, desktopCapturer, net, screen } from 'electron';
+import { app, BrowserWindow, Menu, Tray, nativeImage, session, shell, ipcMain, desktopCapturer, net, screen, dialog } from 'electron';
 import { join } from 'node:path';
 import { oeffnen } from './einstellungen.js';
-import { erkenneAlle, wachter } from './spiele.js';
+import { erkenneAlle, wachter, eigenesSpielAusDatei } from './spiele.js';
 import { leser } from './prozesse.js';
 
 const APP_URL = process.env.KT_URL || 'https://scharfzahn.github.io/Klassentalkplus/';
@@ -54,6 +54,27 @@ function spielIgnorieren(name, ignorieren) {
   const liste = einst.daten.ignorierteSpiele.filter((n) => n.toLowerCase() !== name.toLowerCase());
   einst.setzen({ ignorierteSpiele: ignorieren ? [...liste, name] : liste });
   if (ignorieren && spiel?.toLowerCase() === name.toLowerCase()) { waechter.zuruecksetzen(); spielSetzen(null); }
+  trayAktualisieren();
+  abtasten();
+}
+/** Eigenes Spiel: Programm im Dateidialog wählen, der Name kommt aus dem Dateinamen (Feinschliff in der Einstellungsdatei). */
+async function eigenesSpielHinzufuegen() {
+  const r = await dialog.showOpenDialog(fenster ?? undefined, {
+    title: 'Programm des Spiels auswählen', properties: ['openFile'],
+    filters: process.platform === 'win32' ? [{ name: 'Programme', extensions: ['exe'] }, { name: 'Alle Dateien', extensions: ['*'] }] : [],
+  });
+  const s = !r.canceled && eigenesSpielAusDatei(r.filePaths[0]);
+  if (!s) return;
+  einst.setzen({
+    eigeneSpiele: { ...einst.daten.eigeneSpiele, [s.programm]: s.name },
+    ignorierteSpiele: einst.daten.ignorierteSpiele.filter((n) => n.toLowerCase() !== s.name.toLowerCase()),
+  });
+  trayAktualisieren();
+  abtasten();
+}
+function eigenesSpielEntfernen(programm) {
+  const { [programm]: _weg, ...rest } = einst.daten.eigeneSpiele;
+  einst.setzen({ eigeneSpiele: rest });
   trayAktualisieren();
   abtasten();
 }
@@ -160,7 +181,9 @@ function trayAktualisieren() {
     { label: 'Laufende Spiele erkennen (Status „Zocken“)', type: 'checkbox', checked: d.spielErkennung, click: (m) => { erkennungUmschalten(m.checked); trayAktualisieren(); } },
     ...(spiel ? [{ label: `„${spiel.slice(0, 40)}“ nicht mehr anzeigen`, click: () => spielIgnorieren(spiel, true) }] : []),
     ...(d.ignorierteSpiele.length ? [{ label: `Ignorierte Spiele (${d.ignorierteSpiele.length})`, submenu: [{ label: 'Anklicken = wieder anzeigen', enabled: false }, { type: 'separator' }, ...d.ignorierteSpiele.map((n) => ({ label: n.slice(0, 50), click: () => spielIgnorieren(n, false) }))] }] : []),
-    { label: 'Eigene Spiele bearbeiten …', click: () => { einst.sofortSpeichern(); shell.openPath(einst.datei); } },
+    { label: 'Eigenes Spiel hinzufügen …', click: eigenesSpielHinzufuegen },
+    ...(Object.keys(d.eigeneSpiele).length ? [{ label: `Eigene Spiele (${Object.keys(d.eigeneSpiele).length})`, submenu: [{ label: 'Anklicken = entfernen', enabled: false }, { type: 'separator' }, ...Object.entries(d.eigeneSpiele).map(([prog, n]) => ({ label: `${n.slice(0, 40)} (${prog.slice(0, 30)})`, click: () => eigenesSpielEntfernen(prog) }))] }] : []),
+    { label: 'Einstellungsdatei öffnen (Namen ändern) …', click: () => { einst.sofortSpeichern(); shell.openPath(einst.datei); } },
     { type: 'separator' },
     { label: 'Beim Anmelden an Windows starten', type: 'checkbox', checked: d.mitWindowsStarten, click: (m) => autostart(m.checked) },
     { label: 'Beim Schließen im Infobereich bleiben', type: 'checkbox', checked: d.imTrayBleiben, click: (m) => einst.setzen({ imTrayBleiben: m.checked }) },

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { erkenneAlle, wachter, ordnerName } from '../src/spiele.js';
+import { erkenneAlle, wachter, ordnerName, eigenesSpielAusDatei } from '../src/spiele.js';
 
 const p = (name, pfad, befehl) => ({ name, pfad, befehl });
 
@@ -66,4 +66,12 @@ test('Wächter: neues Spiel sofort, Ende erst nach zwei Durchgängen ohne Treffe
   assert.deepEqual(w.schritt(['A']), { name: 'A' }); // B weg, A läuft → sofort A
   assert.deepEqual(w.zuruecksetzen(), { name: null });
   assert.equal(w.zuruecksetzen(), null);
+});
+
+test('eigenes Spiel aus der Dateiauswahl', () => {
+  assert.deepEqual(eigenesSpielAusDatei('D:\\Spiele\\Mein_Spiel-2.exe'), { programm: 'mein_spiel-2.exe', name: 'Mein Spiel 2' });
+  assert.deepEqual(eigenesSpielAusDatei('/opt/games/Foo.x86_64'), { programm: 'foo.x86_64', name: 'Foo' });
+  assert.equal(eigenesSpielAusDatei(''), null);
+  const { programm, name } = eigenesSpielAusDatei('C:\\x\\Mein_Spiel.exe');
+  assert.deepEqual(erkenneAlle([{ name: 'Mein_Spiel.exe' }], { eigene: { [programm]: name } }), ['Mein Spiel']);
 });
