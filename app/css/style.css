@@ -1317,3 +1317,13 @@ button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 @media (hover: hover) and (pointer: fine) {
   * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text-2) 45%, transparent) transparent; }
 }
+
+/* Shop: Leistung. Nur sichtbare Abschnitte rendern, Neuaufbau wegen neuer Daten ohne Einblend-Animation, in den Übersichten
+   keine Filter-Animationen der Dekos (Filter malen jedes Bild neu; Drehen und Deckkraft laufen auf der Grafikkarte). */
+.shop2__abschnitt { content-visibility: auto; contain-intrinsic-size: auto 340px; }
+.shop2__inhalt--still .shop2__abschnitt { animation: none; }
+@keyframes deko-puls-leicht { from { opacity: .7; } to { opacity: 1; } }
+.shop2__inhalt .deko--neon { animation: deko-puls-leicht 1.8s ease-in-out infinite alternate; }
+.shop2__inhalt .deko--flammen { animation: deko-drehen 2.6s linear infinite; }
+.shop2__inhalt .deko--eis { animation: deko-drehen 9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .shop2__inhalt .deko--neon, .shop2__inhalt .deko--flammen, .shop2__inhalt .deko--eis { animation: none; } }

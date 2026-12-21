@@ -473,6 +473,30 @@ export function chatStarten(wurzel, { beiKonto, beiEinstellungen }) {
         haptik('erfolg');
         return;
       }
+      const clear = modus.art !== 'bearbeiten' ? chat.clearBefehl(text) : null;
+      if (clear) {
+        // /clear: die App führt es selbst aus, mit Rückfrage (löscht für alle, nicht rückgängig zu machen)
+        const vomBot = (t) => Object.assign(new Error(t), { vomServer: true }); // Antwort vom Bot nur für mich, der Text bleibt zum Korrigieren stehen
+        if (clear.fehler) throw vomBot(clear.fehler);
+        if (!chat.istModeration()) throw vomBot('/clear dürfen nur Moderation und Admins nutzen.');
+        const kanalId = kanal.id, ziel = `${kanal.is_announcement ? '' : '#'}${kanal.name}`;
+        ansicht.feld.value = '';
+        ansicht.autosize();
+        setzeModus({ art: 'neu' });
+        bestaetigen(
+          clear.anzahl === null ? `Alle Nachrichten in ${ziel} löschen?` : `Die letzten ${clear.anzahl} Nachrichten in ${ziel} löschen?`,
+          `Inhalt und Dateien werden für alle gelöscht, das lässt sich nicht rückgängig machen.${chat.istAdmin() ? '' : ' Nachrichten von Admins und anderer Moderation bleiben stehen.'}`,
+          'Löschen',
+          async () => {
+            try {
+              const r = await chat.kanalLeeren(kanalId, clear.anzahl);
+              haptik('erfolg');
+              chat.lokalerBot(kanalId, `${r.geloescht} ${r.geloescht === 1 ? 'Nachricht' : 'Nachrichten'} gelöscht.${r.uebersprungen ? ` ${r.uebersprungen} von Admins oder anderer Moderation ${r.uebersprungen === 1 ? 'bleibt' : 'bleiben'} stehen.` : ''}`);
+            } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); throw e; }
+          },
+        );
+        return;
+      }
       if (modus.art !== 'bearbeiten' && chat.istBefehl(text)) {
         const antwort = await chat.befehl(kanal.id, text); // der Bot legt seine Nachricht selbst in den Kanal
         if (!ansicht) return;

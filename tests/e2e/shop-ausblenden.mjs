@@ -54,16 +54,19 @@ try {
     await page.getByRole('button', { name: 'Wieder einblenden' }).click();
     await shop.getByRole('listitem', { name: /^Versteckt, 5 Aura$/ }).waitFor();
     assert.equal(b.shop.find((x) => x.id === A2).aktiv, true);
+    await page.locator('.schleier').waitFor({ state: 'detached' }); // das erste Blatt blendet noch aus
     // abgelaufenes wieder einblenden: Datum fällt weg
     await shop.getByRole('listitem', { name: /^Abgelaufen/ }).click();
     await page.getByRole('button', { name: 'Wieder einblenden' }).click();
     await shop.getByRole('listitem', { name: /^Abgelaufen, 5 Aura$/ }).waitFor();
     assert.equal(b.shop.find((x) => x.id === A3).sichtbar_bis, null);
+    await page.locator('.schleier').waitFor({ state: 'detached' }); // das vorige Blatt blendet noch aus
     // manuell ausblenden
     await shop.getByRole('listitem', { name: /^Meer/ }).click();
     await page.getByRole('button', { name: 'Ausblenden', exact: true }).click();
     await shop.getByRole('listitem', { name: /^Meer, 5 Aura, ausgeblendet/ }).waitFor();
     assert.equal(b.shop.find((x) => x.id === A1).aktiv, false);
+    await page.locator('.schleier').waitFor({ state: 'detached' }); // das vorige Blatt blendet noch aus
     // Datum setzen
     await shop.getByRole('listitem', { name: /^Versteckt/ }).click();
     await page.getByLabel('Sichtbar bis (Datum; leer = unbegrenzt)').fill('2099-12-31');
@@ -92,6 +95,7 @@ try {
     const z = b.shop.find((x) => x.id === A1);
     assert.equal(z.preis, 12);
     assert.equal(z.name, 'Ozean');
+    await page.locator('.schleier').waitFor({ state: 'detached' }); // das vorige Blatt blendet noch aus
     // ungültiger Preis wird abgefangen, nichts gespeichert
     await shop.getByRole('listitem', { name: /^Ozean/ }).click();
     await page.getByRole('button', { name: /Bearbeiten/ }).click();

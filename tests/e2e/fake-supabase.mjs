@@ -36,6 +36,7 @@ export function neuesBackend({ ich, leute, kanaele, nachrichten = [], loginFehle
       { slug: 'event', command: 'event', aliases: ['termin'], description: 'Legt einen Termin mit Aufgaben an.', usage: '/event Titel | Datum | Aufgabe (Anzahl) | Aufgabe …', min_role: 'moderator', enabled: true },
       { slug: 'mute', command: 'mute', aliases: ['stumm'], description: 'Schaltet jemanden stumm.', usage: '/mute Name [Dauer]', min_role: 'moderator', enabled: true },
       { slug: 'sticker', command: 'sticker', aliases: [], description: 'Stellt die Sticker-Pause ein.', usage: '/sticker [an | aus | 30]', min_role: 'admin', enabled: true },
+      { slug: 'clear', command: 'clear', aliases: ['leeren'], description: 'Löscht in diesem Kanal die letzten Nachrichten (mit Zahl) oder alle (ohne Zahl).', usage: '/clear [Anzahl], z. B. /clear 20', min_role: 'moderator', enabled: true }, // Migration 0046
     ],
     sticker: [],           // Tabelle stickers: { id, name, path, uploaded_by, created_at }
     einstellungen: { sticker_pause_s: 60, sticker_upload_members: true }, // Tabelle app_settings (Migration 0008)
@@ -860,6 +861,23 @@ export async function installieren(ctx, sbHost, b) {
         b.push('messages', 'UPDATE', m);
       }
       return json(200, pfad); // wie die echte Funktion: der Browser entfernt die Datei
+    }
+    if (u.pathname === '/rest/v1/rpc/kanal_leeren') { // Migration 0046: wie die echte Funktion (Rangregeln wie delete_message, weich gelöscht)
+      const { kanal, anzahl } = req.postDataJSON();
+      b.aufrufe.leeren = [...(b.aufrufe.leeren ?? []), { kanal, anzahl }];
+      if (b.ich.role === 'member') return json(403, { code: '42501', message: 'Nur Moderation und Admins.' });
+      if (anzahl !== null && anzahl !== undefined && anzahl < 1) return json(400, { code: '22023', message: 'Die Anzahl muss mindestens 1 sein.' });
+      const rang = { member: 0, moderator: 1, admin: 2 };
+      const letzte = b.nachrichten.filter((m) => m.channel_id === kanal && !m.deleted_at)
+        .sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)) || String(y.id).localeCompare(String(x.id))).slice(0, anzahl ?? Infinity);
+      const darf = (m) => b.ich.role === 'admin' || !m.author_id || m.author_id === b.ich.id || rang[b.leute.find((p) => p.id === m.author_id)?.role ?? 'member'] < rang[b.ich.role];
+      const ziele = letzte.filter(darf);
+      const dateien = ziele.map((m) => m.attachment_path).filter(Boolean);
+      for (const m of ziele) {
+        Object.assign(m, { body: null, deleted_at: new Date().toISOString(), deleted_by: b.ich.id, attachment_path: null, attachment_name: null, attachment_mime: null, attachment_size: null, duration_ms: null, waveform: null });
+        b.push('messages', 'UPDATE', m);
+      }
+      return json(200, { geloescht: ziele.length, uebersprungen: letzte.length - ziele.length, dateien, ids: ziele.map((m) => m.id) });
     }
     if (u.pathname === '/rest/v1/rpc/nachricht_entfernen') { // Migration 0036
       const { mid } = req.postDataJSON();
