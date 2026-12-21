@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { oeffnen } from './einstellungen.js';
 import { erkenneAlle, wachter, eigenesSpielAusDatei } from './spiele.js';
 import { leser } from './prozesse.js';
+import { updaterBauen } from './updater.js';
 
 const APP_URL = process.env.KT_URL || 'https://scharfzahn.github.io/Klassentalkplus/';
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -27,6 +28,7 @@ let beenden = false;
 let spiel = null;   // Name des erkannten Spiels (nur im Speicher)
 const waechter = wachter({ verzoegerung: 2 });
 const prozesseLesen = leser();
+let updater = null; // nur in der installierten App (im Entwicklungsmodus gibt es keine Update-Quelle)
 
 const bild = (name) => nativeImage.createFromPath(join(BILDER, name));
 const vertraut = (url) => { try { return new URL(url).origin === APP_ORIGIN; } catch { return false; } };
@@ -188,8 +190,42 @@ function trayAktualisieren() {
     { label: 'Beim Anmelden an Windows starten', type: 'checkbox', checked: d.mitWindowsStarten, click: (m) => autostart(m.checked) },
     { label: 'Beim Schließen im Infobereich bleiben', type: 'checkbox', checked: d.imTrayBleiben, click: (m) => einst.setzen({ imTrayBleiben: m.checked }) },
     { type: 'separator' },
+    ...updateMenue(d),
+    { type: 'separator' },
     { label: 'Beenden', click: () => { beenden = true; app.quit(); } },
   ]));
+}
+function updateMenue(d) {
+  const version = { label: `KlassenTalk+ Desktop ${app.getVersion()}`, enabled: false };
+  if (!updater) return [version];
+  const st = updater.stand;
+  const punkt = st.art === 'bereit' ? { label: `Update ${st.version ?? ''} installieren (startet neu)`, click: () => { beenden = true; updater.installieren(); } }
+    : st.art === 'lade' ? { label: `Update ${st.version ?? ''} wird geladen …`, enabled: false }
+    : st.art === 'suche' ? { label: 'Suche nach Updates …', enabled: false }
+    : { label: st.art === 'aktuell' ? 'Auf dem neuesten Stand – erneut suchen' : st.art === 'fehler' ? 'Update-Suche fehlgeschlagen – erneut versuchen' : 'Nach Updates suchen', click: () => updater.pruefen() };
+  return [
+    version, punkt,
+    { label: 'Automatisch nach Updates suchen', type: 'checkbox', checked: d.updatesSuchen, click: (m) => { einst.setzen({ updatesSuchen: m.checked }); if (m.checked) updater.starten(5_000); else updater.stoppen(); } },
+  ];
+}
+async function updateStarten() {
+  if (!app.isPackaged) return;
+  try {
+    const { default: pkg } = await import('electron-updater');
+    let gemeldet = '';
+    updater = updaterBauen({
+      autoUpdater: pkg.autoUpdater,
+      bei: (st) => {
+        trayAktualisieren();
+        if (st.art === 'bereit' && st.version !== gemeldet && process.platform === 'win32' && tray) {
+          gemeldet = st.version;
+          tray.displayBalloon({ iconType: 'info', title: 'Update bereit', content: `KlassenTalk+ Desktop ${st.version} ist geladen. Rechtsklick auf das Symbol → „Update installieren“, oder es wird beim nächsten Beenden installiert.` });
+        }
+      },
+    });
+    if (einst.daten.updatesSuchen) updater.starten();
+    trayAktualisieren();
+  } catch (e) { console.error('Updater:', e.message); }
 }
 function autostart(an) {
   einst.setzen({ mitWindowsStarten: an });
@@ -269,6 +305,7 @@ app.whenReady().then(() => {
   menue();
   trayBauen();
   fensterBauen();
+  updateStarten();
   app.on('activate', zeigen);
   setInterval(abtasten, ABTASTEN_MS);
   abtasten();

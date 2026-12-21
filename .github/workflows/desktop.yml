@@ -1,11 +1,17 @@
-# Baut den Windows-Installer der Desktop-App (desktop/) und legt ihn als Download an.
+# Baut den Windows-Installer der Desktop-App (desktop/) und veröffentlicht ihn als GitHub-Release.
+# Die installierten Desktop-Apps suchen dort selbst nach neuen Versionen (Infobereich-Menü → „Nach Updates suchen“, automatisch alle 4 Stunden).
 # Start von Hand: GitHub → Actions → „Desktop-Installer“ → Run workflow (einmal, nicht doppelt).
-# Ergebnis: unten auf der Lauf-Seite unter „Artifacts“ → KlassenTalkPlus-Setup (ZIP mit der .exe).
+# Die Version wird automatisch hochgezählt (1.0.<Laufnummer>). Mit „veroeffentlichen“ = aus wird nur gebaut (Download unter „Artifacts“).
 name: Desktop-Installer
 on:
   workflow_dispatch:
+    inputs:
+      veroeffentlichen:
+        description: 'Als Release veröffentlichen (Desktop-Apps aktualisieren sich dann selbst)'
+        type: boolean
+        default: true
 permissions:
-  contents: read
+  contents: write   # nötig, um das Release anzulegen
 jobs:
   windows:
     runs-on: windows-latest
@@ -21,7 +27,16 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
       - run: npm test
-      - run: npm run dist
+      - name: Version hochzählen
+        run: npm version "1.0.${{ github.run_number }}" --no-git-tag-version
+      - name: Bauen und als Release veröffentlichen
+        if: ${{ inputs.veroeffentlichen }}
+        run: npm run dist:veroeffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Nur bauen
+        if: ${{ !inputs.veroeffentlichen }}
+        run: npm run dist
       - uses: actions/upload-artifact@v4
         with:
           name: KlassenTalkPlus-Setup

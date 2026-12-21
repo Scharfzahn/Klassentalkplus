@@ -12,6 +12,7 @@ export const STANDARD = Object.freeze({
   ignorierteSpiele: [],        // Spielnamen, die der Nutzer im Infobereich-Menü ignoriert hat
   fenster: { breite: 1280, hoehe: 820, maximiert: false }, // x/y kommen dazu, sobald das Fenster bewegt wurde
   zoom: 0,
+  updatesSuchen: true,         // nach neuen Versionen der Desktop-App suchen (GitHub) und sie laden
   trayHinweisGezeigt: false,   // der einmalige Hinweis „läuft im Infobereich weiter“
 });
 
@@ -38,6 +39,7 @@ export function bereinigen(roh) {
     ignorierteSpiele: [...new Set((Array.isArray(r.ignorierteSpiele) ? r.ignorierteSpiele : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 64)))].slice(0, 200),
     fenster,
     zoom: zahl(r.zoom, -3, 5, 0),
+    updatesSuchen: r.updatesSuchen !== false,
     trayHinweisGezeigt: r.trayHinweisGezeigt === true,
   };
 }

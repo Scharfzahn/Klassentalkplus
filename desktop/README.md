@@ -18,6 +18,15 @@ Die Desktop-App ergänzt, was ein Browser nicht kann:
 * Tastenkürzel (auch im Browser): `Alt+↑/↓` Kanal wechseln, `Alt+Umschalt+↑/↓` nächster Kanal mit Ungelesenem, einfach lostippen = ins
   Nachrichtenfeld, Rechtsklick auf eine Nachricht = Aktionen. Desktop: `Strg+R` neu laden, `Strg +/−/0` Zoom, `F11` Vollbild.
 
+## Updates
+
+Die installierte App sucht selbst nach neuen Versionen (GitHub Releases dieses Repos, ohne Konto und ohne Token; es wird nichts über dich
+übertragen): 20 Sekunden nach dem Start und danach alle 4 Stunden. Eine neue Version wird still geladen, im Infobereich-Menü erscheint
+**„Update … installieren (startet neu)“**; installiert wird sonst beim nächsten Beenden. Auch von Hand: Infobereich → „Nach Updates suchen“;
+abschalten: „Automatisch nach Updates suchen“. Bei „nur für mich“ braucht das Update keine Admin-Rechte (bei „alle Benutzer“ fragt Windows).
+Neue Version veröffentlichen: Workflow **Desktop-Installer** starten (zählt die Version selbst hoch und legt das Release an).
+Die Web-App selbst (Oberfläche) braucht das nicht: sie aktualisiert sich über Pages.
+
 ## Installer bauen
 
 Der Installer (`KlassenTalkPlus-Setup-<Version>.exe`) entsteht auf Windows (GitHub Actions, Workflow **Desktop-Installer**:
@@ -27,7 +36,7 @@ Actions → Desktop-Installer → Run workflow, danach unter „Artifacts“ her
 cd desktop
 npm ci
 npm test            # Spiel-Erkennung, Einstellungen (läuft überall)
-npm run dist        # → desktop/dist/KlassenTalkPlus-Setup-1.0.0.exe
+npm run dist        # → desktop/dist/KlassenTalkPlus-Setup-1.0.0.exe (nur bauen, nichts veröffentlichen)
 ```
 
 Der Installer fragt: **nur für mich** (Standard, ohne Admin) oder **für alle Benutzer** (dann fragt Windows nach Admin), den
