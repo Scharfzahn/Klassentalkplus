@@ -58,8 +58,23 @@ try {
   const letzte = await page.evaluate(() => window.__ungelesen.at(-1));
   assert.ok(letzte[0] >= 2 && /^data:image\/png;base64,/.test(letzte[2]), 'Zahl und PNG-Symbol');
   ok('Desktop-Brücke bekommt Zahl und Symbol der ungelesenen Nachrichten');
+  // Download-Hinweis: nur am Windows-PC (hier: Linux-Browser → keiner)
+  await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+  await page.getByRole('dialog').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Für Windows herunterladen' }).count(), 0, 'kein Download-Knopf ausserhalb von Windows');
+  await page.keyboard.press('Escape');
   assert.deepEqual(csp(probleme), [], 'CSP-Verstöße');
   await ctx.close();
+  {
+    const b2 = daten();
+    const w = await oeffnen(b2, { breit: true, vorStart: ({ page: p }) => p.addInitScript(() => Object.defineProperty(navigator, 'userAgentData', { value: { platform: 'Windows' } })) });
+    await w.page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+    const l = w.page.getByRole('link', { name: 'Für Windows herunterladen' });
+    await l.waitFor();
+    assert.match(await l.getAttribute('href'), /releases\/latest\/download\/KlassenTalkPlus-Setup\.exe$/);
+    ok('Windows-PC: Download-Knopf in den Einstellungen');
+    await w.ctx.close();
+  }
   console.log('\nALLE PC-TESTS BESTANDEN');
 } catch (e) {
   fehler++;

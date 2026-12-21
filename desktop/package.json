@@ -50,7 +50,7 @@
       ],
       "icon": "build/icon.ico",
       "requestedExecutionLevel": "asInvoker",
-      "artifactName": "KlassenTalkPlus-Setup-${version}.${ext}"
+      "artifactName": "KlassenTalkPlus-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,

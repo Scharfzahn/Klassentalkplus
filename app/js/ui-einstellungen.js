@@ -1,6 +1,7 @@
 // Einstellungen als eigener Vollbild-Screen (wie der Shop), getrennt vom Konto-Blatt (Profil, Status, Tag, Namensschild).
 // Hier: Aussehen, Bedienung, Lesebestätigung, Mitteilungen (Push), Spiel-Anzeige, Daten herunterladen, Abmelden, Konto löschen.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { desktopAbschnitt } from './pc.js';
 import { datenExportieren } from './auth.js';
 import { icon } from './icons.js';
 import { bedienungAbschnitt } from './ui-reaktionen.js';
@@ -50,6 +51,7 @@ export function einstellungenOeffnen({ beiAbmelden, beiLoeschen }) {
         lesenSchalter(),
         mitteilungen.knoten,
         spiel.knoten,
+        desktopAbschnitt(),
         el('section', { class: 'verw-abschnitt' }, [
           el('h4', { text: 'Konto' }),
           export_,

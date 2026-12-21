@@ -18,7 +18,7 @@ import { tagAbschnitt } from './tag.js';
 import { bioEditor } from './ui-profil-ansicht.js';
 import { statusAbschnitt } from './ui-status.js';
 import { desktopAnbinden } from './aktivitaet.js';
-import { pcStarten } from './pc.js';
+import { pcStarten, windowsPc, desktopLink } from './pc.js';
 import { icon } from './icons.js';
 import { blatt } from './ui.js';
 import { themeAnwenden } from './theme.js';
@@ -53,6 +53,7 @@ function loginAnsicht(fehler = '', info = '') {
     ]),
     el('footer', { class: 'fuss' }, [
       el('a', { href: cfg.quellcodeUrl, rel: 'noopener noreferrer', text: 'Quellcode (AGPL-3.0)' }),
+      windowsPc() && el('a', { href: desktopLink, rel: 'noopener noreferrer', text: 'Für Windows herunterladen' }),
       el('span', { text: 'Keine Tracker, keine Werbung' }),
     ]),
   ]));

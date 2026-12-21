@@ -6,6 +6,8 @@
 // Rechtsklick auf eine Nachricht (Aktionen) steht in ui-chat.js.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as chat from './chat.js';
+import { cfg } from './config.js';
+import { el } from './util.js';
 
 const pcModus = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 const feldSichtbar = (f) => !!f && f.offsetParent !== null && !f.disabled;
@@ -75,4 +77,17 @@ function zaehlerStarten() {
 export function pcStarten() {
   tastenStarten();
   zaehlerStarten();
+}
+
+// ---- Desktop-App herunterladen (nur am Windows-PC, nicht in der Desktop-App selbst)
+export const windowsPc = () => !window.klassentalkDesktop && /Windows/.test(navigator.userAgentData?.platform ?? navigator.userAgent) && matchMedia('(pointer: fine)').matches;
+export const desktopLink = `${cfg.quellcodeUrl}/releases/latest/download/KlassenTalkPlus-Setup.exe`;
+/** Abschnitt „Desktop-App“ für die Einstellungen (null, wenn nicht am Windows-PC). */
+export function desktopAbschnitt() {
+  if (!windowsPc()) return null;
+  return el('section', { class: 'verw-abschnitt' }, [
+    el('h4', { text: 'Desktop-App' }),
+    el('p', { class: 'hinweis', text: 'Für Windows: zeigt automatisch „Zocken“, wenn du spielst, und läuft im Hintergrund weiter. Keine Admin-Rechte nötig, aktualisiert sich selbst.' }),
+    el('a', { class: 'btn btn--voll', href: desktopLink, rel: 'noopener noreferrer', text: 'Für Windows herunterladen' }),
+  ]);
 }
