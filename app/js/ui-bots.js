@@ -192,8 +192,9 @@ export function vorschlagsliste(feld, aktiv = () => true) {
 
   function aktualisieren() {
     if (feld.value !== letzterText) { letzterText = feld.value; geschlossen = false; markiert = 0; }
-    // „/“ am Anfang: Befehle; sonst „@Name“ an der Schreibmarke: Personen
-    eintraege = !aktiv() ? [] : /^\s*\//.test(feld.value) ? chat.botVorschlaege(feld.value) : chat.erwaehnungVorschlaege(feld.value, feld.selectionStart ?? feld.value.length);
+    // „/“ am Anfang: Befehle; sonst „@Name“ (Personen) oder „#kanal“ (Kanäle) an der Schreibmarke
+    const caret = feld.selectionStart ?? feld.value.length;
+    eintraege = !aktiv() ? [] : /^\s*\//.test(feld.value) ? chat.botVorschlaege(feld.value) : (() => { const p = chat.erwaehnungVorschlaege(feld.value, caret); return p.length ? p : chat.kanalVorschlaege(feld.value, caret); })();
     if (markiert >= eintraege.length) markiert = 0;
     zeichnen();
   }

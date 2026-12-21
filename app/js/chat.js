@@ -846,6 +846,38 @@ export function erwaehnungVorschlaege(text, caret = text.length) {
   return [...gruppen, ...leute].slice(0, 6);
 }
 
+/**
+ * Kanal-Verweise im Text („#hausaufgaben“, wie bei Discord): Fundstellen mit dem Kanal. Nur Kanäle, die ich sehen darf –
+ * sonst bleibt es einfacher Text (so verrät ein Verweis nichts über Kanäle, die jemand nicht sehen darf).
+ */
+export function kanalVerweiseIn(text) {
+  if (!text || !text.includes('#')) return [];
+  const kanaele = state.kanaele.filter((k) => k.name);
+  if (!kanaele.length) return [];
+  const namen = [...new Set(kanaele.map((k) => k.name))].sort((a, b) => b.length - a.length);
+  const re = new RegExp(`(^|[\\s(])#(${namen.map(regexEsc).join('|')})(?![\\p{L}\\p{N}_-])`, 'giu');
+  return [...text.matchAll(re)].map((m) => {
+    const start = m.index + m[1].length;
+    return { start, ende: start + 1 + m[2].length, kanal: kanaele.find((k) => k.name.toLowerCase() === m[2].toLowerCase()) };
+  });
+}
+/** Vorschläge beim Tippen von „#“ (vor der Schreibmarke): Kanäle, die ich sehen darf; Anfang des Namens zuerst, dann „enthält“. Gleiche Form wie erwaehnungVorschlaege. */
+export function kanalVorschlaege(text, caret = text.length) {
+  const vor = text.slice(0, caret);
+  const raute = vor.lastIndexOf('#');
+  if (raute < 0 || (raute > 0 && !/[\s(]/.test(vor[raute - 1]))) return [];
+  const teil = vor.slice(raute + 1);
+  if (teil.length > 40 || /^\s|[\n#]/.test(teil)) return []; // „# Titel“ ist eine Markdown-Überschrift, kein Kanal
+  const klein = teil.toLowerCase();
+  const passt = (k) => k.name && (klein === '' || k.name.toLowerCase().includes(klein));
+  const gut = state.kanaele.filter(passt);
+  const liste = [...gut.filter((k) => k.name.toLowerCase().startsWith(klein)), ...gut.filter((k) => !k.name.toLowerCase().startsWith(klein))];
+  return liste.slice(0, 8).map((k) => ({
+    titel: `#${k.name}`, text: k.kind === 'voice' ? 'Sprachkanal' : (k.topic ?? (k.is_announcement ? 'Ankündigungen' : '')), sende: false,
+    einfuegen: `${vor.slice(0, raute)}#${k.name} ${text.slice(caret)}`, cursor: raute + k.name.length + 2,
+  }));
+}
+
 /** Antwort von Klasse8TBot, die nur ich sehe (wie bei Discord): lebt nur im Browser, nichts wird gespeichert. */
 export function lokalerBot(kanalId, text) {
   const msg = {

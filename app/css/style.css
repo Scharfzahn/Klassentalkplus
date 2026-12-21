@@ -1327,3 +1327,8 @@ button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 .shop2__inhalt .deko--flammen { animation: deko-drehen 2.6s linear infinite; }
 .shop2__inhalt .deko--eis { animation: deko-drehen 9s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .shop2__inhalt .deko--neon, .shop2__inhalt .deko--flammen, .shop2__inhalt .deko--eis { animation: none; } }
+
+/* Kanal-Verweise (#kanal) in Nachrichten: wie eine Erwähnung, aber anklickbar */
+.kanalverweis { font-weight: 600; color: var(--primaer); background: color-mix(in srgb, var(--primaer) 12%, transparent); border-radius: 4px; padding: 0 3px; text-decoration: none; cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease); }
+.kanalverweis:focus-visible { outline: 2px solid var(--primaer); outline-offset: 1px; }
+@media (hover: hover) { .kanalverweis:hover { background: var(--primaer); color: var(--primaer-text); } }

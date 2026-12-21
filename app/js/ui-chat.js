@@ -66,6 +66,27 @@ function textKnoten(text) {
 }
 /** „@Lena“ im Text hervorheben (bin ich gemeint, stärker). */
 function mitErwaehnungen(text, autorId = null) {
+  const teile = erwaehnungsTeile(text, autorId);
+  return teile.flatMap((t) => (typeof t === 'string' ? mitKanalVerweisen(t) : [t]));
+}
+/** „#hausaufgaben“ im Text: Link zum Kanal (nur für Kanäle, die ich sehen darf). */
+function mitKanalVerweisen(text) {
+  const treffer = chat.kanalVerweiseIn(text);
+  if (!treffer.length) return [text];
+  const teile = [];
+  let ende = 0;
+  for (const t of treffer) {
+    teile.push(text.slice(ende, t.start));
+    teile.push(el('a', {
+      class: 'kanalverweis', href: `#/k/${encodeURIComponent(t.kanal.name)}`, title: `Zum Kanal ${t.kanal.name}`,
+      onclick: (e) => { e.stopPropagation(); haptik('tipp'); }, // nicht das Aktionsblatt der Nachricht öffnen
+    }, [text.slice(t.start, t.ende)]));
+    ende = t.ende;
+  }
+  teile.push(text.slice(ende));
+  return teile.filter((x) => x !== '');
+}
+function erwaehnungsTeile(text, autorId) {
   const treffer = chat.erwaehnungenIn(text);
   if (!treffer.length) return [text];
   const teile = [];
