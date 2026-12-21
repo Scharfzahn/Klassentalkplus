@@ -26,6 +26,13 @@ try {
   await warteBis(() => b.praesenzSchluessel().includes(NOAH.id), 'Presence da');
   assert.equal(await punkt.getAttribute('data-status'), 'online');
 
+  // 0) Mein Spiel läuft auf einem ANDEREN Gerät (PC) → dieses Gerät (Handy) zeigt es bei mir auch, samt Zocken
+  b.praesenzSetzen(PRESENCE_TOPIC, NOAH.id, { da: true, akt: { art: 'spielt', name: 'Factorio' } });
+  await warteBis(async () => (await punkt.getAttribute('data-status')) === 'gaming', 'anderes Gerät: Zocken');
+  await warteBis(async () => /Spielt Factorio/.test(await page.locator('.nutzer').innerText()), 'anderes Gerät: Spiel-Name');
+  b.praesenzSetzen(PRESENCE_TOPIC, NOAH.id, { da: true });
+  await warteBis(async () => (await punkt.getAttribute('data-status')) === 'online', 'anderes Gerät beendet');
+
   // 1) Spiel läuft → Zocken, Spiel beendet → wieder Online
   await page.evaluate(() => window.__spiel({ name: 'Celeste' }));
   await warteBis(async () => (await punkt.getAttribute('data-status')) === 'gaming', 'automatisch Zocken');

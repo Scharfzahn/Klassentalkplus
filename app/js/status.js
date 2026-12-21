@@ -53,7 +53,8 @@ const teilt = () => chat.ich()?.share_activity !== false;
 /** Was spielt die Person gerade? { art: 'spielt', name } oder null. Offline/Unsichtbare spielen "nichts". */
 export function aktivitaetVon(id) {
   if (!chat.person(id) || grundStatus(id) === 'offline') return null;
-  if (id === chat.state.meId) return teilt() ? aktivitaet.meine() : null;
+  // Ich selbst: mein Spiel auf diesem Gerät, sonst das von einem anderen meiner Geräte (PC spielt → Handy zeigt es auch)
+  if (id === chat.state.meId) return teilt() ? (aktivitaet.meine() ?? online.get(id) ?? null) : null;
   return online.get(id) ?? null;
 }
 export const statusText = (status) => STATUS_TEXT[status] ?? status;
