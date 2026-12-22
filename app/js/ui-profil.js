@@ -243,7 +243,7 @@ export function namensschildAbschnitt() {
     shopOeffnen();
   } }, [icon('laden'), 'Zum Shop']);
 
-  // Eigenes Bild hochladen (ab 50 Aura, Migration 0028)
+  // Eigenes Bild hochladen (ab 30 Aura, Migration 0028/0047)
   const datei = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/webm', hidden: true });
   const hochladen = el('button', { class: 'btn btn--voll', type: 'button', onclick: () => {
     const aura = chat.auraVon(chat.state.meId);

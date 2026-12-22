@@ -293,7 +293,7 @@ function menue() {
 
 // ------------------------------------------------------------------ Start
 app.on('second-instance', zeigen);
-app.on('before-quit', () => { beenden = true; einst?.sofortSpeichern(); });
+app.on('before-quit', () => { beenden = true; einst?.sofortSpeichern(); session.defaultSession.flushStorageData(); });
 app.on('window-all-closed', () => { /* bleibt im Infobereich; beendet wird über „Beenden“ */ if (!tray || !einst.daten.imTrayBleiben) app.quit(); });
 app.on('web-contents-created', (_e, wc) => { wc.on('will-attach-webview', (ev) => ev.preventDefault()); });
 
@@ -306,6 +306,9 @@ app.whenReady().then(() => {
   trayBauen();
   fensterBauen();
   updateStarten();
+  // Angemeldet bleiben: Anmeldung (localStorage) und Cookies regelmäßig auf die Platte schreiben, damit sie auch einen Absturz oder
+  // ein hartes Beenden (Task-Manager, Neustart) überstehen
+  setInterval(() => { session.defaultSession.flushStorageData(); session.defaultSession.cookies.flushStore().catch(() => {}); }, 60_000).unref();
   app.on('activate', zeigen);
   setInterval(abtasten, ABTASTEN_MS);
   abtasten();

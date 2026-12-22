@@ -73,6 +73,18 @@ try {
     await l.waitFor();
     assert.match(await l.getAttribute('href'), /releases\/latest\/download\/KlassenTalkPlus-Setup\.exe$/);
     ok('Windows-PC: Download-Knopf in den Einstellungen');
+    await w.page.keyboard.press('Escape');
+    const banner = w.page.locator('.desktop-banner');
+    await banner.waitFor();
+    assert.equal(await banner.getByRole('link', { name: 'Herunterladen' }).getAttribute('href'), await l.getAttribute('href'));
+    assert.ok((await w.page.locator('.huelle-chat').boundingBox()).y >= 43, 'Chat rückt unter das Banner');
+    await banner.getByRole('button', { name: 'Hinweis schließen' }).click();
+    await banner.waitFor({ state: 'detached' });
+    assert.ok((await w.page.locator('.huelle-chat').boundingBox()).y < 5, 'Chat füllt wieder alles');
+    await w.page.reload();
+    await w.page.getByRole('navigation', { name: 'Kanäle' }).waitFor();
+    assert.equal(await w.page.locator('.desktop-banner').count(), 0, 'weggeklickt bleibt weg');
+    ok('Blaues Banner: oben am Windows-PC, Link, wegklickbar und bleibt weg');
     await w.ctx.close();
   }
   console.log('\nALLE PC-TESTS BESTANDEN');

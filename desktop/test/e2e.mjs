@@ -23,12 +23,13 @@ const warteBis = async (fn, text, ms = 15000) => {
 };
 
 let fehler = 0; let app; let spiel;
+const datenOrdner = mkdtempSync(join(tmpdir(), 'kt-desktop-'));
 try {
   const b = daten();
   const url = `http://localhost:${server.address().port}/`;
   app = await electron.launch({
     cwd: ordner, executablePath: electronPfad,
-    args: ['.', '--no-sandbox', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'kt-desktop-'))}`],
+    args: ['.', '--no-sandbox', `--user-data-dir=${datenOrdner}`],
     env: { ...process.env, KT_URL: url, KT_ABTASTEN_MS: '400' },
   });
   const ctx = app.context();
@@ -65,6 +66,14 @@ try {
   assert.doesNotMatch(await page.locator('.nutzer').innerText(), /Spielt/);
   ok('Spiel beendet → wieder „Online“');
 
+  // Angemeldet bleiben: App ganz beenden, neu starten (gleicher Benutzerordner) → direkt im Chat, ohne Anmeldung
+  await app.close();
+  app = await electron.launch({ cwd: ordner, executablePath: electronPfad, args: ['.', '--no-sandbox', `--user-data-dir=${datenOrdner}`], env: { ...process.env, KT_URL: url, KT_ABTASTEN_MS: '400' } });
+  await installieren(app.context(), SB_HOST, b);
+  const page2 = await app.firstWindow();
+  await page2.getByRole('navigation', { name: 'Kanäle' }).waitFor({ timeout: 45000 });
+  assert.equal(await page2.getByRole('button', { name: /Mit Schulplaner anmelden/ }).count(), 0);
+  ok('Nach dem Neustart noch angemeldet');
   console.log('\nALLE DESKTOP-TESTS BESTANDEN');
 } catch (e) {
   fehler++;

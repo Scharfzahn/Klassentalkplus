@@ -1040,6 +1040,16 @@ begin
   perform t.eq('Mit 50 Aura: dunkles Schild', (select namensschild from public.profiles where id = C), 'schild');
   update public.profiles set namensschild = null where id = auth.uid();
   perform t.eq('Schild ablegen geht immer', (select namensschild from public.profiles where id = C), null::text);
+  -- Eigenes Namensschild (Bild hochladen) ab 30 Aura (Migration 0047)
+  perform t.eq('Schwelle für das eigene Schild: 30', private.namensschild_schwelle('eigen'), 30);
+  perform t.login(A);
+  perform public.aura_setzen(C, 29);
+  perform t.login(C);
+  perform t.eq('Mit 29 Aura kein eigenes Schild', private.darf_eigenes_schild(), false);
+  perform t.login(A);
+  perform public.aura_setzen(C, 30);
+  perform t.login(C);
+  perform t.eq('Mit 30 Aura darf ich ein eigenes Schild hochladen', private.darf_eigenes_schild(), true);
   perform t.login(A);
   perform public.aura_setzen(C, 0);
   perform t.root();

@@ -75,6 +75,7 @@ function zaehlerStarten() {
 }
 
 export function pcStarten() {
+  desktopBanner();
   tastenStarten();
   zaehlerStarten();
 }
@@ -90,4 +91,20 @@ export function desktopAbschnitt() {
     el('p', { class: 'hinweis', text: 'Für Windows: zeigt automatisch „Zocken“, wenn du spielst, und läuft im Hintergrund weiter. Keine Admin-Rechte nötig, aktualisiert sich selbst.' }),
     el('a', { class: 'btn btn--voll', href: desktopLink, rel: 'noopener noreferrer', text: 'Für Windows herunterladen' }),
   ]);
+}
+
+const BANNER_KEY = 'kf_desktop_banner_zu';
+/** Blauer Hinweis ganz oben am Windows-PC: Desktop-App laden. Lässt sich wegklicken (wird dann nicht mehr gezeigt). */
+export function desktopBanner() {
+  let weg = false;
+  try { weg = localStorage.getItem(BANNER_KEY) === '1'; } catch { /* egal */ }
+  if (weg || !windowsPc() || document.querySelector('.desktop-banner')) return;
+  const zu = () => { banner.remove(); document.documentElement.classList.remove('mit-banner'); try { localStorage.setItem(BANNER_KEY, '1'); } catch { /* egal */ } };
+  const banner = el('div', { class: 'desktop-banner', role: 'region', 'aria-label': 'Desktop-App' }, [
+    el('span', { class: 'desktop-banner__text', text: 'KlassenTalk+ für Windows: zeigt automatisch „Zocken“, läuft im Hintergrund, ohne Admin-Rechte.' }),
+    el('a', { class: 'desktop-banner__knopf', href: desktopLink, rel: 'noopener noreferrer', text: 'Herunterladen' }),
+    el('button', { class: 'desktop-banner__zu', type: 'button', 'aria-label': 'Hinweis schließen', text: '×', onclick: zu }),
+  ]);
+  document.body.prepend(banner);
+  document.documentElement.classList.add('mit-banner');
 }

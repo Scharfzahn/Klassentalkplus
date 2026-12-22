@@ -28,13 +28,15 @@ const lauscher = new Set();
 export function beobachten(fn) { lauscher.add(fn); return () => lauscher.delete(fn); }
 const melden = () => { for (const fn of lauscher) { try { fn(); } catch (e) { console.error('Status:', e); } } };
 
-/** Status ohne die Spiel-Automatik: manuell gewählt, sonst automatisch aus Presence. */
+/** Status ohne die Spiel-Automatik: manuell gewählt (nur solange die Person verbunden ist), sonst automatisch aus Presence. */
 function grundStatus(id) {
   const p = chat.person(id);
   if (!p) return 'offline';
   const manuell = p.status_manual;
-  if (manuell && manuell !== 'online') return manuell; // in_class, studying, gaming, dnd, offline (= unsichtbar)
-  return id === chat.state.meId || online.has(id) ? 'online' : 'offline';
+  if (manuell === 'offline') return 'offline'; // Unsichtbar
+  // Wer gar nicht verbunden ist, ist Offline – auch mit "Bitte nicht stören" o. ä. Die eigene Wahl ersetzt nur das "Online".
+  if (id !== chat.state.meId && !online.has(id)) return 'offline';
+  return manuell && manuell !== 'online' ? manuell : 'online'; // in_class, studying, gaming, dnd
 }
 
 /**

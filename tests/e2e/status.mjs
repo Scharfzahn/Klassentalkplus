@@ -113,19 +113,22 @@ try {
     const v = verlauf(page);
     await v.locator('.blase__text', { hasText: 'Wer kommt heute zum Lernen?' }).waitFor();
     const lena = v.locator(`.statuspunkt[data-status-id="${LENA.id}"]`).first();
+    // Nicht verbunden = Offline, auch mit „Bitte nicht stören“; erst wenn Lena da ist, ersetzt ihre Wahl das „Online“
     b.profilAendern(LENA.id, { status_manual: 'dnd' });
+    await page.waitForTimeout(300);
+    assert.equal(await lena.getAttribute('data-status'), 'offline', 'DND ohne Verbindung bleibt Offline');
+    b.fremdOnline(LENA.id);
     await warteBis(async () => (await lena.getAttribute('data-status')) === 'dnd', 'Lena: Bitte nicht stören');
     b.profilAendern(LENA.id, { status_manual: 'studying' });
     await warteBis(async () => (await lena.getAttribute('data-status')) === 'studying', 'Lena: Lernen');
     await knopfWer(page).click();
     await mitglied(page, 'Lena, Lernen').waitFor();
-    assert.equal(await page.getByRole('dialog').locator('.mitglied:not(.mitglied--aus)').filter({ hasText: 'Lena' }).count(), 1, 'manueller Status zählt als "da"');
-    b.fremdOnline(LENA.id);
+    assert.equal(await page.getByRole('dialog').locator('.mitglied:not(.mitglied--aus)').filter({ hasText: 'Lena' }).count(), 1, 'verbunden + Wahl zählt als "da"');
     b.profilAendern(LENA.id, { status_manual: 'offline' }); // unsichtbar trotz Presence
     await mitglied(page, 'Lena, Offline').waitFor();
     b.profilAendern(LENA.id, { status_manual: 'gaming' });
     await mitglied(page, 'Lena, Zocken').waitFor();
-    ok('Status anderer: live per profiles, manuell überschreibt Presence, Unsichtbar zählt als offline');
+    ok('Status anderer: live per profiles, Wahl ersetzt nur „Online“, nicht verbunden = Offline, Unsichtbar zählt als offline');
     await ctx.close();
   }
 

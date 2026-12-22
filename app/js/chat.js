@@ -1220,7 +1220,7 @@ export async function namensschildSetzen(schild) {
 
 export const SCHILD_BILD_MAX = 3 * 1024 * 1024;
 const SCHILD_TYPEN = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'video/webm': 'webm' };
-/** Eigenes Namensschild hochladen (Migration 0028, ab 50 Aura): Bild oder WebM-Video unverändert (GIFs bleiben animiert), höchstens 3 MB. */
+/** Eigenes Namensschild hochladen (Migration 0028/0047, ab 30 Aura): Bild oder WebM-Video unverändert (GIFs bleiben animiert), höchstens 3 MB. */
 export async function eigenesSchildHochladen(datei) {
   const endung = SCHILD_TYPEN[datei?.type];
   if (!endung) throw new Error('Bitte ein PNG, JPEG, WebP, GIF oder WebM wählen.');
@@ -1228,7 +1228,7 @@ export async function eigenesSchildHochladen(datei) {
   const speicher = sb.storage.from('namensschilder');
   const pfad = `${state.meId}/${crypto.randomUUID()}.${endung}`;
   const { error } = await speicher.upload(pfad, datei, { contentType: datei.type, cacheControl: '31536000', upsert: false });
-  if (error) throw new Error(/row-level|403|Unauthorized/i.test(error.message ?? '') ? 'Eigene Namensschilder gibt es ab 50 Aura.' : 'Das Bild konnte nicht hochgeladen werden.');
+  if (error) throw new Error(/row-level|403|Unauthorized/i.test(error.message ?? '') ? 'Eigene Namensschilder gibt es ab 30 Aura.' : 'Das Bild konnte nicht hochgeladen werden.');
   const alt = ich()?.namensschild_bild;
   const { error: e2 } = await sb.from('profiles').update({ namensschild: 'eigen', namensschild_bild: pfad }).eq('id', state.meId);
   if (e2) {

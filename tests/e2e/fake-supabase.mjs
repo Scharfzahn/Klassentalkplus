@@ -421,7 +421,7 @@ export async function installieren(ctx, sbHost, b) {
       }
       // wie Migration 0026: Check-Liste und Aura-Schwelle je Namensschild (Trigger)
       if (aenderung.namensschild != null) {
-        const schwelle = { usa: 10, stadt: 25, schild: 50, eigen: 50 }[aenderung.namensschild];
+        const schwelle = { usa: 10, stadt: 25, schild: 50, eigen: 30 }[aenderung.namensschild];
         if (!schwelle) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_namensschild_check"' });
         const summe = Math.max(0, b.aura.filter((z) => z.receiver_id === b.ich.id).length + (b.auraKorrektur[b.ich.id] ?? 0));
         if (summe < schwelle) return json(403, { code: '42501', message: `Für dieses Namensschild brauchst du ${schwelle} Aura.` });

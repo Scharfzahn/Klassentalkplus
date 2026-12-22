@@ -1,11 +1,11 @@
 // Namensschilder: animierte Hintergründe hinter dem Namen (Mitgliederliste, eigene Leiste).
-// Quellen: Schilder aus dem Shop (Migration 0030, Admins laden sie hoch) und ein eigenes Bild/Video ab 50 Aura (0028/0029).
+// Quellen: Schilder aus dem Shop (Migration 0030, Admins laden sie hoch) und ein eigenes Bild/Video ab 30 Aura (0028/0029/0047).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { sb } from './auth.js';
 import * as chat from './chat.js';
 import { el, reduziert } from './util.js';
 
-export const EIGEN = { key: 'eigen', name: 'Eigenes Bild', text: 'Bild, GIF oder WebM-Video, bis 3 MB', schwelle: 50 };
+export const EIGEN = { key: 'eigen', name: 'Eigenes Bild', text: 'Bild, GIF oder WebM-Video, bis 3 MB', schwelle: 30 };
 export const schildUrl = (pfad) => sb.storage.from('namensschilder').getPublicUrl(pfad).data.publicUrl;
 
 // Videos, die das Gerät nicht von selbst starten ließ (z. B. iPhone im Stromsparmodus): beim nächsten Antippen nochmal versuchen
