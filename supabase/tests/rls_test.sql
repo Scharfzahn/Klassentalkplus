@@ -1175,7 +1175,7 @@ begin
   perform t.fails('Schild mit eingebautem Schlüssel', 'insert into public.shop_artikel (name, preis, pfad) values (''S'', 1, ''deko:gold'')', 'shop_artikel_pfad_check');
   insert into public.shop_artikel (id, name, preis, pfad, art, kategorie) values (d, 'Eigener Rahmen', 40, 'shop/53000000-0000-4000-8000-000000000002.webp', 'deko', 'Avatar-Deko');
   perform t.eq('Admin legt eigene Deko (WebP) an', (select art from public.shop_artikel where id = d), 'deko');
-  perform t.fails('Unbekannte Art', 'insert into public.shop_artikel (name, preis, pfad, art) values (''U'', 1, ''deko:uu'', ''rahmen'')', 'shop_artikel_art_check');
+  perform t.fails('Unbekannte Art', 'insert into public.shop_artikel (name, preis, pfad, art) values (''U'', 1, ''deko:uu'', ''quatsch'')', 'shop_artikel_art_check');
   delete from public.shop_artikel where id = neon; -- getragene Deko verschwindet aus dem Shop → Profil bleibt heil
   perform t.eq('Deko gelöscht: Profil trägt nichts mehr', (select avatar_deko_artikel from public.profiles where id = A), null::uuid);
   perform public.aura_setzen(C, 0);
@@ -1724,6 +1724,52 @@ begin
   perform t.eq('Anderer Kanal unberührt', (select count(*) from public.messages where channel_id = anderer and body = 'bleibt im anderen Kanal' and deleted_at is null), 1::bigint);
   perform t.eq('Aura bleibt erhalten', (select count(*) from public.aura_gifts), gifts::bigint);
   perform t.eq('Befehl /clear ist für Moderation eingetragen', (select min_role::text from public.bots where slug = 'clear'), 'moderator');
+end $$;
+
+\echo == Profilrahmen und Profildeko (Migration 0048)
+do $$
+declare
+  A uuid := 'a0000000-0000-0000-0000-000000000001'; C uuid := 'a0000000-0000-0000-0000-000000000004';
+  katze uuid; schnee uuid; r uuid := '59000000-0000-4000-8000-000000000001';
+  p text := 'shop/59000000-0000-4000-8000-000000000001.png';
+  neu text := 'insert into public.shop_artikel (name, preis, pfad, art, teile) values (''T'', 1, %L, %L, %L)';
+begin
+  select id into katze from public.shop_artikel where pfad = 'rahmen:katze';
+  select id into schnee from public.shop_artikel where pfad = 'effekt:schnee';
+  perform t.login(C);
+  perform t.fails('Rahmen tragen ohne Kauf', format('update public.profiles set profil_rahmen_artikel = %L where id = %L', katze, C), 'nicht gekauft');
+  perform t.fails('Profildeko tragen ohne Kauf', format('update public.profiles set profil_effekt_artikel = %L where id = %L', schnee, C), 'nicht gekauft');
+  perform t.login(A);
+  perform public.aura_setzen(C, 55);
+  perform t.login(C);
+  perform public.shop_kaufen(katze);
+  perform t.eq('Rahmen und Profildeko kaufen: Aura 0', public.shop_kaufen(schnee), 0);
+  update public.profiles set profil_rahmen_artikel = katze, profil_effekt_artikel = schnee where id = C;
+  perform t.eq('Beides tragen', (select profil_rahmen_artikel = katze and profil_effekt_artikel = schnee from public.profiles where id = C), true);
+  perform t.fails('Rahmen ist keine Profildeko', format('update public.profiles set profil_effekt_artikel = %L where id = %L', katze, C), 'nicht gekauft');
+  perform t.fails('Rahmen ist keine Avatar-Deko', format('update public.profiles set avatar_deko_artikel = %L where id = %L', katze, C), 'nicht gekauft');
+  update public.profiles set profil_rahmen_artikel = null where id = C;
+  perform t.eq('Rahmen ablegen', (select profil_rahmen_artikel from public.profiles where id = C), null::uuid);
+  perform t.fails('Mitglied stellt keinen Rahmen ein', format(neu, 'rahmen:xx', 'rahmen', null), 'row-level security');
+  perform t.login(A);
+  perform t.fails('Rahmen-Datei ohne Ebenen', format(neu, p, 'rahmen', null), 'shop_artikel_teile_check');
+  perform t.fails('Ebenen: leere Liste', format(neu, p, 'rahmen', '[]'), 'shop_artikel_teile_check');
+  perform t.fails('Ebenen: fremde Adresse', format(neu, p, 'rahmen', '[{"pfad":"https://example.org/x.png"}]'), 'shop_artikel_teile_check');
+  perform t.fails('Ebenen: kein Pfad', format(neu, p, 'effekt', '[{"start":0}]'), 'shop_artikel_teile_check');
+  perform t.fails('Schild hat keine Ebenen', format(neu, p, 'schild', '[{"pfad":"' || p || '"}]'), 'shop_artikel_teile_check');
+  perform t.fails('Falscher Schlüssel für die Art', format(neu, 'effekt:schnee', 'rahmen', null), 'shop_artikel_pfad_check');
+  insert into public.shop_artikel (id, name, preis, pfad, art, teile) values (r, 'Eigener', 5, p, 'rahmen', jsonb_build_array(jsonb_build_object('pfad', p, 'ebene', 'vorn')));
+  perform public.aura_setzen(A, 5);
+  perform public.shop_kaufen(r);
+  update public.profiles set profil_rahmen_artikel = r where id = A;
+  perform t.eq('Reset gibt den Preis zurück', public.admin_shop_zuruecksetzen() >= 5, true);
+  perform t.eq('Reset legt den Rahmen ab', (select profil_rahmen_artikel from public.profiles where id = A), null::uuid);
+  delete from public.shop_artikel where id = r;
+  delete from public.shop_artikel where id = schnee;
+  perform t.eq('Profildeko gelöscht: Profil bleibt heil', (select profil_effekt_artikel from public.profiles where id = C), null::uuid);
+  perform public.aura_setzen(C, 0);
+  perform public.aura_setzen(A, 0);
+  perform t.root();
 end $$;
 
 \echo

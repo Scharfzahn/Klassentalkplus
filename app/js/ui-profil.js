@@ -10,7 +10,7 @@ import { bestaetigen } from './ui.js';
 import { shopOeffnen } from './ui-shop.js';
 import { tagPille } from './tag.js';
 import * as status from './status.js';
-import { dekoVorschau } from './ui-deko.js';
+import { dekoVorschau, profilVorschau } from './ui-deko.js';
 import { avatarMitStatus, statusPunkt, statusUntertitel } from './ui-status.js';
 import { badgeSymbole, nameFarbe } from './ui-profil-ansicht.js';
 import { append, el, farbeFuer, haptik, leeren, toast } from './util.js';
@@ -207,7 +207,7 @@ export function namensschildAbschnitt() {
     hilfe.textContent = `Ein animierter Hintergrund hinter deinem Namen. Schilder gibt es im Shop – du hast ${aura} Aura.`;
     const optionen = [{ key: null, name: 'Kein Schild', text: 'Schlichte Zeile', tu: async () => { await chat.shopSchildTragen(null); if (ich?.namensschild) await chat.namensschildSetzen(null); } }];
     for (const a of chat.shop.artikel) {
-      if (!chat.shop.gekauft.has(a.id) || chat.shopIstDeko(a)) continue;
+      if (!chat.shop.gekauft.has(a.id) || chat.shopArt(a) !== 'schild') continue;
       optionen.push({ key: `shop:${a.id}`, name: a.name, text: a.beschreibung || 'Aus dem Shop', pfad: a.pfad, tu: () => chat.shopSchildTragen(a.id) });
     }
     if (ich?.namensschild_bild) {
@@ -278,18 +278,27 @@ export function namensschildAbschnitt() {
 }
 
 // ---------------------------------------------------------------- Avatar-Deko (Migration 0039)
-/** Auswahl der Avatar-Deko: Keine, gekaufte Dekos aus dem Shop. Gibt { knoten, ende } zurück. */
-export function dekoAbschnitt() {
-  const wahl = el('div', { class: 'schild-wahl deko-wahl', role: 'radiogroup', 'aria-label': 'Avatar-Deko' });
+// Texte je Art; Profilrahmen und Profildeko (Migration 0048) nutzen dieselbe Auswahl
+const DEKO_TEXTE = {
+  deko: { titel: 'Avatar-Deko', hilfe: 'Ein Rahmen oder Effekt um dein Profilbild – wie bei Discord. Dekos gibt es im Shop', keine: 'Keine Deko', schlicht: 'Schlichtes Profilbild', shop: 'Dekos im Shop ansehen' },
+  rahmen: { titel: 'Profilrahmen', hilfe: 'Ein Rahmen um dein ganzes Profil. Rahmen gibt es im Shop', keine: 'Kein Rahmen', schlicht: 'Schlichte Karte', shop: 'Rahmen im Shop ansehen' },
+  effekt: { titel: 'Profildeko', hilfe: 'Läuft einmal ab, wenn jemand dein Profil öffnet. Profildekos gibt es im Shop', keine: 'Keine Profildeko', schlicht: 'Keine Animation', shop: 'Profildekos im Shop ansehen' },
+};
+/** Auswahl einer Deko (Avatar-Deko, Profilrahmen, Profildeko): Keine oder gekaufte aus dem Shop. Gibt { knoten, ende } zurück. */
+export function dekoAbschnitt(art = 'deko') {
+  const texte = DEKO_TEXTE[art];
+  const knoten = el('section', { class: 'verw-abschnitt' });
+  const wahl = el('div', { class: 'schild-wahl deko-wahl', role: 'radiogroup', 'aria-label': texte.titel });
   const hilfe = el('p', { class: 'verw-hilfe' });
   let beschaeftigt = false;
   const zeichne = () => {
     const ich = chat.ich();
     const aura = chat.auraVon(chat.state.meId);
-    const aktuell = ich?.avatar_deko_artikel ?? null;
-    hilfe.textContent = `Ein Rahmen oder Effekt um dein Profilbild – wie bei Discord. Dekos gibt es im Shop (du hast ${aura} Aura).`;
-    const optionen = [{ id: null, name: 'Keine Deko', text: 'Schlichtes Profilbild', pfad: null }];
-    for (const a of chat.shop.artikel) if (chat.shopIstDeko(a) && chat.shop.gekauft.has(a.id)) optionen.push({ id: a.id, name: a.name, text: a.beschreibung || 'Aus dem Shop', pfad: a.pfad });
+    const aktuell = ich?.[chat.SHOP_ARTEN[art].feld] ?? null;
+    hilfe.textContent = `${texte.hilfe} (du hast ${aura} Aura).`;
+    const optionen = [{ id: null, name: texte.keine, text: texte.schlicht, artikel: null }];
+    for (const a of chat.shop.artikel) if (a.art === art && chat.shop.gekauft.has(a.id)) optionen.push({ id: a.id, name: a.name, text: a.beschreibung || 'Aus dem Shop', artikel: a });
+    if (art !== 'deko') knoten.hidden = !chat.shop.artikel.some((a) => a.art === art); // vor Migration 0048 gibt es keine: Abschnitt weglassen
     leeren(wahl);
     for (const o of optionen) {
       const an = aktuell === o.id;
@@ -299,12 +308,12 @@ export function dekoAbschnitt() {
           if (beschaeftigt || an) return;
           beschaeftigt = true;
           haptik('tipp');
-          try { await chat.shopDekoTragen(o.id); haptik('erfolg'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
+          try { await chat.shopTragen(art, o.id); haptik('erfolg'); } catch (e) { haptik('fehler'); toast(e.message, 'fehler'); }
           beschaeftigt = false;
           zeichne();
         },
       }, [
-        dekoVorschau(o.pfad),
+        art === 'deko' ? dekoVorschau(o.artikel?.pfad) : profilVorschau(o.artikel),
         el('span', { class: 'schild-wahl__text' }, [el('strong', { text: o.name }), el('small', { text: o.text })]),
         an && el('span', { class: 'schild-wahl__schloss' }, [icon('haken')]),
       ].filter(Boolean)));
@@ -314,10 +323,11 @@ export function dekoAbschnitt() {
     haptik('tipp');
     e.currentTarget.closest('.schleier')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); // Konto-Blatt schließen
     shopOeffnen();
-  } }, [icon('laden'), 'Dekos im Shop ansehen']);
+  } }, [icon('laden'), texte.shop]);
   const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'shop') zeichne(); });
   zeichne();
-  return { knoten: el('section', { class: 'verw-abschnitt' }, [el('h4', { text: 'Avatar-Deko' }), hilfe, wahl, zumShop]), ende: abo };
+  knoten.append(el('h4', { text: texte.titel }), hilfe, wahl, zumShop);
+  return { knoten, ende: abo };
 }
 
 // ---------------------------------------------------------------- Admin: Zurücksetzen zum Testen (Migration 0040)

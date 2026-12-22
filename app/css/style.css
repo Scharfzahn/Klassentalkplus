@@ -1344,3 +1344,65 @@ button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 html.mit-banner body { padding-top: 44px; }
 html.mit-banner .huelle-chat { top: 44px; }
 @media (prefers-reduced-motion: reduce) { .desktop-banner { animation: none; } }
+
+/* ---------- Profilrahmen und Profildeko (Migration 0048, profildeko.js) ----------
+   Hülle > Ebenen hinten, Karte, Profildeko, Ebenen vorn. Alle Maße in % der Kartenbreite (margin-% rechnet auch senkrecht mit der Breite). */
+.profil-huelle { position: relative; isolation: isolate; width: min(100%, 520px); display: flex; flex-direction: column; animation: aufsteigen .25s var(--ease) both; transition: translate .2s var(--ease); }
+.profil-huelle > .blatt { position: relative; z-index: 1; width: 100%; animation: none; }
+.profil-huelle:has(> .blatt--zieht) { transition: none; }
+.schleier--zu .profil-huelle { animation: absinken .18s var(--ease) both; }
+.schleier--zu .profil-huelle > .blatt { animation: none; }
+/* Mindesthöhe, damit Rahmen und Animation auch bei kurzen Profilen wirken */
+.schleier > .hat-rahmen, .schleier > .hat-effekt { --kb: min(86vw, 400px); }
+.schleier > .hat-effekt > .blatt { min-height: min(calc(var(--kb) * 1.35), 70dvh); }
+@media (min-width: 600px) { .schleier > .hat-effekt { width: var(--kb); } }
+/* Mit Rahmen wird das Blatt zur freistehenden Karte, damit ringsum Platz für den Rahmen ist */
+.schleier > .hat-rahmen { width: var(--kb); margin: calc(var(--kb) * var(--platz-oben) + var(--sicher-oben)) auto calc(var(--kb) * var(--platz-unten) + 10px + var(--sicher-unten)); }
+.schleier > .hat-rahmen > .blatt { --hoechstens: calc(100dvh - var(--kb) * (var(--platz-oben) + var(--platz-unten)) - 24px - var(--sicher-oben) - var(--sicher-unten)); border-radius: 14px; max-height: var(--hoechstens); min-height: min(calc(var(--kb) * 1.2), var(--hoechstens)); padding-top: 16px; padding-bottom: calc(var(--kb) * .16); }
+.prahmen { position: absolute; left: var(--seite); right: var(--seite); z-index: 0; pointer-events: none; }
+.prahmen--vorn { z-index: 3; }
+.prahmen img { display: block; width: 100%; height: auto; }
+.prahmen--oben { top: 0; margin-top: var(--oben); }
+.prahmen--unten { bottom: 0; margin-bottom: var(--unten); }
+.prahmen--mitte { top: 0; bottom: 0; margin-top: var(--oben); margin-bottom: var(--unten); overflow: hidden; }
+.prahmen--mitte img { position: absolute; top: 50%; left: 0; transform: translateY(-50%); }
+
+.peffekt { position: absolute; inset: 0; z-index: 2; overflow: hidden; border-radius: 16px 16px 0 0; pointer-events: none; transition: opacity .35s linear; }
+.hat-rahmen > .peffekt { border-radius: 14px; }
+@media (min-width: 600px) { .peffekt { border-radius: 12px; } }
+.peffekt--weg { opacity: 0; }
+.peffekt__bild { position: absolute; top: 0; left: 0; width: 100%; height: auto; }
+.peffekt i { position: absolute; left: var(--x); top: -6%; width: 10px; height: 10px; scale: var(--g); animation: peffekt-fallen var(--dauer) var(--warten) linear both; }
+.peffekt--schnee i { border-radius: 50%; background: #c4e1fc; box-shadow: 0 0 5px #6fb2f2; }
+.peffekt--konfetti i { width: 9px; height: 15px; border-radius: 2px; background: var(--farbe); }
+.peffekt--funken i { width: 7px; height: 7px; border-radius: 50%; background: #ffd35c; box-shadow: 0 0 8px 2px #ff7a1a; top: 104%; animation-name: peffekt-steigen; }
+@keyframes peffekt-fallen { from { top: -6%; opacity: 1; transform: none; } 85% { opacity: 1; } to { top: 106%; opacity: 0; transform: translateX(var(--weg)) rotate(var(--dreh)); } }
+@keyframes peffekt-steigen { from { top: 104%; opacity: 0; transform: none; } 15% { opacity: 1; } to { top: 8%; opacity: 0; transform: translateX(var(--weg)) scale(.4); } }
+.peffekt--still i { top: var(--y); animation: none; }
+
+/* Kleine Profilkarte (Shop, Mein Konto) */
+.mini-profil { width: 96px; display: block; animation: none; flex: none; }
+.mini-profil__karte { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 5px; height: 116px; padding: 9px; border-radius: 6px; background: var(--flaeche-2); border: 1px solid var(--linie); overflow: hidden; }
+.mini-profil__karte strong { font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-profil__karte > i { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--text-2) 35%, transparent); }
+.mini-profil__karte > i:last-child { width: 60%; }
+.avatar--mini-profil { --groesse: 30px; }
+.mini-profil .peffekt { border-radius: 6px; }
+.mini-profil .peffekt--still i { scale: calc(var(--g) * .5); }
+.mini-profil--gross { width: 200px; }
+.mini-profil--gross .mini-profil__karte { height: 270px; padding: 16px; gap: 10px; border-radius: 10px; }
+.mini-profil--gross .mini-profil__karte strong { font-size: 1.05rem; }
+.mini-profil--gross .mini-profil__karte > i { height: 9px; }
+.mini-profil--gross .avatar--mini-profil { --groesse: 60px; }
+.mini-profil--gross .peffekt { border-radius: 10px; }
+.shop2__detail-vorschau--profil { display: grid; place-items: center; padding: 60px 20px 50px; overflow: hidden; }
+.deko-wahl .mini-profil { width: 44px; margin: 14px 8px 10px; }
+.deko-wahl .mini-profil .mini-profil__karte { height: 54px; padding: 5px; gap: 3px; border-radius: 4px; }
+.deko-wahl .mini-profil .avatar--mini-profil { --groesse: 16px; font-size: .5rem; }
+.deko-wahl .mini-profil strong { display: none; }
+.buendel-vorschau__deko .mini-profil { width: 50px; margin: 14px 12px 8px; }
+.buendel-vorschau__deko .mini-profil .mini-profil__karte { height: 60px; padding: 5px; gap: 3px; }
+.buendel-vorschau__deko .mini-profil .avatar--mini-profil { --groesse: 18px; }
+.buendel-vorschau__deko .mini-profil strong { display: none; }
+.shop2-banner__deko .mini-profil { width: 62px; }
+.shop2-banner__deko .mini-profil .mini-profil__karte { height: 76px; }

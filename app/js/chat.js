@@ -18,9 +18,10 @@ const PERSON_BILD = `${PERSON_TAG}, namensschild_bild`; // Migration 0028: eigen
 const PERSON_SHOP = `${PERSON_BILD}, namensschild_artikel`; // Migration 0030: Schild aus dem Shop
 const PERSON_TAGFREI = `${PERSON_SHOP}, tag_frei`; // Migration 0038: Tags kosten Aura (einmal freischalten)
 const PERSON_DEKO = `${PERSON_TAGFREI}, avatar_deko_artikel`; // Migration 0039: Avatar-Deko
+const PERSON_PROFIL = `${PERSON_DEKO}, profil_rahmen_artikel, profil_effekt_artikel`; // Migration 0048: Profilrahmen und Profildeko
 // Neueste zuerst: fehlt eine Spalte (Migration noch nicht eingespielt, Fehler 42703), läuft die App mit der nächstälteren Auswahl weiter.
-const PERSON_STUFEN = [PERSON_DEKO, PERSON_TAGFREI, PERSON_SHOP, PERSON_BILD, PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
-let PERSON = PERSON_DEKO;
+const PERSON_STUFEN = [PERSON_PROFIL, PERSON_DEKO, PERSON_TAGFREI, PERSON_SHOP, PERSON_BILD, PERSON_TAG, PERSON_SCHILD, PERSON_NEU, PERSON_MITTE, PERSON_ALT];
+let PERSON = PERSON_PROFIL;
 export const BIO_MAX = 600;
 export const RANG = { member: 1, moderator: 2, admin: 3 };
 export const BOT_NAME = 'Klasse8TBot';
@@ -1387,6 +1388,42 @@ export async function shopDekoTragen(id) {
   if (m) { state.leute.set(m.id, { ...m, ...felder }); melden('leute'); }
 }
 
+/** Gekauften Profilrahmen (art = rahmen) oder Profildeko (art = effekt) tragen (null = ablegen), Migration 0048. */
+export async function shopProfilTragen(art, id) {
+  const felder = { [SHOP_ARTEN[art].feld]: id };
+  const { error } = await sb.from('profiles').update(felder).eq('id', state.meId);
+  if (error) throw new Error(/gekauft/.test(error.message ?? '') ? error.message : error.code === '42703' || error.code === 'PGRST204' ? MELDUNG_0048 : 'Speichern hat nicht geklappt.');
+  const m = ich();
+  if (m) { state.leute.set(m.id, { ...m, ...felder }); melden('leute'); }
+}
+/** Einen gekauften Artikel tragen oder (id = null) ablegen, egal welcher Art. */
+export const shopTragen = (art, id) => (art === 'schild' ? shopSchildTragen(id) : art === 'deko' ? shopDekoTragen(id) : shopProfilTragen(art, id));
+
+/** Admin: Profilrahmen oder Profildeko einstellen. teile = [{ werte, blob, endung }] aus paketLesen() (profildeko-paket.js). */
+export async function shopProfilAnlegen({ name, beschreibung, preis, kategorie, art, variante: v, teile }) {
+  if (!name?.trim()) throw new Error('Bitte einen Namen eingeben.');
+  if (!Number.isInteger(preis) || preis < 0 || preis > 100000) throw new Error('Der Preis muss zwischen 0 und 100000 Aura liegen.');
+  const vf = varianteFelder(v);
+  const speicher = sb.storage.from('namensschilder');
+  const fertig = [];
+  const wegDamit = () => (fertig.length ? speicher.remove(fertig.map((t) => t.pfad)).catch(() => {}) : null);
+  for (const t of teile) {
+    const pfad = `shop/${crypto.randomUUID()}.${t.endung}`;
+    const { error } = await speicher.upload(pfad, t.blob, { contentType: t.blob.type, cacheControl: '31536000', upsert: false });
+    if (error) { await wegDamit(); throw new Error('Die Bilder konnten nicht hochgeladen werden.'); }
+    fertig.push({ ...t.werte, pfad });
+  }
+  const { error } = await sb.from('shop_artikel').insert({
+    name: name.trim(), beschreibung: beschreibung?.trim() || null, preis, art, pfad: fertig[0].pfad, teile: fertig,
+    kategorie: kategorie?.trim().slice(0, 30) || SHOP_ARTEN[art].name, ...vf.satz,
+  });
+  if (error) {
+    await wegDamit();
+    throw new Error(error.code === 'PGRST204' || error.code === '42703' || /art_check/.test(error.message ?? '') ? MELDUNG_0048 : 'Speichern hat nicht geklappt.');
+  }
+  await ladeShop();
+}
+
 /** Admin: neues Schild in den Shop stellen (Datei landet in namensschilder/shop/). */
 export async function shopArtikelAnlegen({ name, beschreibung, preis, datei, kategorie, art = 'schild', variante: v }) {
   const endung = SCHILD_TYPEN[datei?.type];
@@ -1474,11 +1511,20 @@ export function shopKarten(liste) {
 /** Bestandene Varianten einer Karte: die getragene, sonst eine gekaufte, sonst die erste. */
 export function shopHauptArtikel(karte) {
   const m = ich();
-  const traegt = (a) => (a.art === 'deko' ? m?.avatar_deko_artikel : m?.namensschild_artikel) === a.id;
+  const traegt = (a) => m?.[SHOP_ARTEN[shopArt(a)].feld] === a.id;
   return karte.artikel.find(traegt) ?? karte.artikel.find((a) => shop.gekauft.has(a.id)) ?? karte.artikel[0];
 }
 
 export const shopKategorieVon = (a) => a.kategorie || 'Allgemein';
+// Artikelarten: Spalte im Profil, kurzes Wort für Knöpfe, voller Name
+export const SHOP_ARTEN = {
+  schild: { feld: 'namensschild_artikel', wort: 'Schild', name: 'Namensschild' },
+  deko: { feld: 'avatar_deko_artikel', wort: 'Deko', name: 'Avatar-Deko' },
+  rahmen: { feld: 'profil_rahmen_artikel', wort: 'Rahmen', name: 'Profilrahmen' }, // Migration 0048
+  effekt: { feld: 'profil_effekt_artikel', wort: 'Profildeko', name: 'Profildeko' }, // Migration 0048
+};
+const MELDUNG_0048 = 'Profilrahmen und Profildekos gibt es erst mit Migration 0048.';
+export const shopArt = (a) => (Object.hasOwn(SHOP_ARTEN, a?.art ?? '') ? a.art : 'schild');
 export const shopIstDeko = (a) => a?.art === 'deko';
 
 // ---- Ausblenden (Migration 0034): von Hand (aktiv = false) oder nach Zeit (sichtbar_bis). Admins sehen alles.
@@ -1585,10 +1631,10 @@ export async function shopArtikelLoeschen(id) {
   const a = shopArtikel(id);
   const { error } = await sb.from('shop_artikel').delete().eq('id', id);
   if (error) throw new Error('Löschen hat nicht geklappt.');
-  if (a && !a.pfad.startsWith('deko:')) sb.storage.from('namensschilder').remove([a.pfad]).catch(() => {}); // eingebaute Dekos haben keine Datei
+  const dateien = a ? (a.teile?.map((t) => t.pfad) ?? [a.pfad]).filter((x) => x?.startsWith('shop/')) : []; // eingebaute Artikel haben keine Datei
+  if (dateien.length) sb.storage.from('namensschilder').remove(dateien).catch(() => {});
   for (const p of state.leute.values()) {
-    if (p.namensschild_artikel === id) state.leute.set(p.id, { ...p, namensschild_artikel: null });
-    if (p.avatar_deko_artikel === id) state.leute.set(p.id, { ...state.leute.get(p.id), avatar_deko_artikel: null });
+    for (const { feld } of Object.values(SHOP_ARTEN)) if (p[feld] === id) state.leute.set(p.id, { ...state.leute.get(p.id), [feld]: null });
   }
   await ladeShop();
   melden('leute');
@@ -1603,7 +1649,7 @@ export async function adminShopZuruecksetzen() {
   shop.gekauft = new Set();
   if (typeof data === 'number') state.aura.set(state.meId, data);
   const m = ich();
-  if (m) state.leute.set(m.id, { ...m, namensschild_artikel: null, avatar_deko_artikel: null });
+  if (m) state.leute.set(m.id, { ...m, ...Object.fromEntries(Object.values(SHOP_ARTEN).map(({ feld }) => [feld, null])) });
   melden('aura'); melden('shop'); melden('leute');
 }
 /** Admin: meinen Tag zurückgeben (Tag weg, Tags wieder gesperrt; war freigeschaltet, kommt die Aura zurück). */

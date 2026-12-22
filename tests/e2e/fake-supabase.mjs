@@ -400,7 +400,7 @@ export async function installieren(ctx, sbHost, b) {
       b.aufrufe.profil.push({ filter: Object.fromEntries(u.searchParams), daten: aenderung });
       if (b.profilFehler) return json(500, { message: 'Test: Datenbank nicht erreichbar' });
       // Spaltenrechte: nur status_manual und share_read_receipts; Zeilenrecht: nur die eigene
-      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'namensschild_artikel', 'avatar_deko_artikel', 'tag', 'tag_symbol', 'tag_farbe', 'shop_ping', 'einfuehrung', ...(b.pushDa ? ['push_erwaehnungen', 'push_ankuendigungen'] : [])].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
+      if (Object.keys(aenderung).some((k) => !['status_manual', 'share_read_receipts', 'avatar_path', 'share_activity', 'bio', 'namensschild', 'namensschild_bild', 'namensschild_artikel', 'avatar_deko_artikel', 'profil_rahmen_artikel', 'profil_effekt_artikel', 'tag', 'tag_symbol', 'tag_farbe', 'shop_ping', 'einfuehrung', ...(b.pushDa ? ['push_erwaehnungen', 'push_ankuendigungen'] : [])].includes(k))) return json(403, { code: '42501', message: 'permission denied for table profiles' });
       // wie die CHECK-Regel in Migration 0006: nur eigener Ordner, feste Form
       if (aenderung.avatar_path != null && !new RegExp(`^${b.ich.id}/[0-9a-f-]{36}\\.(webp|jpg|png)$`).test(aenderung.avatar_path)) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_avatar_path_form"' });
       if (typeof aenderung.bio === 'string' && aenderung.bio.length > 600) return json(400, { code: '23514', message: 'new row for relation "profiles" violates check constraint "profiles_bio_check"' });
@@ -418,6 +418,10 @@ export async function installieren(ctx, sbHost, b) {
       // wie Migration 0039: nur gekaufte Dekos tragen (Art deko); ein Schild nur, wenn es art schild ist
       if (aenderung.avatar_deko_artikel != null && !b.kaeufe.some((k) => k.user_id === b.ich.id && k.artikel_id === aenderung.avatar_deko_artikel && b.shop.find((x) => x.id === k.artikel_id)?.art === 'deko')) {
         return json(403, { code: '42501', message: 'Diese Deko hast du nicht gekauft.' });
+      }
+      // wie Migration 0048: nur gekaufte Rahmen/Profildekos der passenden Art
+      for (const [feld, art, text] of [['profil_rahmen_artikel', 'rahmen', 'Diesen Rahmen'], ['profil_effekt_artikel', 'effekt', 'Diese Profildeko']]) {
+        if (aenderung[feld] != null && !b.kaeufe.some((k) => k.user_id === b.ich.id && k.artikel_id === aenderung[feld] && b.shop.find((x) => x.id === k.artikel_id)?.art === art)) return json(403, { code: '42501', message: `${text} hast du nicht gekauft.` });
       }
       // wie Migration 0026: Check-Liste und Aura-Schwelle je Namensschild (Trigger)
       if (aenderung.namensschild != null) {
@@ -631,6 +635,7 @@ export async function installieren(ctx, sbHost, b) {
       if (b.ich.role !== 'admin') return json(403, { code: '42501', message: 'new row violates row-level security policy for table "shop_artikel"' });
       const art = satz.art ?? 'schild';
       if (art === 'deko' && !/^shop\/[0-9a-f-]{36}\.(png|webp|gif|webm)$/.test(satz.pfad)) return json(400, { code: '23514', message: 'violates check constraint "shop_artikel_pfad_check"' });
+      if (['rahmen', 'effekt'].includes(art) && !(satz.teile?.length >= 1 && satz.teile.length <= 12 && satz.teile.every((t) => /^shop\/[0-9a-f-]{36}\.(png|webp|gif)$/.test(t.pfad)))) return json(400, { code: '23514', message: 'violates check constraint "shop_artikel_teile_check"' }); // Migration 0048
       b.shop.push({ aktiv: true, position: 0, kategorie: 'Allgemein', beschreibung: null, ...satz, art, id: randomUUID(), created_at: new Date().toISOString() });
       return route.fulfill({ status: 201, headers: cors });
     }
@@ -711,7 +716,7 @@ export async function installieren(ctx, sbHost, b) {
       if (u.pathname.endsWith('shop_zuruecksetzen')) {
         zurueck = b.kaeufe.filter((k) => k.user_id === b.ich.id).reduce((n, k) => n + k.preis, 0);
         b.kaeufe = b.kaeufe.filter((k) => k.user_id !== b.ich.id);
-        p.namensschild_artikel = null; p.avatar_deko_artikel = null;
+        p.namensschild_artikel = null; p.avatar_deko_artikel = null; p.profil_rahmen_artikel = null; p.profil_effekt_artikel = null;
         b.aufrufe.resetShop = (b.aufrufe.resetShop ?? 0) + 1;
       } else {
         if (p.tag_frei) zurueck = 20;

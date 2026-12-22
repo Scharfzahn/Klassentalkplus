@@ -3,11 +3,12 @@
 import { el } from './util.js';
 
 /** Unten einblendendes Fenster. Gibt eine Funktion zum Schließen zurück. */
-export function blatt(inhalt, { beiSchliessen, klasse = '' } = {}) {
+export function blatt(inhalt, { beiSchliessen, klasse = '', huelle = null } = {}) { // huelle: Element um das Fenster (Profilrahmen)
   const vorher = document.activeElement;
   const griff = el('div', { class: 'blatt__griff', 'aria-hidden': 'true' }, [el('span')]);
   const fenster = el('div', { class: `blatt${klasse ? ` ${klasse}` : ''}` }, [griff, ...inhalt]);
-  const schleier = el('div', { class: 'schleier', role: 'dialog', 'aria-modal': 'true' }, [fenster]);
+  huelle?.append(fenster);
+  const schleier = el('div', { class: 'schleier', role: 'dialog', 'aria-modal': 'true' }, [huelle ?? fenster]);
   let geschlossen = false;
   const zu = () => {
     if (geschlossen) return;
@@ -38,7 +39,7 @@ export function blatt(inhalt, { beiSchliessen, klasse = '' } = {}) {
   griff.addEventListener('pointermove', (e) => {
     if (!zug || e.pointerId !== zug.id) return;
     const dy = Math.max(0, e.clientY - zug.y);
-    fenster.style.translate = `0 ${dy}px`;
+    (huelle ?? fenster).style.translate = `0 ${dy}px`;
     schleier.style.setProperty('--zug', String(Math.min(1, dy / 320)));
   });
   const zugEnde = (e, abbruch) => {
@@ -48,7 +49,7 @@ export function blatt(inhalt, { beiSchliessen, klasse = '' } = {}) {
     zug = null;
     fenster.classList.remove('blatt--zieht');
     if (!abbruch && (dy > 110 || (dy > 36 && tempo > 0.5))) { zu(); return; }
-    fenster.style.translate = '';
+    (huelle ?? fenster).style.translate = '';
     schleier.style.removeProperty('--zug');
   };
   griff.addEventListener('pointerup', (e) => zugEnde(e, false));

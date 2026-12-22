@@ -6,6 +6,7 @@ import * as chat from './chat.js';
 import { tagPille } from './tag.js';
 import { icon } from './icons.js';
 import { rendern } from './markdown.js';
+import { effektAbspielen, getragen, rahmenEinsetzen } from './profildeko.js';
 import * as status from './status.js';
 import { blatt } from './ui.js';
 import { verwaltungOeffnen } from './ui-admin.js';
@@ -182,12 +183,24 @@ export function profilOeffnen(id) {
     ]);
   }
 
+  // Rahmen um die Karte und Profildeko darüber (Migration 0048). Die Deko läuft je Öffnen genau einmal, auch wenn der Shop erst später lädt.
+  const huelle = el('div', { class: 'profil-huelle' });
+  let rahmenId = null, gespielt = false;
+  const schmuecken = () => {
+    const p = chat.person(id);
+    const rahmen = getragen(p, 'rahmen'), effekt = getragen(p, 'effekt');
+    if ((rahmen?.id ?? null) !== rahmenId) { rahmenId = rahmen?.id ?? null; rahmenEinsetzen(huelle, rahmen); }
+    huelle.classList.toggle('hat-effekt', !!effekt);
+    if (effekt && !gespielt) { gespielt = true; effektAbspielen(huelle, effekt); }
+  };
+
   const zu = blatt([el('h2', { class: 'nur-vorlesen', text: `Profil von ${chat.person(id).display_name}` }), inhalt], {
-    klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { abos.forEach((f) => f()); },
+    klasse: 'blatt--hoch blatt--profil', huelle, beiSchliessen: () => { abos.forEach((f) => f()); },
   });
   // Zeichnen erst, wenn sich etwas Sichtbares ändert; ein halb getipptes Bio-Feld darf dabei nicht verloren gehen.
   const neuZeichnen = () => { if (!inhalt.querySelector('textarea')) zeichne(); };
-  const abos = [status.beobachten(neuZeichnen), chat.beobachten((art) => { if (art === 'badges' || art === 'leute' || art === 'aura') neuZeichnen(); })];
+  const abos = [status.beobachten(neuZeichnen), chat.beobachten((art) => { if (art === 'leute' || art === 'shop') schmuecken(); if (art === 'badges' || art === 'leute' || art === 'aura') neuZeichnen(); })];
   zeichne();
+  schmuecken();
   return zu;
 }

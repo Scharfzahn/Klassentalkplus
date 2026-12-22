@@ -8,7 +8,9 @@ import { icon } from './icons.js';
 import { schildAusPfad } from './namensschild.js';
 import { tagPille } from './tag.js';
 import { aktionsBlatt, bestaetigen, blatt } from './ui.js';
-import { dekoVorschau } from './ui-deko.js';
+import { paketLesen } from './profildeko-paket.js';
+import { effektAbspielen } from './profildeko.js';
+import { dekoVorschau, profilVorschau } from './ui-deko.js';
 import { nameFarbe } from './ui-profil-ansicht.js';
 import { avatarMitStatus, statusUntertitel } from './ui-status.js';
 import { el, haptik, leeren, toast } from './util.js';
@@ -16,7 +18,9 @@ import { el, haptik, leeren, toast } from './util.js';
 const ALLE = '__alle';
 const MEINE = '__meine';
 const katVon = chat.shopKategorieVon;
-const istDeko = chat.shopIstDeko;
+const artVon = chat.shopArt;
+const istSchild = (a) => artVon(a) === 'schild';
+const istProfil = (art) => art === 'rahmen' || art === 'effekt'; // Migration 0048: Schmuck der ganzen Profilkarte
 // Sortierung (nur auf diesem Gerät): Empfohlen = Reihenfolge der Admins
 const SORTEN = [['empfohlen', 'Empfohlen'], ['preis-auf', 'Preis: niedrig zuerst'], ['preis-ab', 'Preis: hoch zuerst'], ['neu', 'Neueste zuerst']];
 let sorte = 'empfohlen';
@@ -32,12 +36,12 @@ let offen = null;
 /** Eine Zeile wie in der Mitgliederliste, mit dem Schild dahinter (dekorativ). */
 /** Vorschau eines Bundles: das erste Schild als Zeile, darunter bis zu drei Dekos nebeneinander, dazu „+n“ für den Rest. Dekorativ. */
 export function buendelVorschau(artikel, gross = false) {
-  const schilder = artikel.filter((a) => !istDeko(a));
-  const dekos = artikel.filter(istDeko);
+  const schilder = artikel.filter(istSchild);
+  const dekos = artikel.filter((a) => !istSchild(a)); // Avatar-Dekos, Rahmen, Profildekos
   const gezeigt = (schilder.length ? 1 : 0) + Math.min(dekos.length, 3);
   return el('span', { class: `buendel-vorschau${gross ? ' buendel-vorschau--gross' : ''}`, 'aria-hidden': 'true' }, [
     schilder[0] ? el('span', { class: 'buendel-vorschau__schild' }, [mitgliedVorschau(schilder[0].pfad)]) : null,
-    dekos.length ? el('span', { class: 'buendel-vorschau__dekos' }, dekos.slice(0, 3).map((d) => el('span', { class: 'buendel-vorschau__deko' }, [dekoVorschau(d.pfad)]))) : null,
+    dekos.length ? el('span', { class: 'buendel-vorschau__dekos' }, dekos.slice(0, 3).map((d) => el('span', { class: 'buendel-vorschau__deko' }, [vorschau(d)]))) : null,
     artikel.length > gezeigt ? el('span', { class: 'buendel-vorschau__mehr', text: `+${artikel.length - gezeigt}` }) : null,
   ].filter(Boolean));
 }
@@ -60,8 +64,8 @@ export function mitgliedVorschau(pfad) {
   ]);
 }
 
-/** Vorschau eines Artikels: Schild = Zeile der Mitgliederliste, Deko = mein Profilbild mit der Deko. */
-const vorschau = (a, gross = false) => (istDeko(a) ? dekoVorschau(a.pfad, { gross }) : mitgliedVorschau(a.pfad));
+/** Vorschau eines Artikels: Schild = Zeile der Mitgliederliste, Deko = mein Profilbild, Rahmen/Profildeko = kleine Profilkarte. */
+const vorschau = (a, gross = false) => (istSchild(a) ? mitgliedVorschau(a.pfad) : istProfil(artVon(a)) ? profilVorschau(a, { gross }) : dekoVorschau(a.pfad, { gross }));
 
 export function shopOeffnen() {
   if (offen) return;
@@ -96,7 +100,7 @@ export function shopOeffnen() {
     zeichne();
     return geklappt;
   };
-  const zustand = (a) => ((istDeko(a) ? chat.ich()?.avatar_deko_artikel : chat.ich()?.namensschild_artikel) === a.id ? 'an' : chat.shop.gekauft.has(a.id) ? 'gekauft' : 'neu');
+  const zustand = (a) => (chat.ich()?.[chat.SHOP_ARTEN[artVon(a)].feld] === a.id ? 'an' : chat.shop.gekauft.has(a.id) ? 'gekauft' : 'neu');
 
   // Admins: von Hand aus-/einblenden und „sichtbar bis“ (Migration 0034). Die Datenbank sperrt das Kaufen selbst.
   const datumText = (iso) => new Date(iso).toLocaleDateString('de-DE');
@@ -137,9 +141,9 @@ export function shopOeffnen() {
       ].filter(Boolean)))));
     function inhalt(a) {
     const aura = chat.auraVon(chat.state.meId);
-    const deko = istDeko(a);
-    const wort = deko ? 'Deko' : 'Schild';
-    const tragen = (id) => (deko ? chat.shopDekoTragen(id) : chat.shopSchildTragen(id));
+    const { wort } = chat.SHOP_ARTEN[artVon(a)];
+    const tragen = (id) => chat.shopTragen(artVon(a), id);
+    const bild = vorschau(a, true);
     const z = zustand(a);
     const knopf = z === 'an'
       ? el('button', { class: 'btn btn--voll', type: 'button', onclick: async () => { if (await tu(() => tragen(null), `${wort} abgelegt.`)) zu?.(); } }, ['Ablegen'])
@@ -155,7 +159,8 @@ export function shopOeffnen() {
           },
         }, [`Für ${a.preis} Aura kaufen`]);
     return [
-      el('div', { class: 'shop2__detail-vorschau' }, [vorschau(a, true)]),
+      el('div', { class: `shop2__detail-vorschau${istProfil(artVon(a)) ? ' shop2__detail-vorschau--profil' : ''}` }, [bild]),
+      artVon(a) === 'effekt' ? el('button', { class: 'btn btn--voll', type: 'button', onclick: () => { haptik('tipp'); effektAbspielen(bild, a); } }, ['Nochmal abspielen']) : null,
       varianten(a),
       el('h2', { text: geschwister.length > 1 && a.gruppe ? a.gruppe : a.name }),
       el('p', { text: a.beschreibung || katVon(a) }),
@@ -190,7 +195,7 @@ export function shopOeffnen() {
       'aria-label': `${titel}${gruppe ? `, ${k.artikel.length} Varianten` : ''}, ${z === 'an' ? 'trägst du' : z === 'gekauft' ? 'gekauft' : `${ab !== null ? 'ab ' : ''}${ab ?? a.preis} Aura`}${aus ? ', ausgeblendet' : ''}`,
       onclick: () => details(a, k.artikel),
     }, [
-      el('span', { class: `shop2-karte__bild${istDeko(a) ? ' shop2-karte__bild--deko' : ''}` }, [vorschau(a)]),
+      el('span', { class: `shop2-karte__bild${istSchild(a) ? '' : ' shop2-karte__bild--deko'}` }, [vorschau(a)]),
       el('span', { class: 'shop2-karte__name', text: titel }),
       gruppe ? el('span', { class: 'shop2-karte__punkte', 'aria-hidden': 'true' }, [
         ...k.artikel.slice(0, 6).map((x) => el('span', { class: `shop2-variante__punkt${x.id === a.id ? ' shop2-variante__punkt--da' : ''}`, style: { background: x.variante_farbe || 'var(--text-2)' }, title: x.variante || x.name })),
@@ -212,8 +217,8 @@ export function shopOeffnen() {
       class: `shop2-banner${e?.banner_pfad ? ' shop2-banner--eigen' : ''}`, type: 'button', 'aria-label': `${kat}, alle ${anzahl} anzeigen`,
       onclick: () => { haptik('tipp'); ansicht = kat; zeichne(); inhalt.scrollTop = 0; },
     }, [
-      e?.banner_pfad || (erster && !istDeko(erster)) ? schildAusPfad(e?.banner_pfad || erster.pfad, 'banner')
-        : el('span', { class: 'shop2-banner__deko', 'aria-hidden': 'true' }, [erster ? dekoVorschau(erster.pfad) : null].filter(Boolean)), // Deko-Kategorie ohne Banner: Farbverlauf mit der ersten Deko
+      e?.banner_pfad || (erster && istSchild(erster)) ? schildAusPfad(e?.banner_pfad || erster.pfad, 'banner')
+        : el('span', { class: 'shop2-banner__deko', 'aria-hidden': 'true' }, [erster ? vorschau(erster) : null].filter(Boolean)), // Deko-Kategorie ohne Banner: Farbverlauf mit der ersten Deko
       el('span', { class: 'shop2-banner__text' }, [
         el('span', { class: 'shop2-banner__name', text: kat }),
         e?.untertitel ? el('span', { class: 'shop2-banner__unter', text: e.untertitel }) : null,
@@ -321,7 +326,7 @@ export function shopOeffnen() {
         el('ul', { class: 'shop2__buendel-liste', 'aria-label': 'Enthaltene Artikel' }, r.artikel.map((a) => el('li', {}, [
           el('span', { class: 'shop2__buendel-text' }, [
             el('strong', { text: artName(a) }),
-            el('small', { text: `${istDeko(a) ? 'Avatar-Deko' : 'Namensschild'} · ${chat.shop.gekauft.has(a.id) ? 'hast du schon' : `einzeln ${a.preis} Aura`}` }),
+            el('small', { text: `${chat.SHOP_ARTEN[artVon(a)].name} · ${chat.shop.gekauft.has(a.id) ? 'hast du schon' : `einzeln ${a.preis} Aura`}` }),
           ]),
           chat.shop.gekauft.has(a.id) ? icon('haken') : null,
         ].filter(Boolean)))),
@@ -426,7 +431,7 @@ export function shopOeffnen() {
     }
     leeren(inhalt);
     if (!chat.shop.da) { inhalt.append(el('p', { class: 'leer-hinweis', text: 'Der Shop ist noch nicht freigeschaltet (Migration 0030 fehlt).' })); return; }
-    if (!alle.length && !meine.length && !buendel.length) { inhalt.append(el('p', { class: 'leer-hinweis', text: chat.shopAdmin() ? 'Noch leer – oben auf „+“ tippen.' : 'Noch leer – bald gibt es hier Namensschilder und Avatar-Dekos.' })); return; }
+    if (!alle.length && !meine.length && !buendel.length) { inhalt.append(el('p', { class: 'leer-hinweis', text: chat.shopAdmin() ? 'Noch leer – oben auf „+“ tippen.' : 'Noch leer – bald gibt es hier Namensschilder, Dekos und Profilrahmen.' })); return; }
     // Je Kategorie zuerst die Bundles, dann die Artikel (Varianten zusammengefasst) – in einer Reihe
     const karten = (k) => [...buendel.filter((x) => katVon(x) === k).map(buendelKarte), ...chat.shopKarten(sortiert(alle.filter((x) => katVon(x) === k))).map(karte)];
     const ersterArtikel = (k) => alle.find((x) => katVon(x) === k) ?? chat.shopArtikel(buendel.find((x) => katVon(x) === k)?.artikel_ids[0]);
@@ -489,7 +494,8 @@ export function shopOeffnen() {
     haptik('tipp');
     const kats = [...new Set(chat.shop.artikel.map(katVon))];
     const vorschlag = el('datalist', { id: 'shop-kategorien' }, kats.map((k) => el('option', { value: k })));
-    const art = el('select', { class: 'feld', 'aria-label': 'Art' }, [el('option', { value: 'schild', text: 'Namensschild' }), el('option', { value: 'deko', text: 'Avatar-Deko (Rahmen ums Profilbild)' })]);
+    const art = el('select', { class: 'feld', 'aria-label': 'Art' }, [el('option', { value: 'schild', text: 'Namensschild' }), el('option', { value: 'deko', text: 'Avatar-Deko (Ring ums Profilbild)' }),
+      el('option', { value: 'rahmen', text: 'Profilrahmen (um das ganze Profil)' }), el('option', { value: 'effekt', text: 'Profildeko (läuft beim Öffnen einmal)' })]);
     const hinweis = el('p', { class: 'verw-hilfe' });
     const datei = el('input', { class: 'feld', type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/webm', 'aria-label': 'Datei (Bild, GIF oder WebM)' });
     const name = el('input', { class: 'feld', type: 'text', maxlength: '40', placeholder: 'Name', 'aria-label': 'Name' });
@@ -497,11 +503,16 @@ export function shopOeffnen() {
     const kategorie = el('input', { class: 'feld', type: 'text', maxlength: '30', placeholder: 'Kategorie (z. B. Filme, Länder)', 'aria-label': 'Kategorie', list: 'shop-kategorien', value: ansicht !== ALLE && ansicht !== MEINE ? ansicht : '' });
     const preis = el('input', { class: 'feld', type: 'number', min: '0', max: '100000', step: '1', placeholder: 'Preis in Aura', 'aria-label': 'Preis in Aura', inputmode: 'numeric' });
     const artGewaehlt = () => {
-      const deko = art.value === 'deko';
-      hinweis.textContent = deko
-        ? 'Deko: quadratisches Bild mit transparenter Mitte (z. B. 512 × 512), PNG, WebP, GIF oder WebM, höchstens 3 MB. Das Profilbild sitzt in der Mitte (rund 83 % der Fläche).'
+      const deko = art.value === 'deko', profil = istProfil(art.value);
+      datei.accept = profil ? '.zip,application/zip,application/x-zip-compressed' : 'image/png,image/jpeg,image/webp,image/gif,video/webm';
+      datei.setAttribute('aria-label', profil ? 'Datei (ZIP)' : 'Datei (Bild, GIF oder WebM)');
+      datei.value = '';
+      hinweis.textContent = profil
+        ? `${chat.SHOP_ARTEN[art.value].name}: eine ZIP mit den Bildern (PNG, WebP oder GIF, je höchstens 3 MB) und der layout.json.${art.value === 'effekt' ? ' Die Animation läuft bei jedem Öffnen des Profils einmal.' : ''}`
+        : deko ? 'Deko: quadratisches Bild mit transparenter Mitte (z. B. 512 × 512), PNG, WebP, GIF oder WebM, höchstens 3 MB. Das Profilbild sitzt in der Mitte (rund 83 % der Fläche).'
         : 'Schild: breites Bild oder Video (z. B. 448 × 84), PNG, JPEG, WebP, GIF oder WebM, höchstens 3 MB.';
-      if (deko && !kategorie.value.trim()) kategorie.value = 'Avatar-Deko';
+      const vorschlaege = ['deko', 'rahmen', 'effekt'].map((x) => chat.SHOP_ARTEN[x].name);
+      if (!kategorie.value.trim() || vorschlaege.includes(kategorie.value)) kategorie.value = deko || profil ? chat.SHOP_ARTEN[art.value].name : ansicht !== ALLE && ansicht !== MEINE ? ansicht : '';
     };
     art.addEventListener('change', artGewaehlt);
     artGewaehlt();
@@ -509,7 +520,12 @@ export function shopOeffnen() {
     let zu = null;
     const los = el('button', { class: 'btn btn--primaer btn--voll', type: 'button', onclick: async () => {
       los.disabled = true;
-      const ok = await tu(() => chat.shopArtikelAnlegen({ name: name.value, beschreibung: text.value, preis: Number(preis.value), datei: datei.files?.[0], kategorie: kategorie.value, art: art.value, variante: vf.wert() }), 'Im Shop!');
+      const felder = { name: name.value, beschreibung: text.value, preis: Number(preis.value), kategorie: kategorie.value, art: art.value, variante: vf.wert() };
+      const ok = await tu(async () => {
+        if (!istProfil(felder.art)) return chat.shopArtikelAnlegen({ ...felder, datei: datei.files?.[0] });
+        const paket = await paketLesen(datei.files?.[0], felder.art);
+        return chat.shopProfilAnlegen({ ...felder, name: felder.name.trim() || paket.name, teile: paket.teile });
+      }, 'Im Shop!');
       los.disabled = false;
       if (ok) zu?.();
     } }, [icon('plus'), 'In den Shop stellen']);
