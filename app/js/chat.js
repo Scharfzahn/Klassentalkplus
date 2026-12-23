@@ -1410,7 +1410,11 @@ export async function shopProfilAnlegen({ name, beschreibung, preis, kategorie, 
   for (const t of teile) {
     const pfad = `shop/${crypto.randomUUID()}.${t.endung}`;
     const { error } = await speicher.upload(pfad, t.blob, { contentType: t.blob.type, cacheControl: '31536000', upsert: false });
-    if (error) { await wegDamit(); throw new Error('Die Bilder konnten nicht hochgeladen werden.'); }
+    if (error) {
+      await wegDamit();
+      throw new Error(/maximum allowed size|too large|413/i.test(`${error.message} ${error.statusCode}`) && t.blob.size > SCHILD_BILD_MAX
+        ? 'Bilder über 3 MB gehen erst mit Migration 0049.' : 'Die Bilder konnten nicht hochgeladen werden.');
+    }
     fertig.push({ ...t.werte, pfad });
   }
   const { error } = await sb.from('shop_artikel').insert({

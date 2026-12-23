@@ -15,9 +15,10 @@ async function inflate(daten) {
 /**
  * Dateien aus einem ZIP lesen.
  * @param {ArrayBuffer} puffer
+ * @param {number} [maxGroesse] höchste Größe je Datei (entpackt)
  * @returns {Promise<{ name: string, daten: Uint8Array }[]>} ohne Ordner; wirft verständliche Fehler
  */
-export async function zipLesen(puffer) {
+export async function zipLesen(puffer, maxGroesse = MAX_GROESSE) {
   const b = new Uint8Array(puffer);
   const v = new DataView(puffer);
   // Ende des zentralen Verzeichnisses suchen (steht in den letzten ~64 KB)
@@ -43,7 +44,7 @@ export async function zipLesen(puffer) {
     const name = text.decode(b.subarray(pos + 46, pos + 46 + nameLen));
     pos += 46 + nameLen + extraLen + kommLen;
     if (name.endsWith('/')) continue; // Ordner
-    if (groesse > MAX_GROESSE) throw new Error(`„${name}“ ist zu groß.`);
+    if (groesse > maxGroesse) throw new Error(`„${name}“ ist zu groß.`);
     if (lokal + 30 > b.length || v.getUint32(lokal, true) !== 0x04034b50) throw new Error('Die ZIP-Datei ist beschädigt.');
     const start = lokal + 30 + v.getUint16(lokal + 26, true) + v.getUint16(lokal + 28, true);
     const roh = b.subarray(start, start + komprimiert);

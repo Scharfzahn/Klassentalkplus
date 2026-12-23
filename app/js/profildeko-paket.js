@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { zipLesen } from './zip.js';
 
-const DATEI_MAX = 3 * 1024 * 1024; // Grenze des Buckets namensschilder
-const ZIP_MAX = 20 * 1024 * 1024;
+const DATEI_MAX = 10 * 1024 * 1024; // Grenze des Buckets namensschilder (Migration 0049)
+const ZIP_MAX = 60 * 1024 * 1024;
 const kurz = (n) => String(n ?? '').split(/[\\/]/).pop().normalize('NFC');
 const num = (v, sonst = 0) => { const n = Number.parseFloat(v); return Number.isFinite(n) ? Math.round(n * 100) / 100 : sonst; };
 
@@ -44,9 +44,9 @@ function effektEbenen(teile) {
 /** ZIP-Datei → { name, teile: [{ werte, blob, endung }] } für art 'rahmen' oder 'effekt'. Wirft verständliche Fehler. */
 export async function paketLesen(datei, art) {
   if (!datei) throw new Error('Bitte eine ZIP-Datei wählen.');
-  if (datei.size > ZIP_MAX) throw new Error('Die ZIP-Datei ist zu groß (höchstens 20 MB).');
+  if (datei.size > ZIP_MAX) throw new Error('Die ZIP-Datei ist zu groß (höchstens 60 MB).');
   const dateien = new Map();
-  for (const d of await zipLesen(await datei.arrayBuffer())) if (!d.name.startsWith('__MACOSX/')) dateien.set(kurz(d.name), d.daten);
+  for (const d of await zipLesen(await datei.arrayBuffer(), DATEI_MAX)) if (!d.name.startsWith('__MACOSX/')) dateien.set(kurz(d.name), d.daten);
   const roh = dateien.get('layout.json');
   if (!roh) throw new Error('In der ZIP fehlt die layout.json.');
   let plan;
@@ -66,7 +66,7 @@ export async function paketLesen(datei, art) {
       if (!daten) throw new Error(`In der ZIP fehlt das Bild „${kurz(filename)}“.`);
       const typ = bildTyp(daten);
       if (!typ) throw new Error(`„${kurz(filename)}“ ist kein PNG, WebP oder GIF.`);
-      if (daten.length > DATEI_MAX) throw new Error(`„${kurz(filename)}“ ist zu groß (höchstens 3 MB je Bild).`);
+      if (daten.length > DATEI_MAX) throw new Error(`„${kurz(filename)}“ ist zu groß (höchstens 10 MB je Bild).`);
       return { werte, endung: typ.endung, blob: new Blob([daten], { type: typ.mime }) };
     }),
   };

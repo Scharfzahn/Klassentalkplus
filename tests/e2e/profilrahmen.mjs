@@ -31,7 +31,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const ebene = (filename, order, anchor) => ({ filename, style: { role: 'frame_layer', layer_index: 0, order, anchor, inner_width: 1200, overflow_top: 300, overflow_bottom: 200, overflow_horizontal: 56 } });
 const RAHMEN_ZIP = zip({ 'R/a.png': PNG, 'R/b.png': PNG, 'R/layout.json': JSON.stringify({ itemName: 'Testrahmen', parts: [ebene('a.png', 'front', 'top'), ebene('b.png', 'back', 'center')] }) });
 const lauf = (filename, loop, start) => ({ filename, style: { role: 'effect', loop, start, duration: 1200, width: 450, height: 880, left: 0, top: 0 } });
-const EFFEKT_ZIP = zip({ 'E/1.png': PNG, 'E/2.png': PNG, 'E/3.png': PNG, 'E/layout.json': JSON.stringify({ itemName: 'Testdeko', parts: [lauf('1.png', false, 0), lauf('2.png', true, 5000), { filename: '3.png', style: { role: 'thumbnail' } }] }) });
+const EFFEKT_ZIP = zip({ 'E/1.png': Buffer.concat([PNG, Buffer.alloc(6.5 * 1024 * 1024)]), // wie ein großes APNG (über der alten 3-MB-Grenze)
+  'E/2.png': PNG, 'E/3.png': PNG, 'E/layout.json': JSON.stringify({ itemName: 'Testdeko', parts: [lauf('1.png', false, 0), lauf('2.png', true, 5000), { filename: '3.png', style: { role: 'thumbnail' } }] }) });
 
 /** Profil von Emanuel öffnen, so wie man es in der App tut: Mitgliederliste, dann die Person. */
 async function profilAuf(page) {

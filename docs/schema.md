@@ -287,3 +287,6 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 * **`profiles.profil_rahmen_artikel`**, **`profiles.profil_effekt_artikel`** (`on delete set null`), selbst änderbar; Trigger `profiles_shop_profil_pruefen` erlaubt nur Gekauftes der passenden Art. `admin_shop_zuruecksetzen()` legt beides mit ab.
 * App: `profildeko.js` (Anzeige), `profildeko-paket.js` (ZIP mit `layout.json` im Aufbau von Discord lesen; Endlos-Teile fallen weg, wenn es einen einmaligen gibt), `ui-profil-ansicht.js` (Hülle um das Profilblatt), `profilVorschau()` in `ui-deko.js`, `chat.SHOP_ARTEN` (Spalte und Wörter je Art). Eingebaute Rahmen: eigene SVGs in `app/img/rahmen/`. Test: `tests/e2e/profilrahmen.mjs`.
 * Live seit 22.12.2026. App-Fassungen vor `kf-v99` kennen die neuen Arten nicht und zeigen sie als Namensschilder an: App neu laden.
+
+### Migration 0049 – größere Profildekos
+* Bucket `namensschilder`: Grenze 10 MB je Datei (vorher 3 MB). Für Rahmen/Profildekos prüft die App 10 MB je Bild und 60 MB je ZIP; Schilder, Avatar-Dekos und Banner bleiben in der App bei 3 MB (der Server begrenzt sie nur noch auf 10 MB). Noch nicht live.

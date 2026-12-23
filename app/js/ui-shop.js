@@ -508,7 +508,7 @@ export function shopOeffnen() {
       datei.setAttribute('aria-label', profil ? 'Datei (ZIP)' : 'Datei (Bild, GIF oder WebM)');
       datei.value = '';
       hinweis.textContent = profil
-        ? `${chat.SHOP_ARTEN[art.value].name}: eine ZIP mit den Bildern (PNG, WebP oder GIF, je höchstens 3 MB) und der layout.json.${art.value === 'effekt' ? ' Die Animation läuft bei jedem Öffnen des Profils einmal.' : ''}`
+        ? `${chat.SHOP_ARTEN[art.value].name}: eine ZIP mit den Bildern (PNG, WebP oder GIF, je höchstens 10 MB) und der layout.json.${art.value === 'effekt' ? ' Die Animation läuft bei jedem Öffnen des Profils einmal.' : ''}`
         : deko ? 'Deko: quadratisches Bild mit transparenter Mitte (z. B. 512 × 512), PNG, WebP, GIF oder WebM, höchstens 3 MB. Das Profilbild sitzt in der Mitte (rund 83 % der Fläche).'
         : 'Schild: breites Bild oder Video (z. B. 448 × 84), PNG, JPEG, WebP, GIF oder WebM, höchstens 3 MB.';
       const vorschlaege = ['deko', 'rahmen', 'effekt'].map((x) => chat.SHOP_ARTEN[x].name);

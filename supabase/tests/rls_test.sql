@@ -1726,6 +1726,11 @@ begin
   perform t.eq('Befehl /clear ist für Moderation eingetragen', (select min_role::text from public.bots where slug = 'clear'), 'moderator');
 end $$;
 
+\echo == Größere Profildekos (Migration 0049)
+do $$ begin
+  perform t.eq('Bucket namensschilder nimmt 10 MB', (select file_size_limit = 10485760 from storage.buckets where id = 'namensschilder'), true);
+end $$;
+
 \echo == Profilrahmen und Profildeko (Migration 0048)
 do $$
 declare
