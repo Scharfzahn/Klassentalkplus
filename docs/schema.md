@@ -289,4 +289,4 @@ Ein „Danke“ ohne Antwort und ohne @Name geht an die Person der Nachricht dir
 * Live seit 22.12.2026. App-Fassungen vor `kf-v99` kennen die neuen Arten nicht und zeigen sie als Namensschilder an: App neu laden.
 
 ### Migration 0049 – größere Profildekos
-* Bucket `namensschilder`: Grenze 10 MB je Datei (vorher 3 MB). Für Rahmen/Profildekos prüft die App 10 MB je Bild und 60 MB je ZIP; Schilder, Avatar-Dekos und Banner bleiben in der App bei 3 MB (der Server begrenzt sie nur noch auf 10 MB). Noch nicht live.
+* Bucket `namensschilder`: Grenze 10 MB je Datei (vorher 3 MB). Für Rahmen/Profildekos prüft die App 10 MB je Bild und 60 MB je ZIP; Schilder, Avatar-Dekos und Banner bleiben in der App bei 3 MB (der Server begrenzt sie nur noch auf 10 MB). Live seit 23.12.2026.
