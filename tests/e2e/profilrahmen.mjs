@@ -103,6 +103,7 @@ try {
     await page.keyboard.press('Escape');
     await shop.waitFor({ state: 'detached' });
     await page.getByRole('button', { name: 'Mein Konto' }).click();
+    await page.locator('.profil-huelle:not(.mini-profil) > .peffekt--konfetti').waitFor({ state: 'attached' }); // eigene Profildeko läuft auch über die Leiste unten
     const wahl = page.getByRole('radiogroup', { name: 'Profilrahmen' });
     await wahl.getByRole('radio', { name: 'Sternennacht', checked: true }).waitFor();
     await wahl.scrollIntoViewIfNeeded();

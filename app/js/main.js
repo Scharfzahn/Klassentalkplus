@@ -9,6 +9,7 @@ import * as sprache from './sprache.js';
 import * as sprachraum from './sprachraum.js';
 import * as status from './status.js';
 import { chatStarten } from './ui-chat.js';
+import { profilHuelle } from './profildeko.js';
 import { adminResetAbschnitt, dekoAbschnitt, namensschildAbschnitt, profilKopf } from './ui-profil.js';
 import { einstellungenOeffnen } from './ui-einstellungen.js';
 import { einfuehrungZeigen } from './ui-einfuehrung.js';
@@ -92,7 +93,9 @@ function kontoBlatt() {
   const schild = namensschildAbschnitt();
   const tag = tagAbschnitt();
   const dekos = [dekoAbschnitt(), dekoAbschnitt('rahmen'), dekoAbschnitt('effekt')];
-  return blatt([
+  const { huelle, schmuecken } = profilHuelle(chat.state.meId); // mein Rahmen und meine Profildeko, wie beim Profil
+  const abo = chat.beobachten((art) => { if (art === 'leute' || art === 'shop') schmuecken(); });
+  const zu = blatt([
     el('h2', { class: 'nur-vorlesen', text: 'Mein Konto' }),
     kopf.knoten,
     bioEditor().knoten,
@@ -101,7 +104,9 @@ function kontoBlatt() {
     schild.knoten,
     ...dekos.map((d) => d.knoten),
     chat.istAdmin() ? adminResetAbschnitt().knoten : null,
-  ].filter(Boolean), { klasse: 'blatt--hoch blatt--profil', beiSchliessen: () => { kopf.ende(); schild.ende(); tag.ende(); dekos.forEach((d) => d.ende()); } });
+  ].filter(Boolean), { klasse: 'blatt--hoch blatt--profil', huelle, beiSchliessen: () => { abo(); kopf.ende(); schild.ende(); tag.ende(); dekos.forEach((d) => d.ende()); } });
+  schmuecken();
+  return zu;
 }
 
 /** Einstellungen: eigener Screen (ui-einstellungen.js). Abmelden und der Lösch-Dialog liegen hier. */

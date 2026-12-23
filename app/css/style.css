@@ -1287,12 +1287,13 @@ button[disabled] > .haptik-ueber, .haptik-aus .haptik-ueber { display: none; }
 .shop2-karte__bild--buendel .shop2-karte__stapel { position: absolute; top: 8px; left: 8px; margin: 0; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
 .buendel-vorschau { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
 .buendel-vorschau__schild { display: block; width: 100%; }
-.buendel-vorschau__dekos { display: flex; justify-content: center; align-items: center; }
+.buendel-vorschau__dekos { display: flex; justify-content: center; align-items: center; gap: 12px; }
 .buendel-vorschau__deko { display: block; margin-inline: -8px; }
 .buendel-vorschau__deko .avatar--shop { --groesse: 44px; }
 .buendel-vorschau__deko .deko-vorschau { padding: 5px; }
 .buendel-vorschau__mehr { padding: 1px 9px; border-radius: 999px; background: var(--flaeche); color: var(--text-2); font-size: .75rem; font-weight: 700; }
 .buendel-vorschau--gross { gap: 10px; }
+.buendel-vorschau--gross .buendel-vorschau__dekos { gap: 26px; }
 .buendel-vorschau--gross .buendel-vorschau__deko .avatar--shop { --groesse: 64px; }
 .buendel-vorschau--gross .buendel-vorschau__deko .deko-vorschau { padding: 8px; }
 .shop2__detail-vorschau--buendel { background: linear-gradient(160deg, color-mix(in srgb, var(--akzent) 26%, var(--seite)), var(--seite) 70%); }
@@ -1354,7 +1355,8 @@ html.mit-banner .huelle-chat { top: 44px; }
 .schleier--zu .profil-huelle > .blatt { animation: none; }
 /* Mindesthöhe, damit Rahmen und Animation auch bei kurzen Profilen wirken */
 .schleier > .hat-rahmen, .schleier > .hat-effekt { --kb: min(86vw, 400px); }
-.schleier > .hat-effekt > .blatt { min-height: min(calc(var(--kb) * 1.35), 70dvh); }
+/* Profildekos sind hochkant (450 × 880): die Karte ist hoch genug, dass man die ganze Animation sieht */
+.schleier > .hat-effekt > .blatt { min-height: min(calc(var(--kb) * 1.95), 84dvh); }
 @media (min-width: 600px) { .schleier > .hat-effekt { width: var(--kb); } }
 /* Mit Rahmen wird das Blatt zur freistehenden Karte, damit ringsum Platz für den Rahmen ist */
 .schleier > .hat-rahmen { width: var(--kb); margin: calc(var(--kb) * var(--platz-oben) + var(--sicher-oben)) auto calc(var(--kb) * var(--platz-unten) + 10px + var(--sicher-unten)); }
@@ -1389,13 +1391,21 @@ html.mit-banner .huelle-chat { top: 44px; }
 .avatar--mini-profil { --groesse: 30px; }
 .mini-profil .peffekt { border-radius: 6px; }
 .mini-profil .peffekt--still i { scale: calc(var(--g) * .5); }
+/* Shop-Übersicht: Profildekos hochkant (450 × 880), damit die laufende Animation ganz zu sehen ist */
+.shop2-karte__bild:has(> .mini-profil--effekt) { aspect-ratio: 1 / 1.2; }
+.shop2-karte__bild > .mini-profil--effekt { width: 88px; }
+.shop2-karte__bild > .mini-profil--effekt .mini-profil__karte { height: 172px; }
+.mini-profil:not(.mini-profil--gross) .peffekt i { scale: calc(var(--g) * .5); }
 .mini-profil--gross { width: 200px; }
 .mini-profil--gross .mini-profil__karte { height: 270px; padding: 16px; gap: 10px; border-radius: 10px; }
 .mini-profil--gross .mini-profil__karte strong { font-size: 1.05rem; }
 .mini-profil--gross .mini-profil__karte > i { height: 9px; }
 .mini-profil--gross .avatar--mini-profil { --groesse: 60px; }
 .mini-profil--gross .peffekt { border-radius: 10px; }
-.shop2__detail-vorschau--profil { display: grid; place-items: center; padding: 60px 20px 50px; overflow: hidden; }
+.shop2__detail-vorschau--profil { display: grid; place-items: center; flex-shrink: 0; padding: 60px 20px 50px; overflow: hidden; }
+/* Profildeko groß: Karte im Format der Animation (450 × 880); flex-shrink oben verhindert, dass das Blatt die Vorschau zusammendrückt */
+.mini-profil--gross.mini-profil--effekt .mini-profil__karte { height: 391px; }
+.shop2__detail-vorschau--profil:has(.mini-profil--effekt) { padding-block: 16px; }
 .deko-wahl .mini-profil { width: 44px; margin: 14px 8px 10px; }
 .deko-wahl .mini-profil .mini-profil__karte { height: 54px; padding: 5px; gap: 3px; border-radius: 4px; }
 .deko-wahl .mini-profil .avatar--mini-profil { --groesse: 16px; font-size: .5rem; }

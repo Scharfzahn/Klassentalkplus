@@ -52,6 +52,21 @@ export function rahmenEinsetzen(huelle, a) {
   huelle.style.setProperty('--platz-unten', String(platzUnten / 100));
 }
 
+/** Hülle um ein Profilblatt von `id`: schmuecken() legt den Rahmen an und spielt die Profildeko je Öffnen einmal (auch, wenn der
+ *  Shop erst später lädt, und noch einmal, wenn man währenddessen eine andere anlegt). */
+export function profilHuelle(id) {
+  const huelle = el('div', { class: 'profil-huelle' });
+  let rahmenId = null, effektId = null;
+  const schmuecken = () => {
+    const p = chat.person(id);
+    const rahmen = getragen(p, 'rahmen'), effekt = getragen(p, 'effekt');
+    if ((rahmen?.id ?? null) !== rahmenId) { rahmenId = rahmen?.id ?? null; rahmenEinsetzen(huelle, rahmen); }
+    huelle.classList.toggle('hat-effekt', !!effekt);
+    if ((effekt?.id ?? null) !== effektId) { effektId = effekt?.id ?? null; effektAbspielen(huelle, effekt); }
+  };
+  return { huelle, schmuecken };
+}
+
 // ---- Profildeko
 const effektTeile = (a) => (Array.isArray(a.teile) ? a.teile : []).filter((t) => t.rolle === 'effekt');
 const teilMit = (a, ...rollen) => { for (const r of rollen) { const t = (a.teile ?? []).find((x) => x.rolle === r); if (t) return t; } return a.teile?.[0]; };
@@ -79,6 +94,28 @@ function teilchen(name, still = false) {
 }
 
 const pause = (ms) => new Promise((f) => setTimeout(f, ms));
+
+/**
+ * Shop-Übersicht: die Profildeko immer wieder abspielen, solange die Karte zu sehen ist; dazwischen steht das Standbild.
+ * Bei „Bewegung reduzieren“ bleibt es beim Standbild.
+ */
+export function effektSchleife(huelle, a) {
+  huelle.append(effektStandbild(a));
+  if (reduziert()) return;
+  let sichtbar = false, laeuft = false;
+  const schleife = async () => {
+    if (laeuft) return;
+    laeuft = true;
+    while (sichtbar && huelle.isConnected) {
+      const beginn = Date.now();
+      await effektAbspielen(huelle, a);
+      huelle.append(effektStandbild(a));
+      await pause(Math.max(2000, 4000 - (Date.now() - beginn))); // auch ohne Netz nie eine heiße Schleife
+    }
+    laeuft = false;
+  };
+  new IntersectionObserver(([e]) => { sichtbar = e.isIntersecting; if (sichtbar) schleife(); }).observe(huelle);
+}
 
 /**
  * Profildeko über `huelle` einmal abspielen; danach verschwindet sie. Ein laufender Durchgang wird ersetzt.

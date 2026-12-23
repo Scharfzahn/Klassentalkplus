@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { avatarKnoten } from './avatar.js';
 import * as chat from './chat.js';
-import { effektAbspielen, effektStandbild, rahmenEinsetzen } from './profildeko.js';
+import { effektAbspielen, effektSchleife, effektStandbild, rahmenEinsetzen } from './profildeko.js';
 import { nameFarbe } from './ui-profil-ansicht.js';
 import { el } from './util.js';
 
@@ -15,7 +15,7 @@ export function dekoVorschau(pfad, { gross = false } = {}) {
 }
 
 /** Kleine Profilkarte mit einem Rahmen oder einer Profildeko (a = Artikel, null = schlicht). gross = Details: die Deko läuft einmal ab. */
-export function profilVorschau(a, { gross = false } = {}) {
+export function profilVorschau(a, { gross = false, laufend = false } = {}) {
   const ich = chat.ich();
   const f = nameFarbe(ich?.id);
   const karte = el('span', { class: 'mini-profil__karte' }, [
@@ -23,8 +23,8 @@ export function profilVorschau(a, { gross = false } = {}) {
     el('strong', { class: `profil-name ${f.klasse}`.trim(), style: f.style, text: ich?.display_name ?? 'Du' }),
     el('i'), el('i'), el('i'),
   ]);
-  const huelle = el('span', { class: `mini-profil profil-huelle${gross ? ' mini-profil--gross' : ''}`, 'aria-hidden': 'true' }, [karte]);
+  const huelle = el('span', { class: `mini-profil profil-huelle${gross ? ' mini-profil--gross' : ''}${a?.art === 'effekt' ? ' mini-profil--effekt' : ''}`, 'aria-hidden': 'true' }, [karte]);
   if (a?.art === 'rahmen') rahmenEinsetzen(huelle, a);
-  if (a?.art === 'effekt') { if (gross) effektAbspielen(huelle, a); else huelle.append(effektStandbild(a)); }
+  if (a?.art === 'effekt') { if (gross) effektAbspielen(huelle, a); else if (laufend) effektSchleife(huelle, a); else huelle.append(effektStandbild(a)); }
   return huelle;
 }

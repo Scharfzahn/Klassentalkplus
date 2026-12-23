@@ -210,11 +210,11 @@ try {
     const r = await griff.boundingBox();
     const x = r.x + r.width / 2; const y = r.y + r.height / 2;
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 40, { steps: 4 });
-    const versatz = await blatt(page).locator('.blatt').evaluate((n) => (parseFloat(getComputedStyle(n).translate.split(' ')[1]) || 0));
+    const versatz = await blatt(page).locator('.profil-huelle').first().evaluate((n) => (parseFloat(getComputedStyle(n).translate.split(' ')[1]) || 0));
     assert.ok(versatz > 20, `Menü folgt dem Finger (${versatz})`);
     await page.waitForTimeout(600); // langsam gezogen: kein Wisch
     await page.mouse.up();
-    await warteBis(async () => (await blatt(page).locator('.blatt').evaluate((n) => (parseFloat(getComputedStyle(n).translate.split(' ')[1]) || 0))) === 0, 'federt zurück');
+    await warteBis(async () => (await blatt(page).locator('.profil-huelle').first().evaluate((n) => (parseFloat(getComputedStyle(n).translate.split(' ')[1]) || 0))) === 0, 'federt zurück');
     assert.equal(await blatt(page).count(), 1, 'zu kurz → bleibt offen');
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 220, { steps: 8 }); await page.mouse.up();
     await blatt(page).waitFor({ state: 'detached' });

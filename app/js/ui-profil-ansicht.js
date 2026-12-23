@@ -6,7 +6,7 @@ import * as chat from './chat.js';
 import { tagPille } from './tag.js';
 import { icon } from './icons.js';
 import { rendern } from './markdown.js';
-import { effektAbspielen, getragen, rahmenEinsetzen } from './profildeko.js';
+import { profilHuelle } from './profildeko.js';
 import * as status from './status.js';
 import { blatt } from './ui.js';
 import { verwaltungOeffnen } from './ui-admin.js';
@@ -183,16 +183,8 @@ export function profilOeffnen(id) {
     ]);
   }
 
-  // Rahmen um die Karte und Profildeko darüber (Migration 0048). Die Deko läuft je Öffnen genau einmal, auch wenn der Shop erst später lädt.
-  const huelle = el('div', { class: 'profil-huelle' });
-  let rahmenId = null, gespielt = false;
-  const schmuecken = () => {
-    const p = chat.person(id);
-    const rahmen = getragen(p, 'rahmen'), effekt = getragen(p, 'effekt');
-    if ((rahmen?.id ?? null) !== rahmenId) { rahmenId = rahmen?.id ?? null; rahmenEinsetzen(huelle, rahmen); }
-    huelle.classList.toggle('hat-effekt', !!effekt);
-    if (effekt && !gespielt) { gespielt = true; effektAbspielen(huelle, effekt); }
-  };
+  // Rahmen um die Karte und Profildeko darüber (Migration 0048)
+  const { huelle, schmuecken } = profilHuelle(id);
 
   const zu = blatt([el('h2', { class: 'nur-vorlesen', text: `Profil von ${chat.person(id).display_name}` }), inhalt], {
     klasse: 'blatt--hoch blatt--profil', huelle, beiSchliessen: () => { abos.forEach((f) => f()); },

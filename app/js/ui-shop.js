@@ -65,7 +65,7 @@ export function mitgliedVorschau(pfad) {
 }
 
 /** Vorschau eines Artikels: Schild = Zeile der Mitgliederliste, Deko = mein Profilbild, Rahmen/Profildeko = kleine Profilkarte. */
-const vorschau = (a, gross = false) => (istSchild(a) ? mitgliedVorschau(a.pfad) : istProfil(artVon(a)) ? profilVorschau(a, { gross }) : dekoVorschau(a.pfad, { gross }));
+const vorschau = (a, gross = false) => (istSchild(a) ? mitgliedVorschau(a.pfad) : istProfil(artVon(a)) ? profilVorschau(a, { gross, laufend: !gross }) : dekoVorschau(a.pfad, { gross }));
 
 export function shopOeffnen() {
   if (offen) return;
